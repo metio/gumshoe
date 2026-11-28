@@ -167,7 +167,8 @@
                                #(bump (deep-merge % (json/parse-string (get flags "patch") true))))
                         {:exit 0 :out "patched" :err ""})
                     (refusal/not-found type name)))
-      "delete" (do (swap! log conj [:delete type ns name])
+      "delete" (do (swap! log conj (cond-> [:delete type ns name]
+                                     (get flags "cascade") (conj (get flags "cascade"))))
                    (if (or (contains? objects k) (get flags "ignore-not-found"))
                      (do (swap! state update :objects dissoc k)
                          {:exit 0 :out "deleted" :err ""})
@@ -266,6 +267,7 @@
    [(-> purge (assoc :values {:snap [:opt :namespace]}) (assoc :effect [[:each :snap [:kubectl :delete]]]))
     [:effect 0 1] ":snap is a :values entry, computed once and never read again"]
    [(assoc purge :effect [[:each "leftovers" [:kubectl :delete]]]) [:effect 0 1] "names the :reads entry"]
+   [(assoc purge :effect [[:each :leftovers [:kubectl :delete {:cascade :sideways}]]]) [:effect 0 2 2 :cascade] "no cascade mode"]
    [(assoc purge :effect [[:each [:leftovers :leftovers] [:kubectl :delete]]]) [:effect 0 1] "each :reads entry once"]
    [(assoc purge :effect [[:each :leftovers]]) [:effect 0] "one or more effects after its read"]
    [(assoc purge :effect [[:each :leftovers {:max 3}]]) [:effect 0] "one or more effects after its read"]
@@ -397,6 +399,13 @@
     (is (= [["shop" "delete services shop/moodle-tideways" "delete configmaps shop/mdl-settings"]] confirmations))
     (is (= ["services shop/moodle-tideways is gone" "configmaps shop/mdl-settings is gone"] checks))
     (is (not (contains? objects ["configmaps" "shop" "mdl-settings"])))))
+
+(deftest an-orphan-purge-passes-its-cascade-mode-to-every-delete
+  (let [orphan (assoc purge :effect [[:each :leftovers [:kubectl :delete {:cascade :orphan}]]])
+        {:keys [result mutations checks]} (run-change orphan {:objects (leftovers)})]
+    (is (true? result))
+    (is (= [[:delete "services" "shop" "moodle-tideways" "orphan"] [:delete "configmaps" "shop" "mdl-settings" "orphan"]] mutations))
+    (is (= ["services shop/moodle-tideways is gone" "configmaps shop/mdl-settings is gone"] checks))))
 
 (deftest an-empty-list-is-done-and-an-unread-one-refuses
   (testing "nothing left: done, nothing asked"
