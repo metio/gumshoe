@@ -26,7 +26,9 @@
    :deadline-ms 15000
    :max-bytes (* 16 1024 1024)})
 
-(defn- message-of [^Throwable e]
+(defn- message-of
+  "e's message, or its class name when it has none."
+  [^Throwable e]
   (or (ex-message e) (.getName (class e))))
 
 (defn- keep-interrupt!
@@ -48,26 +50,36 @@
    refused (plain http to a host that is not loopback, user info), or the
    whole answer does not arrive within the deadline or max-bytes. method is
    :get, :post, ...; opts takes :headers (merged over Accept:
-   application/json), :query-params, and overrides of default-timeouts:
-   :timeout-ms bounds opening the connection, :deadline-ms the whole
-   request. It never throws, except inside gumshoe.offline/forbidding, where
-   it refuses before it connects."
+   application/json), :query-params, :body (a string sent as UTF-8),
+   overrides of default-timeouts (:timeout-ms bounds opening the
+   connection, :deadline-ms the whole request), :max-redirects (5 unless
+   given; 0 hands a redirect back as the answer), :keep-headers? to add the
+   response headers as :headers (lower-case names to vectors of values),
+   and :transport, the briko.http Transport carrying the request (a
+   briko.http.fake transport in tests, the JDK's client without one). It
+   never throws, except inside gumshoe.offline/forbidding, where it refuses
+   before it connects."
   [method url opts]
   (offline/check! [(str/upper-case (name method)) url])
-  (let [{:keys [headers query-params timeout-ms deadline-ms max-bytes]} (merge default-timeouts opts)]
+  (let [{:keys [headers query-params body timeout-ms deadline-ms max-bytes transport keep-headers?]
+         redirects :max-redirects
+         :or {redirects max-redirects}} (merge default-timeouts opts)]
     (try
-      (let [{:keys [status body]} (briko-http/request method url
-                                                      (cond-> {:headers (merge {"Accept" "application/json"} headers)
-                                                               :as :text
-                                                               :connect-timeout-ms (min timeout-ms deadline-ms)
-                                                               :timeout-ms deadline-ms
-                                                               :max-bytes max-bytes
-                                                               :max-redirects max-redirects}
-                                                        query-params (assoc :query query-params)))]
-        {:reachable true
-         :status status
-         :body body
-         :json (gumshoe-json/parse-or-nil body)})
+      (let [response (briko-http/request method url
+                                         (cond-> {:headers (merge {"Accept" "application/json"} headers)
+                                                  :as :text
+                                                  :connect-timeout-ms (min timeout-ms deadline-ms)
+                                                  :timeout-ms deadline-ms
+                                                  :max-bytes max-bytes
+                                                  :max-redirects redirects}
+                                           query-params (assoc :query query-params)
+                                           body (assoc :body body)
+                                           transport (assoc :transport transport)))]
+        (cond-> {:reachable true
+                 :status (:status response)
+                 :body (:body response)
+                 :json (gumshoe-json/parse-or-nil (:body response))}
+          keep-headers? (assoc :headers (:headers response))))
       (catch Exception e
         (keep-interrupt! e)
         {:reachable false :error (message-of e)}))))

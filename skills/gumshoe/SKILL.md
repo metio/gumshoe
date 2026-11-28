@@ -230,6 +230,8 @@ deletes with `(gumshoe.deletes/effect context target options)`.
   is. EDN has no escape inside a keyword or symbol, so one holding such a
   character is written as `#gumshoe/keyword "…"` or `#gumshoe/symbol "…"`;
   read it with `gumshoe.render/edn-readers` (or `:default tagged-literal`).
+  Any other EDN report is printed by `briko.edn/write-string`, so it reads
+  back equal whatever print vars are bound.
   A plugin format (`report/register-format!`) receives the extra keys
   unescaped and escapes with `gumshoe.render/json-escaped` (or
   `briko.json/escape-hidden`, which it wraps) or `edn-text`.
@@ -793,9 +795,12 @@ mostly data:
   concurrently, and the `:judge` phase fetches the objects it is about to
   judge at once. A `:derive` or `:recheck` that makes several independent
   reads issues them together with `(gumshoe.concurrent/values {:a #(read-a
-  context) :b #(read-b context)})`, which returns `{:a … :b …}`; its
-  futures carry the phase, the cache and the strict binding along, and it
-  rethrows a strict read's `::kubectl/unread` unwrapped;
+  context) :b #(read-b context)})`, which returns `{:a … :b …}`. It runs on
+  `briko.concurrent`, at most two more reads than there are processors at
+  once (pass `{:parallelism n}` as a second argument for another bound);
+  its workers carry the phase, the cache and the strict binding along, it
+  starts no read after one failed, and it rethrows a strict read's
+  `::kubectl/unread` unwrapped;
 - a change that acts on something other than the cluster of the kube context
   - an SSH host, a storage cluster - names it with `:connect (fn [opts] …)`,
   which checks the connection and returns `{:context … :cluster …

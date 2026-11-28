@@ -82,7 +82,7 @@
    clojure.test. The helper rebinds vars with with-redefs, so tests using
    it must not run concurrently with other tests that stub the same vars."
   (:require [babashka.process :as process]
-            [cheshire.core :as cheshire]
+            [briko.json :as briko-json]
             [clojure.java.shell :as java-shell]
             [clojure.string :as str]
             [clojure.test :as test]
@@ -138,7 +138,7 @@
   (cond
     (result? answer) (merge {:out "" :err ""} answer)
     (string? answer) {:exit 0 :out answer :err ""}
-    :else {:exit 0 :out (cheshire/generate-string answer) :err ""}))
+    :else {:exit 0 :out (briko-json/write-string answer) :err ""}))
 
 ;; ---------------------------------------------------------------------------
 ;; matchers

@@ -18,14 +18,21 @@
                                 :as \"@ops:example.org\"}
                 {:type :webhook :url \"https://hooks.slack.com/services/...\" :format :slack}]
 
+   Both built-ins post through gumshoe.http, so briko.http's rules hold: https,
+   or plain http to a loopback host only, no user info in the URL, and no
+   header value - the Matrix token travels as an Authorization header - in
+   any message it raises. An announcer map's :transport, a briko.http
+   Transport, carries its post instead of the JDK's client; tests pass a
+   briko.http.fake transport there.
+
    An announcement never blocks the change it describes: a failing announcer is a
    warning, never an error. An :announce that can not be read as announcers is
    the exception: it refuses the change before anything runs,
    since nobody chose to make the change unannounced."
-  (:require [babashka.http-client :as http]
-            [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.config :as config]
+            [gumshoe.http :as http]
             [gumshoe.offline :as offline]
             [gumshoe.secrets :as secrets]
             [gumshoe.stdout :as stdout]))
@@ -57,6 +64,20 @@
   {:plain (format "%s: %s by %s" system message actor)
    :html (format "<code>%s</code>: %s by %s" system message actor)})
 
+(def ^:private post-timeouts
+  "How long an announcement post may take: 10 s to connect and in all."
+  {:timeout-ms 10000 :deadline-ms 10000})
+
+(defn- post!
+  "POSTs the JSON text body to url through gumshoe.http with headers and
+   announcer's :transport, returning gumshoe.http/request's result, which
+   never throws outside gumshoe.offline/forbidding."
+  [announcer url headers body]
+  (http/request :post url (cond-> (assoc post-timeouts
+                                         :headers (merge {"Content-Type" "application/json"} headers)
+                                         :body body)
+                            (:transport announcer) (assoc :transport (:transport announcer)))))
+
 (defmethod announce-via :matrix
   [announcer system {:keys [actor]} message]
   (let [homeserver (:homeserver announcer)
@@ -68,17 +89,16 @@
       (str/blank? (str token)) (stdout/warn "matrix: no changelog token - skipping")
       (str/blank? (str room)) (stdout/warn "matrix: no :room configured - skipping")
       :else
-      (do
-       (offline/check! ["POST" (format "%s/_matrix/client/r0/rooms/%s/send/m.room.message" homeserver room)])
-       (try
-        (let [response (http/post (format "%s/_matrix/client/r0/rooms/%s/send/m.room.message" homeserver room)
-                                  {:oauth-token token :throw false :timeout 10000
-                                   :body (json/encode {:msgtype "m.text" :body plain
-                                                       :format "org.matrix.custom.html" :formatted_body html})})]
-          (when-not (= 200 (:status response))
-            (stdout/warn "matrix: could not post, status" (:status response))))
-        (catch Exception e
-          (stdout/warn "matrix: could not reach the changelog room:" (ex-message e))))))))
+      (let [response (post! announcer
+                            (format "%s/_matrix/client/r0/rooms/%s/send/m.room.message" homeserver room)
+                            {"Authorization" (str "Bearer " token)}
+                            (briko-json/write-string {:msgtype "m.text" :body plain
+                                                      :format "org.matrix.custom.html" :formatted_body html}))]
+        (cond
+          (not (:reachable response))
+          (stdout/warn "matrix: could not reach the changelog room:" (:error response))
+          (not= 200 (:status response))
+          (stdout/warn "matrix: could not post, status" (:status response)))))))
 
 ;; --- built-in: webhook (Slack / Discord / Mattermost incoming webhooks) -----
 
@@ -94,17 +114,12 @@
 (defmethod announce-via :webhook
   [announcer system {:keys [actor]} message]
   (if-let [url (:url announcer)]
-    (do
-     (offline/check! ["POST" url])
-     (try
-      (let [response (http/post url {:headers {"Content-Type" "application/json"}
-                                     :throw false :timeout 10000
-                                     :body (json/encode (webhook-payload (:format announcer) system message actor))})]
+    (let [response (post! announcer url {}
+                          (briko-json/write-string (webhook-payload (:format announcer) system message actor)))]
+      (cond
+        (not (:reachable response)) (stdout/warn "webhook: could not post:" (:error response))
         ;; Slack answers 200, Discord 204: any 2xx took the post
-        (when-not (<= 200 (or (:status response) 0) 299)
-          (stdout/warn "webhook: could not post, status" (:status response))))
-      (catch Exception e
-        (stdout/warn "webhook: could not post:" (ex-message e)))))
+        (not (http/ok? response)) (stdout/warn "webhook: could not post, status" (:status response))))
     (stdout/warn "webhook: no :url configured - skipping")))
 
 ;; --- fan-out ---------------------------------------------------------------

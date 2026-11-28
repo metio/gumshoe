@@ -37,7 +37,7 @@
    Everything here is pure over objects already read, except the reads
    themselves (read-route-results), which go through gumshoe.reads and
    keep a read that did not answer apart from an empty list."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.effect :as effect]
             [gumshoe.kubectl :as kubectl]
@@ -156,6 +156,8 @@
   (empty? missing))
 
 (defn- names
+  "xs quoted and joined as an English list: \"a\", \"a\" and \"b\", \"a\",
+   \"b\" and \"c\"."
   [xs]
   (let [quoted (map #(str "\"" % "\"") xs)]
     (if (< (count quoted) 2)
@@ -201,7 +203,7 @@
    names."
   [context {:keys [type namespace name]} renames]
   (effect/kubectl context "--namespace" namespace "patch" type name
-                  "--type=json" "--patch" (json/generate-string (patch-operations renames))))
+                  "--type=json" "--patch" (briko-json/write-string (patch-operations renames))))
 
 ;; ---------------------------------------------------------------------------
 ;; reads and the post-check

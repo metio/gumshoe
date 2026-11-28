@@ -8,7 +8,7 @@
    invariant, so they are never removable. Any other finalizer belongs to a
    controller that cleans something up before letting go; removing it skips the
    cleanup, which is sound only when that controller is gone for good."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]))
 
@@ -85,7 +85,7 @@
   (let [index (.indexOf ^java.util.List (vec (-> object :metadata :finalizers)) finalizer)]
     (concat (when namespace [(str "--namespace=" namespace)])
             ["patch" type name "--type=json"
-             (str "--patch=" (json/encode (removal-patch (-> object :metadata :uid) index finalizer)))])))
+             (str "--patch=" (briko-json/write-string (removal-patch (-> object :metadata :uid) index finalizer)))])))
 
 (defn released?
   "Whether the object no longer waits on the pick's finalizer: it was read

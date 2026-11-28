@@ -96,11 +96,12 @@
         (is (= #{[:a :interrupted] [:b :interrupted]} (set (filter #(= :interrupted (second %)) seen))))
         (is (= seen @events) "no thunk ticked after it was cancelled")))))
 
-(deftest all-still-settles-every-thunk-before-rethrowing-a-failure
-  (let [finished (atom #{})]
+(deftest all-still-settles-every-thunk-in-flight-before-rethrowing-a-failure
+  (let [finished (atom #{})
+        started (CountDownLatch. 1)]
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
-                          (concurrent/all [#(throw (ex-info "boom" {}))
-                                           #(do (Thread/sleep 200) (swap! finished conj :slow))])))
+                          (concurrent/all [#(do (.await started 5 TimeUnit/SECONDS) (throw (ex-info "boom" {})))
+                                           #(do (.countDown started) (Thread/sleep 200) (swap! finished conj :slow))])))
     (is (= #{:slow} @finished))))
 
 (deftest map-all-keeps-order-and-honours-parallelism

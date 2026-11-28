@@ -13,8 +13,9 @@
    fake executable that runs nothing, and the invocation is logged. The fake
    answers a kubectl get with one generic object, so a book gets past its
    selection and as far as its change. An HTTP request and a file write are
-   logged instead of sent or written - babashka.http-client's calls too,
-   which the announcers and the pad post through - and one webhook announcer
+   logged instead of sent or written - gumshoe.http's, which the announcers
+   and the pad post through, and babashka.http-client's for a book that
+   posts on its own - and one webhook announcer
    is configured, so an announcement made outside the change hook shows as a
    POST. Every confirmation is answered yes
    by whatever asks it - the typed word, gum or a UI backend - so a book
@@ -51,6 +52,8 @@
   "#!/bin/sh\nprintf '%s' \"$GUMSHOE_FAKE_OUT\"\nexit \"${GUMSHOE_FAKE_EXIT:-0}\"\n")
 
 (defn- fake-executable!
+  "The path of a temporary executable running fake-script, removed when the
+   process exits."
   []
   (let [dir (fs/create-temp-dir {:prefix "gumshoe-dry-run-"})
         path (fs/path dir "fake")]
@@ -64,6 +67,8 @@
 (def ^:private object-name "web")
 
 (defn- generic-object
+  "One object of type that answers every field a book reads first: a name,
+   a namespace, a uid, a resource version and a generation."
   [type]
   {:apiVersion "v1"
    :kind (str/capitalize (first (str/split (str type) #"[./]")))
@@ -94,6 +99,8 @@
       :else (recur more nil (conj found token)))))
 
 (defn- output-format
+  "The value of argv's -o or --output flag, in any of its spellings, or
+   nil."
   [argv]
   (some (fn [[a b]]
           (cond
@@ -103,6 +110,9 @@
         (partition-all 2 1 argv)))
 
 (defn- kubectl-answer
+  "What the fake prints for the kubectl command argv: a generic object or a
+   list of one for a get as JSON, its name for -o name, a kube config with
+   one context, yes for auth can-i, the context's name, else nothing."
   [argv]
   (let [[type name] (positionals argv "get")
         [type name] (if (and type (nil? name) (str/includes? type "/"))
@@ -138,6 +148,7 @@
 (def ^:private ^:dynamic *log* nil)
 
 (defn- log!
+  "Adds entry to the log of the run, when one is bound."
   [entry]
   (when *log* (swap! *log* conj entry)))
 
@@ -198,6 +209,7 @@
   (first (positionals (cons ::start args) ::start)))
 
 (defn- after-dashes
+  "The arguments of argv after its first \"--\", or nil."
   [argv]
   (next (drop-while #(not= "--" %) argv)))
 
@@ -276,6 +288,7 @@
    "df" (constantly true)})
 
 (defn- remote-read?
+  "Whether the command a kubectl exec runs is a read the allow-list names."
   [[program & args]]
   (boolean (when-let [read? (remote-reads program)] (read? args))))
 
@@ -293,6 +306,9 @@
   (boolean (some #{"--dry-run=server" "--dry-run=client"} (before-dashes args))))
 
 (defn- kubectl-read?
+  "Whether the kubectl arguments args are a read: an exec of a read, a
+   server-side dry run, rollout status, or a verb (and subcommand) the
+   allow-list names."
   [args]
   (let [[v sub] (positionals (cons ::start args) ::start)]
     (cond
@@ -324,10 +340,13 @@
    "flux" (fn [args] (contains? #{"get" "tree" "stats" "logs" "events" "version" "check" "diff" "export" "trace"} (verb args)))})
 
 (defn read-command?
+  "Whether the command line is a read the allow-list names for its program."
   [[program & args]]
   (boolean (when-let [read? (program-reads program)] (read? args))))
 
 (defn- act?
+  "Whether a logged entry acts: a command that is no read, an HTTP request
+   other than GET or HEAD, or a write outside the temporary directory."
   [{:keys [command http write]}]
   (cond
     command (not (read-command? command))
@@ -338,6 +357,9 @@
 ;; --- running a book -----------------------------------------------------------------------
 
 (defn- option-value
+  "The value a dry run gives option: the first of its allowed values, the
+   namespace, a number, a loopback URL or the generic object's name; nil
+   for a boolean flag."
   [option {:keys [coerce validate]}]
   (cond
     (set? validate) (first (sort (map str validate)))
@@ -370,6 +392,8 @@
     (conj kept "--dry-run")))
 
 (defn- load-config
+  "The config of the book at path, loaded with runbook/*loading* bound, so
+   execute! hands it back instead of running the book."
   [path]
   (binding [runbook/*loading* true]
     (load-file path)))
@@ -564,6 +588,9 @@
     "tools/prometheus/runbooks/delete_metric.clj"})
 
 (defn- shipped-sources
+  "The paths of every Clojure source under libraries, runbooks, playbooks
+   and firebooks, those of the tools included, relative to the working
+   directory."
   []
   (let [roots (concat ["libraries" "runbooks" "playbooks" "firebooks"]
                       (for [tool (fs/list-dir "tools")

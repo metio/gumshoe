@@ -11,7 +11,6 @@
    and lifting one name while \"*\" stands is refused, because it cannot be
    expressed. An empty list removes the annotation."
   (:require [briko.json :as briko-json]
-            [cheshire.core :as json]
             [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]))
 
@@ -31,6 +30,8 @@
         (catch Exception _ nil)))))
 
 (defn fenced?
+  "Whether instance of cluster is fenced, by its name or by the \"*\" that
+   fences every instance."
   [cluster instance]
   (let [names (fenced cluster)]
     (boolean (or (contains? names everything) (contains? names instance)))))
@@ -61,7 +62,7 @@
     (throw (ex-info "no fenced set to write" {})))
   (if (empty? names)
     (str fence-annotation "-")
-    (str fence-annotation "=" (json/generate-string (vec (sort names))))))
+    (str fence-annotation "=" (briko-json/write-string (vec (sort names))))))
 
 (defn instances
   "Every instance a cluster lists in status.instancesStatus, sorted."
@@ -69,10 +70,13 @@
   (vec (sort (distinct (mapcat val (-> cluster :status :instancesStatus))))))
 
 (defn healthy-instances
+  "The names of the instances cluster reports healthy."
   [cluster]
   (set (get-in cluster [:status :instancesStatus :healthy])))
 
-(defn- cluster-key [cluster] (kubectl/namespace-name-of cluster))
+(defn- cluster-key
+  "The namespace/name of cluster."
+  [cluster] (kubectl/namespace-name-of cluster))
 
 (defn parse-pick
   "\"<namespace>/<cluster> <instance>\" as {:namespace :cluster :instance}, or nil.
@@ -179,6 +183,9 @@
 ;; --- fencing ---------------------------------------------------------------------
 
 (defn fence-refusal
+  "Why instance of cluster cannot be fenced, or nil when it can: the
+   cluster is gone, its fence annotation does not read, the instance is
+   fenced already or is not one of the cluster's."
   [cluster instance]
   (let [names (fenced cluster)]
     (cond
@@ -190,6 +197,9 @@
       :else nil)))
 
 (defn unfence-refusal
+  "Why the fence on instance of cluster cannot be lifted, or nil when it
+   can: the cluster is gone, its fence annotation does not read, every
+   instance is fenced with \"*\", or the instance is not fenced."
   [cluster instance]
   (let [names (fenced cluster)]
     (cond
@@ -201,6 +211,8 @@
       :else nil)))
 
 (defn fence-picks
+  "Every \"namespace/name instance\" pick that can be fenced across
+   clusters, \"*\" for all instances included, sorted by cluster."
   [clusters]
   (vec (for [cluster (sort-by cluster-key (kubectl/items-of clusters))
              instance (conj (instances cluster) everything)
@@ -208,6 +220,8 @@
          (str (cluster-key cluster) " " instance))))
 
 (defn unfence-picks
+  "Every \"namespace/name instance\" pick of a fenced name across clusters,
+   sorted by cluster and then name."
   [clusters]
   (vec (for [cluster (sort-by cluster-key (kubectl/items-of clusters))
              instance (sort (or (fenced cluster) #{}))]

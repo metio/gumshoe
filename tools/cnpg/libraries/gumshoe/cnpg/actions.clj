@@ -8,7 +8,7 @@
    an annotation or an object the operator acts on; these functions say when to
    refuse, what the confirmation promises, what to write, and when the operator
    has done it."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.cnpg.instances :as instances]
             [gumshoe.cnpg.recoverability :as recoverability]
@@ -23,6 +23,7 @@
 (def hibernation-condition "cnpg.io/hibernation")
 
 (defn- annotation
+  "The value of the annotation key on object, or nil."
   [object key]
   (get-in object [:metadata :annotations (keyword key)]))
 
@@ -40,6 +41,7 @@
 ;; --- hibernation -----------------------------------------------------------------
 
 (defn hibernation-requested?
+  "Whether cluster's hibernation annotation is on."
   [cluster]
   (= "on" (annotation cluster hibernation-annotation)))
 
@@ -49,6 +51,9 @@
   (= "True" (:status (conditions/condition cluster hibernation-condition))))
 
 (defn hibernation-refusal
+  "Why cluster cannot be hibernated (wanted true) or rehydrated (false), or
+   nil when it can: it is gone, already in the wanted state, or not healthy
+   for a hibernation."
   [cluster wanted]
   (cond
     (nil? cluster) "the cluster no longer exists"
@@ -60,6 +65,8 @@
     :else nil))
 
 (defn hibernation-items
+  "What hibernating (wanted true) or rehydrating cluster does, as the lines
+   the operator approves."
   [cluster wanted]
   (let [target (kubectl/namespace-name-of cluster)
         count (or (-> cluster :spec :instances) 0)]
@@ -69,6 +76,8 @@
       [(format "rehydrate cluster %s - the operator recreates its instance pods on the kept volumes" target)])))
 
 (defn hibernation-arg
+  "The annotation argument that hibernates (wanted true) or rehydrates a
+   cluster."
   [wanted]
   (str hibernation-annotation "=" (if wanted "on" "off")))
 
@@ -83,6 +92,8 @@
 ;; --- restart and reload ----------------------------------------------------------
 
 (defn- running-refusal
+  "Why an operation that needs running instances cannot act on cluster, or
+   nil when it can: it is gone, hibernated or not healthy."
   [cluster]
   (cond
     (nil? cluster) "the cluster no longer exists"
@@ -92,10 +103,17 @@
             (or (-> cluster :status :phase) "no phase"))
     :else nil))
 
-(defn restart-refusal [cluster] (running-refusal cluster))
-(defn reload-refusal [cluster] (running-refusal cluster))
+(defn restart-refusal
+  "Why cluster cannot be restarted, or nil when it can (running-refusal)."
+  [cluster] (running-refusal cluster))
+(defn reload-refusal
+  "Why cluster cannot be reloaded, or nil when it can (running-refusal)."
+  [cluster] (running-refusal cluster))
 
 (defn restart-items
+  "What a restart of cluster does, the primary restarted in place or
+   switched over as its primaryUpdateMethod says, as the lines the operator
+   approves."
   [cluster]
   (let [method (or (-> cluster :spec :primaryUpdateMethod) "restart")]
     [(format "restart every instance of cluster %s, one at a time, replicas first" (kubectl/namespace-name-of cluster))
@@ -104,11 +122,13 @@
        "then the primary in place (primaryUpdateMethod restart) - it accepts no writes while it restarts")]))
 
 (defn reload-items
+  "What a reload of cluster does, as the line the operator approves."
   [cluster]
   [(format "reload cluster %s - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"
            (kubectl/namespace-name-of cluster))])
 
 (defn stamp-arg
+  "The annotation argument that sets annotation-key to stamp."
   [annotation-key stamp]
   (str annotation-key "=" stamp))
 
@@ -152,6 +172,9 @@
                      (when (-> cluster :spec :backup :volumeSnapshot) "volumeSnapshot")])))
 
 (defn backup-refusal
+  "Why cluster cannot take a backup with method, or nil when it can: it is
+   gone or hibernated, configures no backup or not that method, or is not
+   healthy."
   [cluster method]
   (let [methods (backup-methods cluster)]
     (cond
@@ -172,6 +195,8 @@
                 (.atZone now java.time.ZoneOffset/UTC))))
 
 (defn backup-manifest
+  "The Backup named name of cluster with method, else the first method the
+   cluster configures, naming the WAL archiver for a plugin backup."
   [cluster method name]
   (let [method (or method (first (backup-methods cluster)))]
     {:apiVersion "postgresql.cnpg.io/v1"
@@ -182,16 +207,20 @@
              (= "plugin" method) (assoc :pluginConfiguration {:name (wal-archiver cluster)}))}))
 
 (defn backup-items
+  "What starting the backup name of cluster does, as the lines the operator
+   approves."
   [cluster method name]
   (let [method (or method (first (backup-methods cluster)))]
     [(format "start Backup %s/%s of cluster %s with method %s" (kubectl/namespace-of cluster) name (kubectl/name-of cluster) method)
      (format "it runs where spec.backup.target says (%s)" (or (-> cluster :spec :backup :target) "prefer-standby, the default - a standby when one is ready"))]))
 
 (defn backup-json
+  "manifest as JSON text."
   [manifest]
-  (json/generate-string manifest))
+  (briko-json/write-string manifest))
 
 (defn backup-completed?
+  "Whether backup completed."
   [backup]
   (= "completed" (-> backup :status :phase)))
 
@@ -204,10 +233,13 @@
 ;; --- scheduled backups -----------------------------------------------------------
 
 (defn suspended?
+  "Whether scheduled-backup is suspended."
   [scheduled-backup]
   (true? (-> scheduled-backup :spec :suspend)))
 
 (defn suspend-refusal
+  "Why scheduled-backup cannot be suspended (wanted true) or resumed
+   (false), or nil when it can: it is gone, or already in the wanted state."
   [scheduled-backup wanted]
   (cond
     (nil? scheduled-backup) "the ScheduledBackup no longer exists"
@@ -250,5 +282,7 @@
       [(format "resume ScheduledBackup %s - backups of cluster %s start again on its schedule %s" target cluster-name schedule)])))
 
 (defn suspend-patch
+  "The merge patch, as JSON text, that suspends (wanted true) or resumes a
+   ScheduledBackup."
   [wanted]
-  (json/generate-string {:spec {:suspend wanted}}))
+  (briko-json/write-string {:spec {:suspend wanted}}))

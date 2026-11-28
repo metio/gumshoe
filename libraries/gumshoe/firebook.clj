@@ -63,7 +63,7 @@
    read that did not answer, and the out check never holds on an empty
    one."
   (:refer-clojure :exclude [run!])
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.catalog :as catalog]
             [gumshoe.detective :as detective]
@@ -85,6 +85,8 @@
 (def drill-namespace "fire-drill")
 
 (defn namespace-manifest
+  "The manifest of the fire-drill namespace, labelled as managed by
+   gumshoe."
   []
   {:apiVersion "v1"
    :kind "Namespace"
@@ -92,6 +94,8 @@
               :labels {:app.kubernetes.io/managed-by "gumshoe"}}})
 
 (defn deployment-manifest
+  "The manifest of a Deployment in the fire-drill namespace running image,
+   with command when given and one replica unless replicas says otherwise."
   [{:keys [name image command replicas] :or {replicas 1}}]
   {:apiVersion "apps/v1"
    :kind "Deployment"
@@ -103,6 +107,8 @@
                                            command (assoc :command command))]}}}})
 
 (defn pvc-manifest
+  "The manifest of a ReadWriteOnce PersistentVolumeClaim in the fire-drill
+   namespace on storage-class, 1Gi unless size says otherwise."
   [{:keys [name storage-class size] :or {size "1Gi"}}]
   {:apiVersion "v1"
    :kind "PersistentVolumeClaim"
@@ -167,7 +173,7 @@
   (let [manifest-list {:apiVersion "v1"
                        :kind "List"
                        :items (vec (cons (namespace-manifest) manifests))}
-        result (shell/execute-with-stdin (json/encode manifest-list)
+        result (shell/execute-with-stdin (briko-json/write-string manifest-list)
                                          "kubectl" (str "--context=" context)
                                          "apply" "--filename" "-")]
     (if (zero? (:exit result))
@@ -288,16 +294,21 @@
 ;; --- the kubernetes drill ----------------------------------------------------
 
 (defn- in-drill-namespace?
+  "Whether finding concerns an object of the fire-drill namespace."
   [finding]
   (str/starts-with? (str (:component finding)) (str drill-namespace "/")))
 
 (defn- manifest-list
+  "A v1 List of the fire-drill namespace followed by manifests, applied as
+   one."
   [manifests]
   {:apiVersion "v1"
    :kind "List"
    :items (vec (cons (namespace-manifest) manifests))})
 
 (defn- namespace-gone-check
+  "The post-check that waits up to three minutes for the fire-drill
+   namespace to be gone from context."
   [{:keys [context]}]
   {:description "the fire-drill namespace is gone"
    :timeout 180
@@ -306,6 +317,8 @@
    :check #(kubectl/confirmed-gone? context nil "namespaces" drill-namespace)})
 
 (defn- kubernetes-recovery
+  "What the operator checks when putting out the fire did not finish:
+   whether the namespace still exists and what holds it in Terminating."
   [{:keys [context]}]
   (str "the " drill-namespace " namespace may still exist, and the fire in it may still burn.\n"
        "Check:   kubectl --context=" context " get namespace " drill-namespace "\n"
@@ -314,6 +327,8 @@
        "Run this firebook again with --extinguish once that is resolved."))
 
 (defn- kubernetes-lit
+  "Prints that the fire started and how the team finds it with the
+   detectives and puts it out."
   [_]
   (stdout/ok (format "fire started in namespace %s" drill-namespace))
   (stdout/err-println "🔥 Let the team find it with the detectives, e.g.:")
@@ -354,7 +369,7 @@
                   :system cluster :target cluster}))
      :ignite {:items (fn [_] [(str drill-namespace "/" drill)])
               :effect (fn [{:keys [context]}]
-                        (effect/kubectl-stdin context (json/encode (manifest-list manifests))
+                        (effect/kubectl-stdin context (briko-json/write-string (manifest-list manifests))
                                               "apply" "--filename" "-"))}
      :extinguish {:put-out "delete the fire-drill namespace"
                   :items (fn [_] [(str "namespace " drill-namespace " and everything in it")])
@@ -410,6 +425,8 @@
        "Put it out with this firebook's --extinguish before you leave."))
 
 (defn- extinguish-option
+  "The --extinguish flag, whose help says it puts out the fire as put-out
+   describes."
   [put-out]
   {:extinguish {:desc (str "Put out the fire: " put-out)
                 :alias :e

@@ -195,3 +195,16 @@
     (is (= [] (differing-from-briko @#'render/hidden-pattern))))
   (testing "negative control: a class without the format characters differs"
     (is (seq (differing-from-briko #"[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Cn}]")))))
+
+(deftest edn-text-does-not-depend-on-print-vars
+  (let [data {:rows (vec (range 5)) :ns {:a/b 1 :a/c 2}}]
+    (testing "briko.edn prints the data whole under a print length"
+      (is (= data (edn/read-string (binding [*print-length* 2] (render/edn-text data))))))
+    (testing "pr-str alone would not, so the check can fail"
+      (is (not= data (edn/read-string (binding [*print-length* 2] (pr-str data))))))))
+
+(defrecord ^:private Odd [n])
+
+(deftest a-value-edn-has-no-literal-for-still-prints
+  (doseq [data [{:ratio 1/3} {:float (float 1.5)} {:record (->Odd 1)}]]
+    (is (= (pr-str data) (render/edn-text data)) (pr-str data))))

@@ -71,7 +71,7 @@
    Collection (read-record, read-owners and the post-checks) is apart from
    judgement (decode-release, manifest-claims, the writer predicates,
    problems, the plan and its four predicates), which is pure."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clj-yaml.core :as yaml]
             [clojure.string :as str]
             [gumshoe.deletes :as deletes]
@@ -121,6 +121,7 @@
        (catch IllegalArgumentException _ nil)))
 
 (defn- gzip?
+  "Whether bs starts with the gzip magic bytes."
   [^bytes bs]
   (and (<= 2 (alength bs))
        (= (unchecked-byte 0x1f) (aget bs 0))
@@ -177,6 +178,7 @@
            :else {:manifest manifest}))))))
 
 (defn- group-of
+  "The API group of api-version, or nil for the core group."
   [api-version]
   (let [parts (str/split (str api-version) #"/")]
     (when (= 2 (count parts)) (first parts))))
@@ -297,6 +299,7 @@
 ;; judgement
 
 (defn- listed
+  "The claims, described and joined with commas."
   [claims]
   (str/join ", " (map describe-claim claims)))
 
@@ -342,6 +345,8 @@
 ;; the plan
 
 (defn suspend-effect
+  "The effect that suspends the HelmRelease of the ref on context with a
+   merge patch."
   [context {:keys [namespace name]}]
   (effect/kubectl context (str "--namespace=" namespace) "patch" flux/helmrelease-type name
                   "--type=merge" "--patch={\"spec\":{\"suspend\":true}}"))
@@ -354,18 +359,22 @@
    suspend, and nothing is deleted. Without finalizers it adds an empty
    list."
   [finalizers]
-  (json/generate-string
+  (briko-json/write-string
    (if (seq finalizers)
      [{:op "test" :path "/metadata/finalizers" :value (vec finalizers)}
       {:op "replace" :path "/metadata/finalizers" :value (vec (remove #{flux-finalizer} finalizers))}]
      [{:op "add" :path "/metadata/finalizers" :value []}])))
 
 (defn strip-effect
+  "The effect that removes finalizers from the HelmRelease of the ref on
+   context with a JSON patch (strip-patch)."
   [context {:keys [namespace name]} finalizers]
   (effect/kubectl context (str "--namespace=" namespace) "patch" flux/helmrelease-type name
                   "--type=json" (str "--patch=" (strip-patch finalizers))))
 
 (defn delete-effect
+  "The effect that deletes the HelmRelease of the ref on context without
+   waiting for it to go."
   [context {:keys [namespace name]}]
   (deletes/effect context {:type flux/helmrelease-type :namespace namespace :name name} {:wait false}))
 
@@ -386,24 +395,36 @@
   (vec (remove #(= :note (first %))
                (mapcat (fn [e] (if (keyword? (first e)) [e] e)) plan))))
 
-(defn- args-of [e] (filter string? e))
+(defn- args-of
+  "The string arguments of the effect e."
+  [e] (filter string? e))
 
 (defn- index-of
+  "The position of the first effect of plan whose arguments satisfy pred,
+   or nil."
   [plan pred]
   (first (keep-indexed (fn [i e] (when (pred (args-of e)) i)) (effects plan))))
 
-(defn- verb? [verb args] (some #{verb} args))
+(defn- verb?
+  "Whether verb is among the arguments args."
+  [verb args] (some #{verb} args))
 
-(defn- suspends? [args] (and (verb? "patch" args) (some #(str/includes? % "\"suspend\":true") args)))
+(defn- suspends?
+  "Whether the arguments args patch a suspend on."
+  [args] (and (verb? "patch" args) (some #(str/includes? % "\"suspend\":true") args)))
 
-(defn- strips? [args] (and (verb? "patch" args) (some #(str/includes? % "/metadata/finalizers") args)))
+(defn- strips?
+  "Whether the arguments args patch the finalizers."
+  [args] (and (verb? "patch" args) (some #(str/includes? % "/metadata/finalizers") args)))
 
 (def ^:private delete-verb
   ;; the verb as gumshoe.deletes writes it, so the predicates read a plan the
   ;; way the builder assembles it
   (first (deletes/args {:type "t" :name "n"})))
 
-(defn- deletes? [args] (verb? delete-verb args))
+(defn- deletes?
+  "Whether the arguments args delete."
+  [args] (verb? delete-verb args))
 
 (defn strips-finalizer-before-delete?
   "Pure: whether the plan strips the finalizer before it deletes. In the other
@@ -452,6 +473,7 @@
 ;; collection
 
 (defn- unread!
+  "Throws message marked as a read that did not answer (::kubectl/unread)."
   [message]
   (throw (ex-info message {::kubectl/unread true})))
 
@@ -484,7 +506,9 @@
                          (reads/classify-object (assoc ref :namespace nil) raw unserved))]
     (reading (if (and cluster-scoped (reads/present? cluster-scoped)) cluster-scoped result))))
 
-(defn- now-seconds [] (quot (System/currentTimeMillis) 1000))
+(defn- now-seconds
+  "The current time in seconds since the epoch."
+  [] (quot (System/currentTimeMillis) 1000))
 
 (defn read-record
   "What the release of helmrelease owns, read now: {:release
@@ -567,6 +591,8 @@
                 claimed))))
 
 (defn survived-check
+  "The post-check that every claimed object survived the retirement as the
+   same object (survived?)."
   [context ref release-namespace claimed]
   {:description (format "%s survived the retirement as the same object%s (an uninstall would have deleted %s)"
                         (listed (map :claim claimed))
@@ -585,6 +611,8 @@
                   (every? (set (keep :version rows)) versions)))))
 
 (defn storage-kept-check
+  "The post-check that the Helm storage of release in namespace still holds
+   every revision of versions (storage-kept?)."
   [context namespace release versions]
   {:description (format "the Helm storage of release %s in %s still holds revision%s %s"
                         release namespace (if (= 1 (count versions)) "" "s") (str/join ", " versions))
@@ -595,13 +623,17 @@
 ;; the change
 
 (defn- helmrelease-ref
+  "The ref of the HelmRelease target names."
   [target]
   (let [{:keys [namespace name]} (kubectl/namespace-name-map target)]
     {:type flux/helmrelease-type :namespace namespace :name name}))
 
-(defn- finalizers-of [helmrelease] (vec (get-in helmrelease [:metadata :finalizers])))
+(defn- finalizers-of
+  "The finalizers of helmrelease, as a vector."
+  [helmrelease] (vec (get-in helmrelease [:metadata :finalizers])))
 
 (defn- present-claims
+  "The claims of record whose reading found the object present."
   [record]
   (filterv #(= :present (get-in % [:reading :state])) (:claimed record)))
 
@@ -632,6 +664,8 @@
                release storage-namespace (if (= 1 (count versions)) "" "s") (str/join ", " versions))]))))
 
 (defn recovery
+  "What stands after the retirement of target stopped partway, for each
+   effect it reached, and what the operator does next."
   [{:keys [target record]}]
   (let [{:keys [namespace name]} (kubectl/namespace-name-map target)
         {:keys [release storage-namespace]} record]

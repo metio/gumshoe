@@ -15,6 +15,7 @@
    :command, so older configs keep working."
   (:require [babashka.fs :as fs]
             [briko.paths :as paths]
+            [briko.secret :as briko-secret]
             [clojure.string :as str]
             [gumshoe.config :as config]
             [gumshoe.shell :as shell]
@@ -32,19 +33,21 @@
         template))
 
 (defn first-line
-  "The first non-blank line of a secret - the password, by the pass convention
-   that the first line holds it."
+  "The password of a secret, by the pass convention that its first line
+   holds it: the first line with surrounding whitespace trimmed, or nil when
+   that line is blank (briko.secret/first-line). A secret whose first line
+   is blank has no password; the line below it is a field such as
+   `login: alice` and is never taken for one."
   [s]
-  (some->> (str/split-lines (str s)) (remove str/blank?) first))
+  (briko-secret/first-line s))
 
 (defn field-in
-  "The value of a `name: value` line in a multi-line secret, or nil - how pass,
-   passage, and pasejo carry named fields (a login, a token) below the password."
+  "The trimmed value of a `name: value` line in a multi-line secret, or nil
+   when there is none or its value is blank (briko.secret/field-in) - how
+   pass, passage, and pasejo carry named fields (a login, a token) below
+   the password."
   [s field-name]
-  (some (fn [line]
-          (let [[k v] (str/split line #":" 2)]
-            (when (and v (= (str/trim k) field-name)) (str/trim v))))
-        (str/split-lines (str s))))
+  (briko-secret/field-in s field-name))
 
 (defn matches-term?
   "Pure: whether a store path names `term` as one whole path segment
@@ -74,7 +77,10 @@
                      :else 2))]
     (first (sort-by (juxt rank identity) qualifying))))
 
-(defn- run [& argv] (apply shell/stdout-of (remove nil? argv)))
+(defn- run
+  "The trimmed stdout of the command argv with its nil arguments left out,
+   \"\" when it wrote nothing or could not run (gumshoe.shell/stdout-of)."
+  [& argv] (apply shell/stdout-of (remove nil? argv)))
 
 ;; --- built-in providers ----------------------------------------------------
 ;; Each is {:name :binary :password :field :candidates :available?}; a plugin adds
@@ -141,6 +147,8 @@
 (def defaults command-defaults)
 
 (defn- command-template
+  "The :command provider's template for key (:password, :field or
+   :search): the one :secrets in env.edn names, else the default."
   [key]
   (get (config/value [:secrets] {}) key (get command-defaults key)))
 
@@ -167,7 +175,9 @@
   [provider]
   (swap! providers assoc (:name provider) provider))
 
-(defn registered-providers [] (sort (keys @providers)))
+(defn registered-providers
+  "The names of every registered secrets provider, sorted."
+  [] (sort (keys @providers)))
 
 (doseq [p [gopass pass passage pasejo command]] (register-provider! p))
 
@@ -184,7 +194,10 @@
 
 (defonce ^:private warned-unknown (atom #{}))
 
-(defn- active []
+(defn- active
+  "The provider :secrets selects, falling back to gopass with one warning
+   per name when the selected provider is not registered."
+  []
   (let [name (active-name (config/value [:secrets] {}))]
     (or (get @providers name)
         ;; A configured provider that is not registered (a typo, or a plugin

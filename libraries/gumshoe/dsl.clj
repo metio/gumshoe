@@ -256,7 +256,7 @@
    declaring :kind :procedure, which compile-procedure compiles into the
    spec gumshoe.playbook/book takes (see its doc)."
   (:refer-clojure :exclude [compile])
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.change :as change]
             [gumshoe.concurrent :as concurrent]
@@ -287,6 +287,8 @@
 ;; --- refusing ----------------------------------------------------------------------
 
 (defn- invalid!
+  "Throws ::invalid naming path, or the change for an empty one, with
+   message as its reason and data merged into the ex-data."
   [path message & {:as data}]
   (throw (ex-info (str (if (seq path) (pr-str path) "the change") ": " message)
                   (merge data {::invalid true :path path :reason message}))))
@@ -297,6 +299,8 @@
   (boolean (::invalid (ex-data e))))
 
 (defn- known-words
+  "The keywords ks, sorted and printed, joined with spaces, for a message
+   listing the words that are allowed."
   [ks]
   (str/join " " (map pr-str (sort ks))))
 
@@ -325,6 +329,8 @@
                                  (pr-str x)))))
 
 (defn- non-blank!
+  "x when it is a non-blank string; throws ::invalid at path naming what
+   otherwise."
   [path x what]
   (when-not (and (string? x) (not (str/blank? x)))
     (invalid! path (format "%s is a non-blank string, not %s" what (pr-str x))))
@@ -340,6 +346,8 @@
 (def ^:private expression-words (into pure-roots (conj read-forms :context :each)))
 
 (defn- place
+  "scope as the place named what, whose expressions may read roots and call
+   functions registered under calls."
   [scope what roots calls]
   (assoc scope :what what :roots roots :calls calls))
 
@@ -348,6 +356,8 @@
 (declare expr)
 
 (defn- path-step!
+  "step when it can be a step of a path (a keyword, a string or an index);
+   throws ::invalid otherwise."
   [path step]
   (when-not (or (keyword? step) (string? step) (nat-int? step))
     (invalid! path (format "%s is no step of a path - write a keyword, a string or an index" (pr-str step))))
@@ -378,6 +388,8 @@
     (fn [env] (apply f (map #(% env) args)))))
 
 (defn- named!
+  "Throws ::invalid at path when k names none of the declared names of root
+   (:read, :opt or :value), listing those that are declared."
   [path root k names]
   (when-not (contains? names k)
     (invalid! path (format "[%s %s] names no declared %s - the declared names are %s"
@@ -405,6 +417,8 @@
       :each (fn [env] (get-in (:each env) steps)))))
 
 (defn- namespace-arg
+  "The compiled :namespace expression of a read's opts, or nil without
+   opts; throws ::invalid for any other option."
   [path opts place]
   (when (some? opts)
     (check-keys! path opts #{:namespace} "a read's options")
@@ -424,6 +438,8 @@
            {:ref ref :object object}))))
 
 (defn- read-of
+  "The compiled read form at path, a :list, :get or :present, as a function
+   of the environment returning its gumshoe.reads result."
   [path [op & args :as form] place]
   (case op
     :list (let [[type opts] args]
@@ -627,6 +643,8 @@
    :namespaced #{:pick :label :type :parse :invalid :compare :namespace-flag :name-flag :candidates :empty :gone}})
 
 (defn- check-target!
+  "Throws ::invalid when the :target is not a map of a valid pick with the
+   keys that pick allows."
   [{:keys [pick label type parse flag namespace-flag name-flag] :as target}]
   (let [path [:target]]
     (when-not (map? target) (invalid! path (format "the target is a map, not %s" (pr-str target))))
@@ -654,11 +672,15 @@
       (invalid! (conj path :candidates) "the target names its :candidates: {:unless :state} or [:call <:candidates function> [:context]]"))))
 
 (defn- parse-of
+  "The registered :parse function the target names, or nil when it names
+   none."
   [{:keys [parse]}]
   (when (some? parse)
     (:fn (registered! [:target :parse] parse #{:parse} 1))))
 
 (defn- listed-name
+  "How a pick lists object: namespace/name for a :namespaced pick, else its
+   name."
   [pick object]
   (if (= :namespaced pick) (kubectl/namespace-name-of object) (kubectl/name-of object)))
 
@@ -700,6 +722,8 @@
                                    (pr-str candidates))))))
 
 (defn- select-of
+  "The gumshoe.select options for the target: its pick as :mode, its label,
+   and the flags, preview and empty message it gives."
   [{:keys [pick label flag namespace-flag name-flag preview empty]}]
   (cond-> {:mode pick :label label}
     flag (assoc :flag flag)
@@ -711,6 +735,9 @@
 ;; --- named entries -------------------------------------------------------------------
 
 (defn- check-names!
+  "Throws ::invalid at path when entries is not a map named by unqualified
+   keywords, or names an entry with a name the engine binds itself or one
+   other already holds."
   [path entries other]
   (when (some? entries)
     (when-not (map? entries)
@@ -734,10 +761,12 @@
 (def ^:private destructive-verbs #{:delete})
 
 (defn- namespace-flag
+  "The --namespace flag for a ref with a namespace, or nil."
   [{:keys [namespace]}]
   (when namespace [(str "--namespace=" namespace)]))
 
 (defn- annotation-key
+  "The annotation key k names: a keyword's text without the colon, else k."
   [k]
   (if (keyword? k) (subs (str k) 1) k))
 
@@ -776,10 +805,12 @@
     (fn [env] (into [op] (map #(% env)) args))))
 
 (defn- effect-form?
+  "Whether form is a :kubectl or :effect form."
   [form]
   (and (vector? form) (#{:kubectl :effect} (first form))))
 
 (defn- registered-form?
+  "Whether form is an :effect form, naming a registered effect."
   [form]
   (and (vector? form) (= :effect (first form))))
 
@@ -814,6 +845,9 @@
     (kubectl-effect-of path form place ref)))
 
 (defn- kubectl-effect-of
+  "The compiled [:kubectl verb opts] form at path for ref, as a function of
+   the environment returning the effect; throws ::invalid for an unknown
+   verb or options it does not take."
   [path form place ref]
   (let [[_ verb opts & more] form
         opts (or opts {})]
@@ -832,7 +866,7 @@
                      (apply effect/kubectl (context env)
                             (concat (namespace-flag r)
                                     ["patch" (or resource type) name "--type=merge"
-                                     (str "--patch=" (json/generate-string (body env)))])))))
+                                     (str "--patch=" (briko-json/write-string (body env)))])))))
         :scale (let [_ (when-not (contains? opts :replicas)
                          (invalid! (conj path 2) "a :scale names the count as :replicas expr"))
                      replicas (expr (conj path 2 :replicas) (:replicas opts) place)]
@@ -887,6 +921,9 @@
   300)
 
 (defn- check-state!
+  "Throws ::invalid at path when the :state has keys it does not take, says
+   nothing of what holds, or has no non-blank :says or a bad :timeout or
+   :interval."
   [path state]
   (check-keys! path state state-keys "the :state")
   (when-not (contains? state :holds)
@@ -905,6 +942,7 @@
                                               interval timeout (if (contains? state :timeout) "" " (the default)"))))))
 
 (defn- absent-state?
+  "Whether state holds once its object is gone."
   [state]
   (= :absent (:holds state)))
 
@@ -941,6 +979,7 @@
     :else (invalid! path (format "the :state is {:holds .. :says ..}, or a vector of them for several post-checks, not %s" (pr-str state)))))
 
 (defn- entries-absent?
+  "Whether any of entries holds once its object is gone."
   [entries]
   (boolean (some (comp absent-state? :state) entries)))
 
@@ -951,6 +990,8 @@
     (fn [env] (every? #(% env) preds))))
 
 (defn- terminating-or-gone?
+  "Whether the subject of ctx is terminating, or confirmed gone from its
+   context."
   [{:keys [context ref] :as ctx}]
   (or (some-> (mutation/read-subject ctx) :metadata :deletionTimestamp some?)
       (kubectl/confirmed-gone? context (:namespace ref) (:type ref) (:name ref))))
@@ -1016,6 +1057,9 @@
     (if (map? (first more)) (rest more) more)))
 
 (defn- listed-members
+  "The members, each {:ref :object}, of the :list result read for type in
+   :reads read-name; throws an unread exception when the list answered that
+   the type does not exist, which proves no absence."
   [type read-name {:keys [ok? items]}]
   (when-not ok?
     ;; under strict reads a list that is not ok? answered that the type does
@@ -1066,14 +1110,19 @@
     :call (fn [value] (result-members read-name value))))
 
 (defn- each-env
+  "The environment of one member of an :each: the change's ctx and object,
+   the member's object as :each and its ref as :each-ref."
   [ctx {:keys [ref object]}]
   {:ctx ctx :object (:object ctx) :each object :each-ref ref})
 
 (defn- member-key
+  "The key telling the object of member apart from the others."
   [member]
   (mutation/object-key (:ref member)))
 
 (defn- distinct-members
+  "members with every later member of an object already among them left
+   out, in order."
   [members]
   (second (reduce (fn [[seen out] m]
                     (let [k (member-key m)]
@@ -1203,11 +1252,14 @@
               confirmed))))
 
 (defn- each-items
+  "The lines of the plan for each: one per object it acts on, its verbs and
+   the object."
   [each ctx]
   (for [{:keys [ref]} (acted-on each ctx)]
     (str (str/join ", " (map name (:verbs each))) " " (mutation/describe-ref ref))))
 
 (defn- each-effects
+  "The effects of each, every effect for every object it acts on."
   [each ctx]
   (for [m (acted-on each ctx)
         :let [env (each-env ctx m)]
@@ -1321,6 +1373,8 @@
   #{:verify :done :recovery :destructive})
 
 (defn- check-opt-out!
+  "Throws ::invalid when the :opt-out names a safeguard that does not exist
+   or gives no non-blank reason for one."
   [opt-out]
   (let [path [:opt-out]]
     (check-keys! path opt-out safeguards "the :opt-out")
@@ -1366,6 +1420,8 @@
         (some #(% env) refusals)))))
 
 (defn- items-of
+  "The compiled :items, a :call or a vector of templates, as a function of
+   ctx returning the plan's lines, or nil when there are none."
   [items scope]
   (let [path [:items]
         place (place scope ":items" pure-roots #{:value :items})]
@@ -1383,6 +1439,7 @@
       :else (invalid! path (format ":items is [:call <:items function> arg ..] or a vector of templates, not %s" (pr-str items))))))
 
 (defn- ctx-template
+  "The template s at path, as a function of ctx."
   [path s place]
   (let [t (template path s place)]
     (fn [ctx] (t {:ctx ctx :object (:object ctx)}))))
@@ -1410,6 +1467,10 @@
   (keyword "gumshoe.dsl" (str prefix "each-" i)))
 
 (defn- compiled
+  "The change a dsl map describes, checked and compiled: a map holding
+   :spec, the gumshoe.mutation spec, and :safeguards, which safeguards hold
+   and which it opts out of. Throws ::invalid at the first part that is not
+   valid."
   [{:keys [description title options prerequisites target reads values state refuse confirm items announce effect recovery opt-out
            pin problems]
     :as dsl}
@@ -1778,6 +1839,7 @@
   200)
 
 (defn- quoted
+  "x printed, cut at reason-limit characters with an ellipsis."
   [x]
   (let [s (pr-str x)]
     (if (< reason-limit (count s)) (str (subs s 0 reason-limit) "…") s)))
@@ -1851,12 +1913,16 @@
     :else false))
 
 (defn- object-key
+  "The key telling object o apart from the others: its kind, namespace and
+   name, or o itself without a name."
   [o]
   (if-let [n (kubectl/name-of o)]
     [(:kind o) (kubectl/namespace-of o) n]
     o))
 
 (defn- distinct-objects
+  "objects with every later copy of an object already among them left out,
+   in order."
   [objects]
   (second (reduce (fn [[seen out] o]
                     (let [k (object-key o)]
@@ -1865,6 +1931,8 @@
                   objects)))
 
 (defn- object-component
+  "The component a finding names for object o: namespace/name, or its name
+   for a cluster-scoped one."
   [o]
   (if-let [namespace (kubectl/namespace-of o)]
     (str namespace "/" (kubectl/name-of o))
@@ -1955,6 +2023,9 @@
   (format "gumshoe.dsl/read %s %08x" (name k) (hash form)))
 
 (defn- compiled-detective
+  "The detective a dsl map describes, checked and compiled: a map holding
+   its :spec, :safeguards, :collectors and :options?. Throws ::invalid at
+   the first part that is not valid."
   [{:keys [description when-to-run options prerequisites reads checks] :as dsl}
    & [{:keys [target?]}]]
   (when-not (map? dsl)
@@ -2362,6 +2433,9 @@
     :else (invalid! [:steps] "a procedure declares its :steps, or :phases each holding steps")))
 
 (defn- compiled-procedure
+  "The procedure a dsl map describes, checked and compiled: a map holding
+   its :spec, its :phases with the steps of each, and :safeguards. Throws
+   ::invalid at the first part that is not valid."
   [{:keys [description title options prerequisites target confirm recovery] :as dsl}]
   (when-not (map? dsl)
     (invalid! [] (format "a procedure is a map, not %s" (pr-str dsl))))

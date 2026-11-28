@@ -48,9 +48,9 @@
     (is (= :command (secrets/active-name {:password ["op" "read" "op://ops/{path}/pw"]})))))
 
 (deftest first-line-is-the-password-test
-  (testing "the password is the first non-blank line (pass/passage/pasejo convention)"
+  (testing "the password is the first line (pass/passage/pasejo convention)"
     (is (= "s3cr3t" (secrets/first-line "s3cr3t\nlogin: alice\nurl: https://x")))
-    (is (= "s3cr3t" (secrets/first-line "\n\ns3cr3t\n")))
+    (is (nil? (secrets/first-line "\nlogin: alice\n")) "a blank first line is no password, and the field below it is not one")
     (is (nil? (secrets/first-line "   \n")))))
 
 (deftest field-in-parses-name-value-lines-test
@@ -58,7 +58,8 @@
     (is (= "alice" (secrets/field-in secret "login")))
     (testing "a value may itself contain colons"
       (is (= "https://x:8443/path" (secrets/field-in secret "url"))))
-    (is (nil? (secrets/field-in secret "missing")))))
+    (is (nil? (secrets/field-in secret "missing")))
+    (is (nil? (secrets/field-in "s3cr3t\ntoken:   \n" "token")) "a blank value is no value")))
 
 (deftest plugin-can-register-a-native-provider-test
   (testing "a plugin adds a backend the CLI-template model can not express"
