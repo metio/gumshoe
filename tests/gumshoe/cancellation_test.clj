@@ -14,7 +14,9 @@
             [gumshoe.verify :as verify])
   (:import [java.net InetAddress ServerSocket]))
 
-(defn- alive? [pid]
+(defn- alive?
+  "Whether the process with pid is still alive."
+  [pid]
   (let [handle (java.lang.ProcessHandle/of (long pid))]
     (and (.isPresent handle) (.isAlive (.get handle)))))
 
@@ -28,7 +30,10 @@
           v
           (do (Thread/sleep 50) (recur)))))))
 
-(defn- read-pid [file]
+(defn- read-pid
+  "The pid written to file, waiting up to five seconds for the file to
+   appear; nil when it never does."
+  [file]
   (wait-for 5000 #(when (fs/exists? file) (parse-long (str/trim (slurp (str file)))))))
 
 (defn- sleeper
@@ -108,12 +113,17 @@
 
 ;; --- SIGTERM -------------------------------------------------------------------
 
-(defn- absolute-classpath []
+(defn- absolute-classpath
+  "The current JVM classpath with every entry made absolute, for a child
+   process started in another directory."
+  []
   (->> (str/split (System/getProperty "java.class.path") #":")
        (map #(str (fs/absolutize %)))
        (str/join ":")))
 
-(defn- free-port []
+(defn- free-port
+  "A TCP port on 127.0.0.1 that is free at the time of the call."
+  []
   (with-open [s (ServerSocket. 0 1 (InetAddress/getByName "127.0.0.1"))]
     (.getLocalPort s)))
 

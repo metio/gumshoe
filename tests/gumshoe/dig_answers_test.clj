@@ -39,7 +39,9 @@
        "\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n"
        (when (seq answers) (str "\n;; ANSWER SECTION:\n" (str/join "\n" answers) "\n"))))
 
-(defn- answering [result]
+(defn- answering
+  "A runner answering every call with result."
+  [result]
   (fn [& _] result))
 
 ;; --- status ---------------------------------------------------------------------
@@ -145,7 +147,10 @@
 
 ;; --- the nameserver check -------------------------------------------------------
 
-(defn- nameserver-findings [addresses]
+(defn- nameserver-findings
+  "The set of [severity component summary] triples the nameserver detective
+   reports for addresses, a map of nameserver to its :a and :aaaa answers."
+  [addresses]
   (set (map (juxt :severity :component :summary)
             (dns-detectives/detect-nameserver-problems
              {"zone" "example.org" "nameservers" (apply answered (keys addresses)) "addresses" addresses}))))
@@ -172,9 +177,14 @@
 
 ;; --- the mail checks ------------------------------------------------------------
 
-(defn- check [name] (first (filter #(= name (:name %)) mail-detectives/detectives)))
+(defn- check
+  "The mail check named name."
+  [name] (first (filter #(= name (:name %)) mail-detectives/detectives)))
 
-(defn- judged [name evidence]
+(defn- judged
+  "Judges evidence with the mail check named name: whether the check is
+   marked unread, and the summaries of its findings."
+  [name evidence]
   (let [checks (detective/mark-unread [(check name)] evidence)]
     {:unread? (boolean (:unread (first checks)))
      :summaries (mapv :summary (detective/run-detectives checks evidence))}))

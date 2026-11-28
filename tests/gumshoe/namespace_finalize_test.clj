@@ -29,6 +29,7 @@
    :message "All content successfully deleted, may be waiting on finalization"})
 
 (defn- stuck
+  "A fake Terminating Namespace stuck on the kubernetes finalizer, carrying conditions."
   [& conditions]
   {:metadata {:name "stuck" :uid "uid-stuck" :resourceVersion "100"}
    :spec {:finalizers ["kubernetes"]}
@@ -39,6 +40,7 @@
   {:metadata {:namespace "stuck" :name "data" :uid "uid-data" :finalizers ["kubernetes.io/pvc-protection"]}})
 
 (defn- run
+  "The transcript of the namespace finalize book for scenario, with the target stuck."
   [scenario]
   (books/transcript (books/load-spec path) (merge {:target "stuck"} scenario)))
 

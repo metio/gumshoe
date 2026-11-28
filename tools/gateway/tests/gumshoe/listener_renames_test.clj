@@ -34,6 +34,7 @@
 (def ^:private pick "ListenerSet shop/web")
 
 (defn- listener
+  "A TLS-terminating HTTPS listener `name` for `hostname`."
   [name hostname]
   {:name name :hostname hostname :port 443 :protocol "HTTPS"
    :tls {:mode "Terminate" :certificateRefs [{:kind "Secret" :name (str hostname "-tls")}]}})
@@ -42,6 +43,7 @@
   {:cert-manager.io/issuer "adopted-issuer" :cert-manager.io/issuer-kind "Issuer"})
 
 (defn- listener-set
+  "A ListenerSet with `listeners`. Takes :namespace (default \"shop\"), :name (default \"web\") and :generation (default 1)."
   [listeners & {:keys [namespace name generation] :or {namespace "shop" name "web" generation 1}}]
   {:apiVersion "gateway.networking.k8s.io/v1" :kind "ListenerSet"
    :metadata {:name name :namespace namespace :uid (str name "-uid") :generation generation
@@ -49,6 +51,7 @@
    :spec {:parentRef {:name "gateway" :namespace "infra"} :listeners listeners}})
 
 (defn- parent
+  "A parentRef. Takes :section, :kind (default \"ListenerSet\"), :group, :namespace and :name (default \"web\")."
   [& {:keys [section kind group namespace name] :or {kind "ListenerSet" name "web"}}]
   (cond-> {:kind kind :name name}
     group (assoc :group group)
@@ -56,12 +59,14 @@
     section (assoc :sectionName section)))
 
 (defn- route
+  "A route of `kind` in `namespace` named `name` attached to `parent-refs`."
   [kind namespace name & parent-refs]
   {:apiVersion "gateway.networking.k8s.io/v1" :kind kind
    :metadata {:name name :namespace namespace}
    :spec {:parentRefs (vec parent-refs)}})
 
 (defn- shop-route
+  "An HTTPRoute shop/web attached to the ListenerSet section `section`."
   [section]
   (route "HTTPRoute" "shop" "web" (parent :section section)))
 
@@ -98,6 +103,7 @@
 ;; --- the plan ------------------------------------------------------------------------
 
 (defn- plan-of
+  "The rename plan for listeners named `names` (nil for an unnamed one) and routes asking for `sections`."
   [names sections]
   (renames/plan (mapv (fn [n] (if n {:name n} {})) names)
                 (mapv (fn [s] {:route "HTTPRoute shop/web" :section s}) sections)))
@@ -173,6 +179,7 @@
 ;; --- the patch -----------------------------------------------------------------------
 
 (defn- path-of
+  "The keyword and index path of a JSON pointer."
   [pointer]
   (mapv #(if (re-matches #"\d+" %) (parse-long %) (keyword %)) (rest (str/split pointer #"/"))))
 
@@ -229,8 +236,12 @@
 (def ^:private served-by-default
   (into #{ls-type xls-type} renames/route-types))
 
-(defn- group-of [type] (second (str/split type #"\." 2)))
-(defn- plural-of [type] (first (str/split type #"\." 2)))
+(defn- group-of
+  "The API group of a resource type given as \"plural.group\"."
+  [type] (second (str/split type #"\." 2)))
+(defn- plural-of
+  "The plural name of a resource type given as \"plural.group\"."
+  [type] (first (str/split type #"\." 2)))
 
 (defn- controller-status
   "The status a Gateway API controller would give route: per parentRef
@@ -250,15 +261,18 @@
     (assoc route :status {:parents (vec parents)})))
 
 (defn- positionals
+  "The non-flag arguments after \"get\" in a kubectl argv."
   [argv]
   (let [after (rest (drop-while #(not= "get" %) argv))]
     (vec (remove #(str/starts-with? % "-") after))))
 
 (defn- namespace-flag
+  "The value of the --namespace= flag in `argv`; nil when absent."
   [argv]
   (some #(when (str/starts-with? % "--namespace=") (subs % (count "--namespace="))) argv))
 
 (defn- discovery
+  "The kubectl answer for an API discovery `path`: not found for a group no served type belongs to, the version list for a group, and the resources for a group version."
   [served path]
   (let [[_ group version] (re-matches #"/apis/([^/]+)(?:/([^/]+))?" path)
         types (filter #(= group (group-of %)) served)]
@@ -309,6 +323,7 @@
     :else {:exit 0 :out "" :err ""}))
 
 (defn- fake-cluster
+  "A kubectl runner that records each argv in the atom `state` and answers it from the state."
   [state]
   (fn [& args]
     (let [argv (mapv str (filter string? (flatten args)))]
@@ -316,10 +331,12 @@
       (answer @state argv))))
 
 (defn- key-of
+  "The state key of `o`: its resource `type`, namespace and name."
   [o type]
   [type (get-in o [:metadata :namespace]) (get-in o [:metadata :name])])
 
 (defn- cluster
+  "A fake cluster state holding the ListenerSet `ls` and the routes, keyed by their types."
   [ls & routes]
   (atom {:answering? true
          :objects (into {[ls-type "shop" "web"] ls}
@@ -364,7 +381,9 @@
                        (mutation/run-on! spec target {} nil))]
           {:result result :out (str out) :config @seen})))))
 
-(defn- stored [state] (get-in @state [:objects [ls-type "shop" "web"]]))
+(defn- stored
+  "The ListenerSet shop/web held by the fake cluster `state`."
+  [state] (get-in @state [:objects [ls-type "shop" "web"]]))
 
 (def ^:private adopted
   (listener-set [(listener "https-0" "shop.example.org")]))
@@ -521,6 +540,7 @@
 ;; --- plan coverage -------------------------------------------------------------------
 
 (defn- with-cluster
+  "Calls `f` with a runner answering from the fake cluster `state`."
   [state f]
   (shell/with-runner (commands/answering (fake-cluster state)) (f)))
 
@@ -552,6 +572,7 @@
              [httproutes "shop" "web"] (shop-route "https")}})
 
 (defn- rest-of-cluster
+  "The kubectl answer for `argv` from the polar-state cluster."
   [argv]
   (answer polar-state argv))
 
@@ -564,6 +585,7 @@
                      :refusal #"could not read .*grpcroutes"}))
 
 (defn- can-i-patch
+  "A predicate over argv, true for an auth can-i check of `type`, described as that command."
   [type]
   (with-meta (fn [argv] (and (some #{"can-i"} argv) (some #{type} argv)))
     {:description (str "kubectl auth can-i patch " type)}))

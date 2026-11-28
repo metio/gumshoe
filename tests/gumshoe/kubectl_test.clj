@@ -196,7 +196,9 @@
       (is (nil? (kubectl/serves-crd? "certificates.cert-manager.io")))
       (is (nil? (kubectl/resource-exists? "csidriver" "rbd.csi.ceph.com"))))))
 
-(defn- helm-owner? [item] (= "helm" (get-in item [:metadata :labels :owner])))
+(defn- helm-owner?
+  "True when item carries the label owner=helm."
+  [item] (= "helm" (get-in item [:metadata :labels :owner])))
 
 (deftest get-namespaced-result-distinguishes-empty-from-failed-test
   (testing "a successful read is ok? with its parsed items"

@@ -12,6 +12,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- summaries
+  "The set of :summary values of findings."
   [findings]
   (set (map :summary findings)))
 
@@ -75,10 +76,12 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- not-served
+  "The failed kubectl result for a get of a resource type the server does not serve."
   [type]
   {:exit 1 :out "" :err (format "error: the server doesn't have a resource type \"%s\"" type)})
 
 (defn- unread?
+  "Whether the first external-dns detective marks evidence as unread."
   [evidence]
   (detective/unread? (first external-dns-detectives/detectives) evidence))
 

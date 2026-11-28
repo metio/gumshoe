@@ -116,7 +116,9 @@
                (first (console/guidance {:verdict :quiet}
                                         {:metadata {:namespace "db" :name "db-rw"}})))))
 
-(defn- stamped [at line] (format "{\"ts\":\"%s\",\"msg\":\"%s\"}" at line))
+(defn- stamped
+  "A pooler log line as JSON with timestamp `at` and message `line`."
+  [at line] (format "{\"ts\":\"%s\",\"msg\":\"%s\"}" at line))
 
 (deftest a-failure-at-the-end-of-the-window-describes-the-present-test
   (let [verdict (console/classify

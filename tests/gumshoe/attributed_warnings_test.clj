@@ -49,6 +49,8 @@ esac
 ")
 
 (defn- fake-kubectl
+  "Writes the fake kubectl script into a fresh temporary directory, makes it
+   executable and returns its path."
   []
   (let [dir (fs/create-temp-dir {:prefix "gumshoe-attributed"})
         path (fs/path dir "kubectl")]
@@ -66,6 +68,8 @@ esac
         :else (apply f args)))))
 
 (defmacro ^:private with-fake-kubectl
+  "Runs body with the attributed shell runners and the command runner
+   redirected to the fake kubectl."
   [& body]
   `(let [fake# (fake-kubectl)]
      (with-redefs [shell/run-attributed (to-fake shell/run-attributed fake#)
@@ -81,7 +85,9 @@ esac
     {:value value
      :lines (vec (str/split-lines (render/strip-colors (str err))))}))
 
-(defn- index-of [lines pred]
+(defn- index-of
+  "The index of the first line in lines satisfying pred, or nil."
+  [lines pred]
   (first (keep-indexed (fn [i l] (when (pred l) i)) lines)))
 
 (defn- under?

@@ -24,20 +24,25 @@
 ;; --- the recorded cluster -------------------------------------------------------------
 
 (defn- object
+  "A [key object] pair for a fake object in the batch namespace with the given generation, data and uid."
   [type name & {:keys [generation data uid] :or {generation 1}}]
   [[type "batch" name]
    {:metadata {:namespace "batch" :name name :uid (or uid (str name "-uid")) :generation generation}
     :data (or data {})}])
 
-(defn- arg [argv prefix]
+(defn- arg
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
+  [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
 (defn- key-of
+  "The [type namespace name] key of the kubectl get in argv."
   [argv]
   (let [[_ type name] (drop-while #(not= "get" %) argv)]
     [type (arg argv "--namespace=") name]))
 
 (defn- answer
+  "The fake kubectl answer for key k in objects: the object as JSON, a connection timeout when the entry is :unanswered, and NotFound when absent."
   [objects k]
   (let [o (get objects k)]
     (cond
@@ -77,6 +82,7 @@
           {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :reads @reads})))))
 
 (defn- fetches
+  "The number of reads of each object that happened in phase."
   [reads phase]
   (frequencies (map :object (filter #(= phase (:phase %)) reads))))
 
@@ -84,12 +90,14 @@
 (def ^:private settings-key ["configmaps" "batch" "settings"])
 
 (defn- cronjob
+  "A fake CronJob batch/nightly whose data holds the :suspend value."
   [suspend & more]
   (apply object "cronjobs" "nightly" :data {:suspend suspend} more))
 
 (def ^:private settings (object "configmaps" "settings" :data {:mode "on"}))
 
 (defn- suspended-refusal
+  "The refusal that a subject whose data marks it suspended gets, or nil."
   [{:keys [object]}]
   (when (= "true" (get-in object [:data :suspend])) "it is suspended already"))
 
@@ -97,6 +105,7 @@
   {:subject {:type "cronjobs"} :refusal suspended-refusal})
 
 (defn- edit
+  "A function that sets the value at path inside the object stored under k."
   [k path value]
   (fn [objects] (assoc-in objects (into [k] path) value)))
 
@@ -176,6 +185,7 @@
 ;; --- what :recheck provides ------------------------------------------------------------
 
 (defn- mode-of
+  "The mode that the settings ConfigMap holds on context's cluster."
   [context]
   (get-in (kubectl/get-namespaced-resource context "batch" "configmaps" "settings") [:data :mode]))
 

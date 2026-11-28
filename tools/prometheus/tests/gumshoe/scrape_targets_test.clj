@@ -16,6 +16,7 @@
 ;; --- fixtures: Prometheus objects, operator pods, /api/v1/targets answers ---
 
 (defn- prometheus
+  "A Prometheus resource with `spec`, in `namespace` (default \"monitoring\") named `name`."
   ([name spec] (prometheus "monitoring" name spec))
   ([namespace name spec]
    {:apiVersion "monitoring.coreos.com/v1" :kind "Prometheus"
@@ -23,6 +24,7 @@
     :spec spec}))
 
 (defn- pod
+  "A Prometheus pod with its name, shard and readiness. Defaults: namespace \"monitoring\", ready, port name \"web\", port 9090."
   [{:keys [namespace name prometheus shard ready? port-name port]
     :or {namespace "monitoring" ready? true port-name "web" port 9090}}]
   {:metadata {:namespace namespace :name name
@@ -35,6 +37,7 @@
             :conditions [{:type "Ready" :status (if ready? "True" "False")}]}})
 
 (defn- target
+  "An active scrape target from :pool, :url, :health, :error and :job."
   [{:keys [pool url health error job]}]
   {:discoveredLabels {:__address__ "10.0.3.7:9100" :__meta_kubernetes_pod_annotation_example "kept out"}
    :labels {:job (or job "node-exporter") :instance (str/replace (str url) #"^https?://([^/]+)/.*$" "$1")}
@@ -156,7 +159,9 @@
             :error "Get \"http://10.0.4.9:8080/metrics\": dial tcp 10.0.4.9:8080: connect: connection refused"})
    (target {:pool "serviceMonitor/web/api/0" :url "http://10.0.4.8:8080/metrics" :health "unknown" :job "api"})])
 
-(defn- path-of [pod-name] (str "/api/v1/namespaces/monitoring/pods/http:" pod-name ":9090/proxy/api/v1/targets?state=active"))
+(defn- path-of
+  "The proxied targets API path of the pod `pod-name`."
+  [pod-name] (str "/api/v1/namespaces/monitoring/pods/http:" pod-name ":9090/proxy/api/v1/targets?state=active"))
 
 (defn- collected
   "collect over the fixtures, with answers a map from pod name to the raw

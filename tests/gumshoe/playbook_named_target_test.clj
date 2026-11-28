@@ -29,6 +29,9 @@
                          :labels {:adopted "true"}}}})
 
 (defn- answer
+  "A kubectl stub recording every argv into commands and answering from the
+   namespaces map: config, an --ignore-not-found get, a get of a named
+   namespace and a get of the absent one \"gone\"; any other command fails."
   [commands]
   (fn [& argv]
     (let [argv (vec (filter string? argv))

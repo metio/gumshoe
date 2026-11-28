@@ -187,6 +187,7 @@
           "rendered with the derived values and the effects applied"))))
 
 (defn- shape-spec
+  "A change spec that selects one namespace and runs effect-fn as its effect."
   [effect-fn]
   {:select {:mode :one :label "Namespace"}
    :confirm {:action "reset the course"}
@@ -281,6 +282,7 @@
      :lines (outcome/recovery-lines :error @record)}))
 
 (defn- three-effects
+  "A change spec whose effect is a note followed by a cordon and a drain of node w-1, with extra entries merged over it."
   [& {:as extra}]
   (merge {:select {:mode :one :label "Node"}
           :confirm {:action "maintain the node"}

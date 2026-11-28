@@ -38,6 +38,7 @@
   "{\"numPrefix\":11,\"numPaths\":0,\"macTable\":{\"numPrefix\":22,\"numPaths\":0}}")
 
 (defn- mac
+  "The MAC address of the n-th fake guest of host, which differs per host."
   [host n]
   (format "02:00:2d:%s:%02x" (if (= host emu) "5c:31" "6a:07") n))
 
@@ -49,6 +50,7 @@
    (str m " dev lo." vni " vlan 1 extern_learn master br" vni)])
 
 (defn- table
+  "What `bridge fdb show` prints on host: the learned rows of `orphans` MACs through the dead VTEP in VNI 4200, plus rows of live VNIs and rows that are not EVPN-learned."
   [host orphans]
   (str/join "\n"
             (concat (mapcat #(learned (mac host %) 4200 dead) (range 1 (inc orphans)))
@@ -58,6 +60,7 @@
                      "33:33:00:00:00:01 dev br4208 self permanent"])))
 
 (defn- links-json
+  "What `ip -j link show type vxlan` prints for one vxlan device per VNI in vnis."
   [vnis]
   (json/generate-string
    (for [vni vnis]
@@ -98,6 +101,7 @@
    cobra {:links (links-json carried) :fdb (table cobra 9)}})
 
 (defn- unquoted
+  "token without its enclosing single quotes when it is wrapped in them, else token unchanged."
   [token]
   (if (re-matches #"'[^']*'" token) (subs token 1 (dec (count token))) token))
 
@@ -138,6 +142,7 @@
      :seen @seen}))
 
 (defn- findings
+  "The findings the detective named check returns for evidence, as a vector."
   [evidence check]
   (let [{:keys [detect]} (some #(when (= check (:name %)) %) evpn-detectives/detectives)]
     (vec (detect evidence))))
@@ -289,6 +294,7 @@
 ;; --- the book passes the choice through ------------------------------------------------
 
 (defn- run-book
+  "The arguments the fabric book passes to evpn/collect-evidence! for opts, with the interactive picker, cluster context and collection stubbed out."
   [opts]
   (let [called (atom nil)
         {:keys [action]} (with-redefs [kubectl/current-cluster (constantly nil)]
@@ -338,6 +344,7 @@
     (is (some #(re-find #"could not be read in VNI 4200" %) (:out run)) (pr-str (:out run)))))
 
 (defn- reading
+  "A read of one host's table as the cleanup effect records it: the raw lines, the rows parsed from them and the path counts per [vni vtep]."
   [lines paths]
   {:host clear-test/emu :read? true :output (str/join "\n" lines)
    :rows (evpn/parse-fdb-table clear-test/emu (str/join "\n" lines))
@@ -368,12 +375,14 @@
   (str "MAC: " guest "\n Intf: one-301-0(16) VLAN: 1\n Local Seq: 2 Remote Seq: 1\n Uptime: 05w0d22h\n"))
 
 (defn- ports
+  "The bridge ports of the emulated host with learning set on the guest port, as parse-bridge-ports reads them from fake iproute2 output."
   [learning]
   {emu (evpn/parse-bridge-ports
         (ip-links [(port "one-301-0" {:learning learning :flood true})
                    (port "lo.4200" {:learning false :flood true})]))})
 
 (defn- conflict
+  "The first finding of detect-fdb-conflicts over the collision FDB. frr is :read when the FRR context was read, learning is a boolean when the bridge ports were read and nil when they were not."
   [frr learning]
   (first (evpn-detectives/detect-fdb-conflicts
           (cond-> {"evpn-fdb" collision-fdb}

@@ -16,7 +16,9 @@
             [gumshoe.testing.commands :as commands]
             [gumshoe.tools.stageset :as stageset]))
 
-(defn- summaries [findings] (set (map :summary findings)))
+(defn- summaries
+  "The set of :summary values of findings."
+  [findings] (set (map :summary findings)))
 
 (deftest stageset-severity-by-reason-test
   (testing "Ready=False maps its reason to a severity; hard failures are critical, gates warn, human-waits inform"
@@ -146,6 +148,7 @@
         "provide! wired inventory-edges into the fetched-edges seam")))
 
 (defn- promoted-stageset
+  "A StageSet apps/web with the promote annotation `annotation`, whose canary stage last handled promotion `handled`."
   [annotation handled]
   {:metadata {:namespace "apps" :name "web"
               :annotations (when annotation {:stages.metio.wtf/promote annotation})}
@@ -164,6 +167,7 @@
     (is (false? (stageset/promotion-handled? nil "canary" "tok2")))))
 
 (defn- with-stages
+  "A StageSet apps/site with stages named in `spec-stages`, and in `status-stages` when that is non-nil."
   [spec-stages status-stages]
   {:metadata {:namespace "apps" :name "site"}
    :spec {:stages (mapv #(hash-map :name %) spec-stages)}
@@ -194,6 +198,7 @@
            (stageset/promotion-refusal "apps/site" site "qa" nil)))))
 
 (defn- reconciled
+  "A Ready StageSet apps/site. Takes :handled, :override, :pending and :suspend."
   [& {:keys [handled override pending suspend]}]
   {:metadata {:namespace "apps" :name "site"}
    :spec (cond-> {} suspend (assoc :suspend true))
@@ -229,7 +234,9 @@
          (stageset/reconcile-refusal "apps/site" (reconciled :suspend true))))
   (is (= "StageSet apps/site no longer exists" (stageset/reconcile-refusal "apps/site" nil))))
 
-(defn- reconcile-spec []
+(defn- reconcile-spec
+  "The reconcile book's spec, loaded with the mutation wrapper replaced by identity."
+  []
   (binding [runbook/*loading* true]
     (with-redefs [mutation/book identity]
       (load-file "tools/stageset/runbooks/stageset/reconcile.clj"))))

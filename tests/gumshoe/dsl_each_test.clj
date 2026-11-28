@@ -94,6 +94,8 @@
 ;; --- the fake cluster ----------------------------------------------------------------
 
 (defn- object
+  "A Kubernetes object of type named name, in namespace unless that is nil,
+   with a uid and resource version; extra is merged over it."
   [type namespace name & {:as extra}]
   (merge-with merge
               {:kind type
@@ -119,11 +121,14 @@
                 extra)))
 
 (defn- leftovers
+  "A shop holding the two objects the purge change removes."
   []
   (shop (object "services" "shop" "moodle-tideways")
         (object "configmaps" "shop" "mdl-settings")))
 
 (defn- parse-argv
+  "Splits a kubectl argv after its program into {:flags {name value-or-true}
+   :words [..]}."
   [argv]
   (reduce (fn [acc arg]
             (if-let [[_ k v] (re-matches #"--([^=]+)(?:=(.*))?" arg)]
@@ -135,14 +140,19 @@
 (def ^:private unanswered refusal/unanswered)
 
 (defn- deep-merge
+  "The recursive merge of maps a and b; b wins wherever either side is not a
+   map."
   [a b]
   (if (and (map? a) (map? b)) (merge-with deep-merge a b) b))
 
 (defn- bump
+  "The object o with its resource version incremented."
   [o]
   (update-in o [:metadata :resourceVersion] #(str (inc (parse-long %)))))
 
 (defn- respond!
+  "Answers one kubectl call from the simulated cluster in state and records
+   it in log. Reads of silenced objects go unanswered."
   [state log argv]
   (let [{:keys [flags words]} (parse-argv argv)
         [verb type name] words
@@ -218,6 +228,8 @@
            :objects (:objects @state)})))))
 
 (defn- refusing?
+  "Whether the printed output of a run holds the refusal \"refusing:
+   <words>\"."
   [{:keys [printed]} words]
   (str/includes? printed (str "refusing: " words)))
 
@@ -258,6 +270,8 @@
 ;; --- what compile refuses ------------------------------------------------------------
 
 (defn- refusal-of
+  "The path and message of the refusal compile raises for dsl, or nil when it
+   compiles."
   [dsl]
   (try (dsl/compile dsl) nil
        (catch clojure.lang.ExceptionInfo e
@@ -481,6 +495,7 @@
 ;; --- plan coverage and refusal polarity ----------------------------------------------
 
 (defn- stubbed-cluster
+  "A kubectl runner answering from a simulated cluster of objects."
   [objects]
   (let [state (atom {:objects objects})]
     (fn [& argv] (respond! state (atom []) (vec argv)))))

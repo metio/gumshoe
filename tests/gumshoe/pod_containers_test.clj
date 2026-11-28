@@ -18,6 +18,8 @@
 ;; --- rollouts that never complete -------------------------------------------------
 
 (defn- with-strategy
+  "The workload object of kind with the given update strategy and three
+   replicas, shaped as a DaemonSet or as a replicated workload."
   [kind strategy]
   (case kind
     "DaemonSet" {:spec {:updateStrategy strategy} :status {:desiredNumberScheduled 3}}
@@ -95,7 +97,10 @@
         (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
           {:result result :out (stdout/strip-colors (str out)) :commands @commands})))))
 
-(defn- answering [& _] {:exit 0 :out (json/generate-string {:items [pod]}) :err ""})
+(defn- answering
+  "A kubectl stub that answers every command with a pod list holding the
+   fixture pod."
+  [& _] {:exit 0 :out (json/generate-string {:items [pod]}) :err ""})
 
 (deftest list-images-marks-images-outside-the-regular-containers
   (let [{:keys [result out]} (run-book "runbooks/kubernetes/pods/list_images.clj" answering)]

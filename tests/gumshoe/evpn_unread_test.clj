@@ -12,6 +12,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- unread-names
+  "The names of the checks that mark-unread flags as unread for the evidence."
   [evidence]
   (set (map :name (filter :unread (detective/mark-unread evpn/detectives evidence)))))
 

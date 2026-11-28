@@ -26,7 +26,9 @@
 (def ^:private header
   "client_addr,usename,application_name,state,backend_type,backends,total,max_connections,superuser_reserved_connections,reserved_connections,read_only,in_recovery")
 
-(defn- csv [& rows] (str/join "\n" (cons header rows)))
+(defn- csv
+  "The connection CSV with the fixture header followed by rows."
+  [& rows] (str/join "\n" (cons header rows)))
 
 ;; --- the parser -------------------------------------------------------------------
 
@@ -101,6 +103,8 @@
     [addr "app" "pgbouncer" state type n]))
 
 (defn- render
+  "The connection CSV for generated rows, each carrying the sum of all
+   backends as its total."
   [rows]
   (let [total (reduce + (map peek rows))]
     (apply csv (for [[addr user app state type n] rows]
@@ -112,11 +116,15 @@
     [rows cut]))
 
 (defn- render-truncated
+  "The CSV of rows with its last cut data rows removed, as a cut stream
+   would leave it."
   [rows cut]
   (let [lines (str/split-lines (render rows))]
     (str/join "\n" (take (inc (- (count rows) cut)) lines))))
 
 (defn- truncation-never-parses
+  "The property that parse accepts the complete rendering of generated rows
+   and returns nil for the same rendering with trailing rows cut off."
   [parse]
   (prop/for-all [[rows cut] gen-output-and-cut]
     (and (some? (parse (render rows)))
@@ -181,6 +189,8 @@
 ;; --- the exec ----------------------------------------------------------------------
 
 (defn- answering
+  "A runner stub that checks the exec targets db-1 in namespace db and
+   answers with exit and out."
   [exit out]
   (fn [& argv]
     (is (= ["kubectl" "--context=ctx" "--namespace=db"] (take 3 argv)))

@@ -29,15 +29,19 @@
 
 ;; --- the recorded cluster -------------------------------------------------------------
 
-(defn- arg [argv prefix]
+(defn- arg
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
+  [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
 (defn- key-of
+  "The [type namespace name] key of the kubectl get in argv."
   [argv]
   (let [[_ type name] (drop-while #(not= "get" %) argv)]
     [type (arg argv "--namespace=") name]))
 
 (defn- answer
+  "The fake kubectl answer for key k in objects: the object as JSON, a connection timeout when the entry is :unanswered, and NotFound when absent."
   [objects k]
   (let [o (get objects k)]
     (cond
@@ -48,15 +52,18 @@
 (def ^:private cronjob-key ["cronjobs" "batch" "nightly"])
 
 (defn- cronjob
+  "The objects entry of a fake CronJob batch/nightly with the given :suspend value."
   [suspend]
   [cronjob-key {:metadata {:namespace "batch" :name "nightly" :uid "nightly-uid" :generation 1}
                 :spec {:suspend suspend}}])
 
 (defn- suspended?
+  "True when object has spec.suspend set to true."
   [object]
   (true? (get-in object [:spec :suspend])))
 
 (defn- suspended-check
+  "A check named for the suspended CronJob that reads the subject and tests suspended?."
   [ctx]
   {:description "CronJob batch/nightly is suspended"
    :check (fn [] (verify/object-holds? (mutation/read-subject ctx) suspended?))})
@@ -106,7 +113,9 @@
 
 ;; --- judge-done, pure -------------------------------------------------------------------
 
-(defn- check [description result]
+(defn- check
+  "A check map with description whose check function returns result."
+  [description result]
   {:description description :check (constantly result)})
 
 (defn- attempt-result
@@ -164,6 +173,7 @@
    :verify (fn [_] [])})
 
 (defn- refusal-of
+  "The message of the validation error normalize raises for spec, or nil when it accepts the spec."
   [spec]
   (try (change/normalize spec) nil
        (catch clojure.lang.ExceptionInfo e
@@ -256,6 +266,7 @@
         (is (re-find printed out) out)))))
 
 (defn- settings-check
+  "A check that reads the settings ConfigMap and holds when its mode is suspended."
   [{:keys [context]}]
   {:description "settings say suspended"
    :check (fn [] (= "suspended" (get-in (kubectl/get-namespaced-resource context "batch" "configmaps" "settings")
@@ -341,6 +352,7 @@
 ;; --- prejudge ----------------------------------------------------------------------------
 
 (defn- prejudged
+  "The result of prejudge for spec against objects, a sequence of key and object pairs, with the cluster context stubbed and the output discarded."
   [spec objects]
   (shell/with-runner (commands/answering (fn [& argv] (answer (into {} objects) (key-of argv))))
     (with-redefs [kubectl/current-context (constantly "ctx")

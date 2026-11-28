@@ -55,6 +55,7 @@
 ;; --- the recorded cluster ----------------------------------------------------------
 
 (defn- meta-of
+  "The metadata of a fake object, with generation 1, a uid derived from name and resourceVersion 100."
   [namespace name & {:keys [generation uid] :or {generation 1 uid (str "uid-" name)}}]
   {:namespace namespace :name name :uid uid :generation generation :resourceVersion "100"})
 
@@ -62,10 +63,12 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- not-found
+  "The kubectl answer for an object that does not exist."
   [type name]
   {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
 
 (defn- arg-value
+  "The part of the first string in argv that follows prefix, or nil when no string starts with prefix."
   [argv prefix]
   (some #(when (str/starts-with? % prefix) (subs % (count prefix))) argv))
 
@@ -157,6 +160,7 @@
                        (str/replace #"\d{14}" "<stamp>"))))
 
 (defn- capture
+  "Runs thunk and returns its result with its trimmed standard error as the output, plus the trimmed standard output."
   [thunk]
   (let [{:keys [result err out]} (streams/separated thunk)]
     (streams/with-stdout {:result result :out (str/trim err)} out str/trim)))
@@ -168,6 +172,7 @@
   (binding [*out* *err*] (apply println "threw:" parts)))
 
 (defn- attempt
+  "The result of f, or a string naming the exception message when f throws."
   [f]
   (try (f) (catch Exception e (str "threw: " (ex-message e)))))
 
@@ -300,9 +305,12 @@
 
 ;; --- the books and their scenarios ---------------------------------------------------
 
-(defn- cronjob [suspend] {:metadata (meta-of "batch" "nightly") :spec {:suspend suspend :schedule "0 3 * * *"}})
+(defn- cronjob
+  "A fake CronJob batch/nightly with the given :suspend value."
+  [suspend] {:metadata (meta-of "batch" "nightly") :spec {:suspend suspend :schedule "0 3 * * *"}})
 
 (defn- deployment
+  "A fake Deployment shop/web at revision, with replicas replicas all updated, available and ready, and optionally paused."
   [& {:keys [paused replicas revision] :or {replicas 2 revision 7}}]
   {:metadata (assoc (meta-of "shop" "web") :annotations {:deployment.kubernetes.io/revision (str revision)})
    :spec (cond-> {:replicas replicas :template {:spec {:containers [{:name "app" :image (str "web:" revision)}]}}}
@@ -310,6 +318,7 @@
    :status {:observedGeneration 1 :replicas replicas :updatedReplicas replicas :availableReplicas replicas :readyReplicas replicas}})
 
 (defn- replicaset
+  "A fake ReplicaSet of Deployment shop/web at revision."
   [name revision]
   {:metadata {:namespace "shop" :name name :annotations {:deployment.kubernetes.io/revision (str revision)}
               :ownerReferences [{:kind "Deployment" :name "web" :uid "uid-web"}]}
@@ -321,9 +330,12 @@
 (def ^:private flux-type "kustomizations.kustomize.toolkit.fluxcd.io")
 (def ^:private application-type "applications.argoproj.io")
 
-(defn- kustomization [suspend] {:metadata (meta-of "flux-system" "apps") :spec {:suspend suspend :interval "10m"}})
+(defn- kustomization
+  "A fake Flux Kustomization flux-system/apps with the given :suspend value."
+  [suspend] {:metadata (meta-of "flux-system" "apps") :spec {:suspend suspend :interval "10m"}})
 
 (defn- application
+  "A fake Argo CD Application argocd/shop, out of sync and healthy, with an optional refresh annotation and a running operation."
   [& {:keys [refresh operation]}]
   {:metadata (cond-> (meta-of "argocd" "shop")
                refresh (assoc :annotations {:argocd.argoproj.io/refresh refresh}))
@@ -338,6 +350,7 @@
 (def ^:private helmrelease-type "helmreleases.helm.toolkit.fluxcd.io")
 
 (defn- helmrelease
+  "A fake Flux HelmRelease apps/name with a Ready condition of ready, optionally with upgrade retries set to zero."
   [name & {:keys [ready parked?] :or {ready "True"}}]
   {:metadata (meta-of "apps" name)
    :spec (cond-> {:interval "10m" :chart {:spec {:chart name}}}
@@ -350,10 +363,13 @@
 (def ^:private schedule-type "schedules.velero.io")
 
 (defn- scheduled-backup
+  "A fake CloudNativePG ScheduledBackup db/nightly with the given :suspend value."
   [suspend]
   {:metadata (meta-of "db" "nightly") :spec {:suspend suspend :schedule "0 0 3 * * *" :cluster {:name "pg"}}})
 
-(defn- schedule [paused] {:metadata (meta-of "velero" "daily") :spec {:paused paused :schedule "0 2 * * *"}})
+(defn- schedule
+  "A fake Velero Schedule velero/daily with the given :paused value."
+  [paused] {:metadata (meta-of "velero" "daily") :spec {:paused paused :schedule "0 2 * * *"}})
 
 ;; CloudNativePG: a Cluster db/pg of two instances, its pods, and Velero
 ;; Schedules, Backups and storage locations.
@@ -364,6 +380,7 @@
 (def ^:private restore-type "restores.velero.io")
 
 (defn- pg-cluster
+  "A fake CloudNativePG Cluster db/pg of the given phase and primary, with optional fencing, hibernation, switchover target and backup status."
   [& {:keys [phase fenced hibernation primary target backup?]
       :or {phase "Cluster in healthy state" primary "pg-1"}}]
   {:metadata (assoc (meta-of "db" "pg")
@@ -377,22 +394,26 @@
              (= "on" hibernation) (assoc :conditions [{:type "cnpg.io/hibernation" :status "True"}]))})
 
 (defn- pg-pod
+  "A fake CloudNativePG instance pod of the given name in db/pg."
   [name]
   {:metadata {:namespace "db" :name name :uid (str "uid-" name)
               :labels {:cnpg.io/cluster "pg" :cnpg.io/podRole "instance"}
               :annotations {:kubectl.kubernetes.io/restartedAt "2026-01-01T00:00:00Z"}}})
 
 (defn- velero-schedule
+  "A fake Velero Schedule velero/daily in phase."
   [& {:keys [phase] :or {phase "Enabled"}}]
   {:metadata (meta-of "velero" "daily")
    :spec {:schedule "0 2 * * *" :template {:storageLocation "default" :includedNamespaces ["shop"] :ttl "720h0m0s"}}
    :status {:phase phase}})
 
 (defn- location
+  "A fake Velero BackupStorageLocation velero/default in phase."
   [phase]
   {:metadata (meta-of "velero" "default") :spec {:default true :accessMode "ReadWrite"} :status {:phase phase}})
 
 (defn- velero-backup
+  "A fake Velero Backup velero/daily-1 in phase."
   [phase]
   {:metadata (meta-of "velero" "daily-1") :spec {:storageLocation "default"} :status {:phase phase}})
 
@@ -402,6 +423,7 @@
 ;; A Deployment stuck terminating on a controller's finalizer.
 
 (defn- terminating
+  "A fake Deployment shop/web carrying finalizers, with a deletion timestamp unless deleting? is false."
   [& {:keys [deleting?] :or {deleting? true}}]
   (update (deployment) :metadata merge
           (cond-> {:finalizers ["example.com/cleanup" "foregroundDeletion"]}
@@ -410,6 +432,7 @@
 ;; Helm keeps each revision of release shop/web as a Secret, read from its labels.
 
 (defn- helm-revision
+  "A fake Helm release Secret of revision version of release shop/web with the given status label."
   [version status]
   {:metadata {:namespace "shop" :name (str "sh.helm.release.v1.web.v" version) :uid (str "uid-web-v" version)
               :creationTimestamp "2026-01-01T00:00:00Z"
@@ -417,6 +440,7 @@
                        :modifiedAt "1767225600" :createdAt "1767225600"}}})
 
 (defn- ready
+  "A status holding one Ready condition of status."
   [status]
   {:conditions [{:type "Ready" :status status :reason (if (= "True" status) "Ready" "Failed")}]})
 
@@ -437,12 +461,15 @@
                            (update :conditions conj {:type "Issuing" :status "False" :reason "Failed"
                                                      :message "The certificate request has failed to complete and will be retried: rate limited"})))})
 
-(defn- order [state] {:metadata (meta-of "shop" "web-1") :status {:state state}})
+(defn- order
+  "A fake cert-manager Order shop/web-1 in state."
+  [state] {:metadata (meta-of "shop" "web-1") :status {:state state}})
 
 ;; The Job cronjobs/start creates from batch/nightly, under the suffix the
 ;; harness fixes.
 
 (defn- job
+  "A fake Job batch/nightly-abcde that is active, or failed when failed? is true."
   [& {:keys [failed?]}]
   {:metadata (meta-of "batch" "nightly-abcde")
    :status (if failed? {:conditions [{:type "Failed" :status "True"}]} {:active 1})})
@@ -450,6 +477,7 @@
 ;; Namespace stuck terminating on the kubernetes finalizer.
 
 (defn- namespace-object
+  "A fake Namespace stuck on the kubernetes finalizer, in phase."
   [phase]
   {:metadata {:name "stuck" :uid "uid-stuck" :resourceVersion "100"}
    :spec {:finalizers ["kubernetes"]}
@@ -458,6 +486,7 @@
 ;; Nodes, the pods on them, and a control-plane node reached over SSH.
 
 (defn- node
+  "A fake Node of the given name, optionally unschedulable or labelled as a control-plane node."
   [name & {:keys [unschedulable control-plane?]}]
   {:metadata (cond-> {:name name :uid (str "uid-" name) :resourceVersion "100"}
                control-plane? (assoc :labels {:node-role.kubernetes.io/control-plane ""}))
@@ -488,6 +517,7 @@
      :tainted {:objects permitted :target target :opts opts :between {:objects (moved tainted)}}}))
 
 (defn- pod-on
+  "A fake pod shop/name on node-name, owned by a controller of owner-kind."
   [node-name name owner-kind]
   {:metadata {:namespace "shop" :name name :uid (str "uid-" name)
               :ownerReferences [{:kind owner-kind :name (str name "-owner")}]}
@@ -508,6 +538,7 @@
 ;; PersistentVolume pv-1 and the claim shop/data.
 
 (defn- volume
+  "A fake PersistentVolume pv-1 with reclaim policy Delete, in phase."
   [phase]
   {:metadata {:name "pv-1" :uid "uid-pv-1" :resourceVersion "100"}
    :spec {:persistentVolumeReclaimPolicy "Delete"}
@@ -525,12 +556,14 @@
 (def ^:private stageset-type "stagesets.stages.metio.wtf")
 
 (defn- snippet
+  "A fake Flux snippet apps/site with the given :suspend value and a Ready condition derived from reason."
   [suspend reason]
   {:metadata (meta-of "apps" "site")
    :spec {:suspend suspend}
    :status {:conditions [{:type "Ready" :status (if (= "Succeeded" reason) "True" "False") :reason reason}]}})
 
 (defn- stageset
+  "A fake StageSet apps/site with a dev and a prod stage and the Ready condition status."
   [status]
   {:metadata (meta-of "apps" "site")
    :spec {:stages [{:name "dev"} {:name "prod"}]}
@@ -1038,12 +1071,14 @@
                                            (mixed-books path) (assoc :mixed (mixed permitted refused))))))))))
 
 (defn transcripts
+  "Every mutation book's transcripts, as a sorted map keyed by book path."
   []
   (into (sorted-map)
         (for [path (keys books)]
           [path (book-transcripts path (load-spec path))])))
 
 (defn write-golden!
+  "Writes the transcripts to the golden file. Run it by hand and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header
@@ -1333,6 +1368,7 @@
    "tools/velero/runbooks/resume_schedule.clj" :refused})
 
 (defn- done-book?
+  "True when the book at path declares a done check."
   [path]
   (some? (change/done (change/normalize (load-spec path)))))
 

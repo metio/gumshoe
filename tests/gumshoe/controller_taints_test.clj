@@ -46,6 +46,8 @@
   (is (= ["n1"] (taints/nodes-with-removable-taints {:items [cordoned not-ready]}))))
 
 (defn- run-book
+  "Runs the remove-taint book's action with a cluster holding nodes, and
+   returns the config it handed to the change flow with what it printed."
   [nodes opts]
   (let [config (binding [runbook/*loading* true] (load-file "runbooks/kubernetes/nodes/remove_taint.clj"))
         seen (atom nil)

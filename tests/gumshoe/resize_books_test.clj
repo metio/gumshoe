@@ -60,6 +60,7 @@
           (rest argv)))
 
 (defn- labels-match?
+  "True when object carries every label of the comma-separated selector."
   [selector object]
   (every? (fn [term]
             (let [[k v] (str/split term #"=" 2)]
@@ -73,10 +74,12 @@
        (or (nil? selector) (labels-match? selector object))))
 
 (defn- named?
+  "True when object is named name."
   [name object]
   (= name (get-in object [:metadata :name])))
 
 (defn- deep-merge
+  "Merges nested maps of a and b recursively; any other b replaces a."
   [a b]
   (if (and (map? a) (map? b)) (merge-with deep-merge a b) b))
 
@@ -84,10 +87,14 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- denied
+  "A kubectl answer refusing access to what with a Forbidden error."
   [what]
   {:exit 1 :out "" :err (str "Error from server (Forbidden): " what " is denied")})
 
 (defn- answer-get
+  "The kubectl answer to a get against the fake cluster: the named object,
+   the list of objects in scope, NotFound, or an unanswered read when the
+   scenario says so."
   [{:keys [objects answering? unanswered-types]} {:keys [flags words]}]
   (let [[_ type name] words
         found (filter #(in-scope? flags %) (get objects type []))]
@@ -105,6 +112,9 @@
   (some (fn [[v t n]] (and (= v verb) (or (nil? t) (= t type)) (or (nil? n) (= n name)))) fail))
 
 (defn- patched
+  "The object with patch merged in; a spec change bumps its generation, and
+   a claim in a resizing scenario reports the requested storage as its
+   capacity."
   [{:keys [resize?]} type object patch]
   (let [object (cond-> (deep-merge object patch)
                  (:spec patch) (update-in [:metadata :generation] (fnil inc 0)))]
@@ -214,15 +224,19 @@
 ;; --- running a book ------------------------------------------------------------------
 
 (defn- load-config
+  "Loads the book at path and returns its config without registering it to
+   run."
   [path]
   (binding [runbook/*loading* true]
     (load-file path)))
 
 (defn- attempt
+  "Calls f, returning the message of any exception it throws as a string."
   [f]
   (try (f) (catch Exception e (str "threw: " (ex-message e)))))
 
 (defn- printable
+  "x with every function replaced by :fn, so it prints and compares."
   [x]
   (walk/postwalk #(if (fn? %) :fn %) x))
 
@@ -294,6 +308,8 @@
             (seq (printed out)) (assoc :stdout (printed out))))))))
 
 (defn surface
+  "The printable summary of a book's declaration: description, options,
+   prerequisites, whether it announces and its details."
   [config]
   (printable
    {:description (:description config)
@@ -305,6 +321,8 @@
 ;; --- the recorded clusters -----------------------------------------------------------
 
 (defn- claim
+  "A claim in namespace named name of storage class class, with size
+   requested and reported."
   [namespace name class size]
   {:metadata {:namespace namespace :name name :uid (str "uid-" name)}
    :spec {:storageClassName class :resources {:requests {:storage size}}}
@@ -315,6 +333,8 @@
    {:metadata {:name "slow"} :allowVolumeExpansion false}])
 
 (defn- template
+  "A volume claim template named name of storage class class requesting
+   size."
   [name class size]
   {:metadata {:name name}
    :spec {:storageClassName class :accessModes ["ReadWriteOnce"] :resources {:requests {:storage size}}}})
@@ -347,6 +367,7 @@
              "events" []}})
 
 (defn- without-claim
+  "cluster without the claim name in namespace shop."
   [cluster name]
   (update-in cluster [:objects "persistentvolumeclaims"]
              (fn [claims] (vec (remove #(and (= name (get-in % [:metadata :name]))
@@ -354,6 +375,7 @@
                                        claims)))))
 
 (defn- bump-web
+  "objects with the generation of the StatefulSet web incremented."
   [objects]
   (update objects "statefulsets"
           (fn [sets] (mapv #(if (= "web" (get-in % [:metadata :name])) (update-in % [:metadata :generation] inc) %) sets))))
@@ -371,6 +393,8 @@
                                                  :resources {:requests {:storage "10Gi"}}}}}}})
 
 (defn- prometheus-pod
+  "A Prometheus pod with the ordinal and phase, owned by the StatefulSet of
+   the k8s Prometheus."
   [ordinal phase]
   {:metadata {:namespace "monitoring" :name (str "prometheus-k8s-" ordinal)
               :labels {(keyword "app.kubernetes.io/name") "prometheus"
@@ -443,6 +467,7 @@
 (def ^:private set-capacity-argv ["--namespace" "monitoring" "--prometheus" "k8s" "--capacity" "20Gi"])
 
 (defn- pods-phase
+  "A :settle function setting every pod of the fake cluster to phase."
   [phase]
   (fn [state]
     (update-in state [:objects "pods"] (fn [pods] (mapv #(assoc-in % [:status :phase] phase) pods)))))
@@ -511,6 +536,8 @@
     :unanswered {:state (assoc monitoring :answering? false) :argv set-capacity-argv}}})
 
 (defn transcripts
+  "The transcripts of every scenario of every book, plus the book's
+   surface, keyed by book path."
   []
   (into (sorted-map)
         (for [[path scenarios] books]
@@ -519,6 +546,7 @@
                          :surface (surface config))]))))
 
 (defn write-golden!
+  "Rewrites the golden file from the current transcripts."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header
@@ -662,6 +690,7 @@
 ;; --- a StatefulSet that is gone before its delete --------------------------------------
 
 (defn- original-web?
+  "True when object is the StatefulSet shop/web with its original uid."
   [object]
   (and (= "web" (get-in object [:metadata :name])) (= "uid-web" (get-in object [:metadata :uid]))))
 
@@ -681,6 +710,8 @@
     (not-any? original-web? (get-in state [:objects "statefulsets"])) (assoc :answering? false)))
 
 (defn- verb-of
+  "The first mutating verb (patch, delete, wait or apply) in a recorded
+   mutation's argv."
   [{:keys [argv]}]
   (some #{"patch" "delete" "wait" "apply"} argv))
 

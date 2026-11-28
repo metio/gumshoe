@@ -124,7 +124,9 @@
                              (if (str/blank? kuberc)
                                (fs/exists? (fs/path (System/getenv "HOME") ".kube" "kuberc"))
                                (fs/exists? kuberc))))
-           (defn has [& words] (every? (set argv) words))
+           (defn has
+             "True when every word is among the arguments the fake kubectl received."
+             [& words] (every? (set argv) words))
            (def object {:apiVersion "v1" :kind "ConfigMap"
                         :metadata (cond-> {:name "web" :namespace "shop" :uid "u-1" :resourceVersion "1"
                                            :creationTimestamp "2026-01-01T00:00:00Z" :labels {} :annotations {}}
@@ -160,6 +162,7 @@
        "exit 1\n"))
 
 (defn- fake-bin!
+  "Writes the fake kubectl and the fake clipboard and picker programs into dir/bin, executable, and returns that directory."
   [dir]
   (let [bin (fs/path dir "bin")]
     (fs/create-dirs bin)
@@ -181,7 +184,9 @@
                         "  - name: interactive\n"
                         "    default: \"true\"\n")))
 
-(defn- absolute-classpath []
+(defn- absolute-classpath
+  "The current Java classpath with every entry made absolute."
+  []
   (->> (str/split (System/getProperty "java.class.path") #":")
        (map #(str (fs/absolutize %)))
        (str/join ":")))

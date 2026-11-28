@@ -48,10 +48,12 @@
     (assoc config :contexts (if entry [entry] []))))
 
 (defn- namespace-object
+  "A fake Namespace object of the given name."
   [name]
   {:kind "Namespace" :metadata {:name name :uid (str "uid-" name) :resourceVersion "1"}})
 
 (defn- context-of-argv
+  "The value of the --context= flag in argv, or nil when there is none."
   [argv]
   (some #(when (str/starts-with? % "--context=") (subs % (count "--context="))) argv))
 
@@ -120,6 +122,7 @@
       :out (str out)})))
 
 (defn- config-reads
+  "The kubeconfig reads (`kubectl config view`) among the recorded calls."
   [calls]
   (filter #(= ["kubectl" "config" "view"] (take 3 %)) calls))
 
@@ -144,10 +147,12 @@
 (def ^:private from-flag (fn [opts] (:context opts)))
 
 (defn- namespace-candidates
+  "The names of the namespaces on context's cluster."
   [context]
   (map kubectl/name-of (kubectl/items-of (kubectl/get-json context "namespaces"))))
 
 (defn- base-spec
+  "A change spec that labels a namespace, with overrides merged over it."
   [& {:as overrides}]
   (merge {:kube-context from-flag
           :select {:mode :one :label "namespace" :flag :namespace :candidates namespace-candidates}
@@ -175,6 +180,7 @@
                (assoc :derive (fn [{:keys [context]}] {:nodes (kubectl/get-json context "nodes")})))})
 
 (defn- as-playbook
+  "The playbook that runs spec as both of its steps and picks the target the spec selects."
   [spec]
   {:description "label it"
    :kube-context from-flag
@@ -353,6 +359,7 @@
 ;; --- the refusal matrix ------------------------------------------------------------
 
 (defn- refusal-of
+  "The message of the validation error normalize raises for spec, or nil when it accepts the spec."
   [spec]
   (try (change/normalize spec) nil
        (catch clojure.lang.ExceptionInfo e

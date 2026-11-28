@@ -125,6 +125,7 @@
   mutation/unmet-before-confirmation)
 
 (defn- result?
+  "Whether answer is a ready-made process result, a map holding :exit."
   [answer]
   (and (map? answer) (contains? answer :exit)))
 
@@ -215,6 +216,8 @@
 ;; the stub
 
 (defn- argv-of
+  "The argv of a stubbed call as a flat vector of strings, however the call
+   nested its arguments."
   [args]
   (mapv str (flatten args)))
 
@@ -268,6 +271,7 @@
 ;; the two judgements
 
 (defn- plain
+  "text as a string with its ANSI colour sequences removed."
   [text]
   (str/replace (str text) #"\u001b\[[0-9;]*m" ""))
 
@@ -361,6 +365,8 @@
 ;; the verdict
 
 (defn- describe-expected
+  "A phrase naming what expected demands of a refusal reason: a string, a
+   vector of messages, a pattern, or a predicate."
   [expected]
   (cond
     (string? expected) (pr-str expected)
@@ -369,6 +375,9 @@
     :else "a reason the given predicate accepts"))
 
 (defn- expected?
+  "Whether reason satisfies expected: a vector is compared with the reason's
+   shape, a string by equality, a pattern by search, a function by calling
+   it. A reason that is not a string satisfies only a function."
   [expected reason]
   (boolean
    (cond
@@ -379,6 +388,9 @@
      :else (expected reason))))
 
 (defn- unanswered-failure
+  "The failure message for a gate whose read went unanswered, or nil when it
+   behaved as required. A refusal must give the expected reason; proceeding
+   or throwing is a failure."
   [read-name refusing? expected phase {:keys [verdict reason]}]
   (let [must (format "while %s %s, the gate must refuse with %s" read-name
                      (if refusing? "gives the refusing answer" "does not answer")
@@ -392,6 +404,8 @@
       :threw (format "%s, but %s it threw: %s" must when-said reason))))
 
 (defn- answered-failure
+  "The failure message for a gate whose read was answered, or nil when it
+   proceeded. A refusal, a skip as already done, and a throw are failures."
   [read-name phase {:keys [verdict reason]}]
   (let [must (format "once %s answers, the gate must proceed" read-name)
         when-said (phase-words phase)]
@@ -402,6 +416,8 @@
       :threw (format "%s, but %s it threw: %s" must when-said reason))))
 
 (defn- call-failures
+  "The failure messages about the calls of both runs: every unstubbed command
+   that was attempted, and the reads the answered run made."
   [read-name {:keys [unanswered answered]}]
   (let [unstubbed (distinct (concat (get-in unanswered [:calls :unstubbed])
                                     (get-in answered [:calls :unstubbed])))

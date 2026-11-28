@@ -67,7 +67,9 @@
         (merge (captured #((:action config) opts {}))
                {:commands @commands :streamed @streamed})))))
 
-(defn- listing? [argv] (some #{"--from-key"} argv))
+(defn- listing?
+  "True when argv lists keys, which a named-key read never does."
+  [argv] (some #{"--from-key"} argv))
 
 (deftest a-named-key-is-read-on-its-own
   (let [{:keys [result commands streamed]}

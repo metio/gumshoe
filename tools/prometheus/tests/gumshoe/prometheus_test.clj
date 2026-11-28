@@ -71,6 +71,7 @@
 (def steps (prometheus/resize-steps "ctx" "monitoring" "k8s" "20Gi" resize-plan))
 
 (defn- patch-of
+  "The JSON patch carried by the last argument of `effect`, parsed with keyword keys."
   [effect]
   (json/parse-string (subs (last effect) (count "--patch=")) true))
 
@@ -92,6 +93,7 @@
       "the claims are patched by the shared claim steps"))
 
 (defn- recovery
+  "The resize recovery text after `applied` changes of the resize steps."
   [applied]
   (prometheus/resize-recovery {:context "ctx" :target "monitoring/k8s"} steps applied))
 

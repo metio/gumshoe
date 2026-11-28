@@ -19,6 +19,7 @@
 (def ^:private token "2026-11-26T10:00:00Z")
 
 (defn- helmrelease
+  "A fake HelmRelease apps/web whose status is the ready status merged with status."
   [status]
   {:apiVersion "helm.toolkit.fluxcd.io/v2" :kind "HelmRelease"
    :metadata {:namespace "apps" :name "web" :uid "uid-web" :generation 1 :resourceVersion "100"}
@@ -64,6 +65,7 @@
 ;; --- flux/drift ------------------------------------------------------------------
 
 (defn- compare-release
+  "The compare-release function of the flux/drift book, loaded from its source file."
   []
   (binding [runbook/*loading* true]
     (load-file "tools/flux/runbooks/flux/drift.clj"))
@@ -80,7 +82,9 @@
       (let [{:keys [result err out]} (streams/separated #(f "ctx" "apps/web"))]
         {:result result :printed (str err out) :calls @calls}))))
 
-(defn- helm? [argv] (= "helm" (first argv)))
+(defn- helm?
+  "True when argv is a helm invocation."
+  [argv] (= "helm" (first argv)))
 
 (deftest drift-stops-when-the-helmrelease-read-did-not-answer
   (let [{:keys [result printed calls]} (drift (fn [_] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}))]

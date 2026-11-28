@@ -45,6 +45,8 @@
          (:reason (ex-data e)))))
 
 (defn- spit-bytes
+  "Writes content to file, text as it is and anything else as bytes, and
+   returns the path as a string."
   [file content]
   (if (string? content)
     (spit (str file) content)
@@ -52,6 +54,7 @@
   (str file))
 
 (defn- nested
+  "EDN text of a map whose :a holds a vector nested depth levels deep."
   [depth]
   (str "{:a " (apply str (repeat (dec depth) "[")) (apply str (repeat (dec depth) "]")) "}"))
 
@@ -148,6 +151,8 @@
 ;; --- the loader ----------------------------------------------------------------
 
 (defn- with-source
+  "The EDN text of the suspend book with its header, after f has transformed
+   the book as the reader returns it."
   [f]
   (str header (pr-str (f (reader/read-book suspend-edn)))))
 
@@ -274,6 +279,8 @@
            (conformance/book-files [(str (fs/path dir "runbooks"))])))))
 
 (defn- report
+  "The conformance report for books, with no libraries, the 0BSD license and
+   guards required."
   [books]
   (conformance/report {:books books :libraries [] :license "0BSD" :guards :require}))
 
@@ -316,6 +323,8 @@
 ;; --- a fresh bb ----------------------------------------------------------------
 
 (defn- absolute-classpath
+  "The JVM classpath entries made absolute, for a child process started in
+   another directory."
   []
   (->> (str/split (System/getProperty "java.class.path") #":")
        (map #(str (fs/absolutize %)))))
@@ -379,6 +388,7 @@
            :kubectl (if (fs/exists? log) (str/split-lines (slurp (str log))) []))))
 
 (defn- without-note
+  "err without its first line."
   [err]
   (subs err (inc (str/index-of err "\n"))))
 

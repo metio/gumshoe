@@ -24,7 +24,9 @@
 (def ^:private down-err (slurp (str fixture-dir "api-resources-down.err")))
 (def ^:private shop (json/parse-string (slurp (str fixture-dir "shop.json")) true))
 
-(defn- ok [out] {:exit 0 :out out :err ""})
+(defn- ok
+  "A successful kubectl answer printing out."
+  [out] {:exit 0 :out out :err ""})
 (def ^:private forbidden
   {:exit 1 :out "" :err "Error from server (Forbidden): secrets is forbidden: User \"auditor\" cannot list resource \"secrets\" in API group \"\" in the namespace \"shop\""})
 
@@ -67,6 +69,8 @@
    :lists (into {} (map (fn [[k v]] [(name k) v])) (:lists shop))})
 
 (defn- inventory-of
+  "The inventory of the fixture namespace shop read from cluster with opts,
+   and the argvs run: {:inventory .. :calls ..}."
   ([cluster] (inventory-of cluster {}))
   ([cluster opts]
    (let [{:keys [execute calls]} (fake-cluster cluster)]
@@ -74,6 +78,8 @@
        {:inventory (collect/inventory "ctx" "shop" opts) :calls @calls}))))
 
 (defn- by-name
+  "The verdicts of an audit result keyed by the description of their
+   object, without the objects."
   [result]
   (into {} (for [v (:objects result)] [(u/describe (:object v)) (dissoc v :object)])))
 
@@ -222,6 +228,8 @@
 ;; --- the rules one by one ------------------------------------------------------
 
 (defn- obj
+  "An object of kind name in namespace shop; the keyword arguments set its
+   apiVersion, labels, annotations, owner references, uid, type and spec."
   [kind name & {:keys [api-version labels annotations owners uid type spec]}]
   (cond-> {:apiVersion (or api-version "v1") :kind kind
            :metadata (cond-> {:name name :namespace "shop" :uid (or uid (str kind "-" name))}

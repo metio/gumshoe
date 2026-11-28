@@ -18,6 +18,7 @@
   {:metadata {:namespace "shop" :name "data-web-0"} :spec {:volumeName "pv-1"}})
 
 (defn- volume
+  "A PersistentVolume pv-1 with the given reclaim policy."
   [policy]
   {:metadata {:name "pv-1"} :spec {:persistentVolumeReclaimPolicy policy}})
 

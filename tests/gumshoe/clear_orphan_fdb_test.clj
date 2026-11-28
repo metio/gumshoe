@@ -59,6 +59,7 @@
 (def ^:private bridge {4208 "onebr8" 4201 "onebr.4201"})
 
 (defn mac
+  "The MAC address of the simulated host n on the overlay with vni."
   [vni n]
   (format "02:00:0a:%s:%02x" (if (= 4208 vni) "18:00" "15:09") n))
 
@@ -136,6 +137,8 @@
   {:exit 255 :out "" :err "ssh: connect to host secure-emu.srv.g60.bastelgenosse.de port 22: Connection timed out"})
 
 (defn- path-json
+  "The JSON of an EVPN path summary for vni with n paths and an empty MAC
+   table."
   [n]
   (json/generate-string {:vni 4208 :numPrefix 9 :numPaths n :macTable {:numPrefix 14 :numPaths 0}}))
 
@@ -155,6 +158,9 @@
            (and (nil? (:dst row)) (:master row))))))
 
 (defn- answer-ssh
+  "The process result of a simulated ssh call. It records the command per
+   host in state and answers from the simulated bridge tables, EVPN paths and
+   vtysh output, or times out for an unreachable host."
   [state argv]
   (let [[host command] (remote argv)
         {:keys [tables paths unreachable vtysh]} @state
@@ -190,6 +196,7 @@
       :else {:exit 0 :out "" :err ""})))
 
 (defn- load-config
+  "Loads the book file and returns its config without registering it."
   []
   (binding [runbook/*loading* true]
     (load-file book-path)))
@@ -236,14 +243,18 @@
              :tables (:tables @state)}))))))
 
 (defn- deleted-on
+  "The delete commands of run issued on host, each joined into one string."
   [run host]
   (vec (for [[h command] (:deleted run) :when (= h host)] (str/join " " command))))
 
 (defn- printed?
+  "Whether any line printed by run matches the regex re."
   [run re]
   (boolean (some #(re-find re %) (:out run))))
 
 (defn- remaining-naming
+  "The table rows of host in run that still name the VTEP vtep as their
+   destination."
   [run host vtep]
   (filterv #(str/includes? % (str "dst " vtep " ")) (get-in run [:tables host])))
 
@@ -362,6 +373,8 @@
 ;; --- rows already gone, and running again --------------------------------------------
 
 (defn- delete-effect-run
+  "Runs one FDB delete through the effect runner with every command answered
+   by answer, and returns its result with the separated output streams."
   [answer]
   (shell/with-runner (commands/answering (fn [& _] answer))
     (binding [ssh/*user-config* nil]
@@ -540,6 +553,8 @@
 ;; --- the pure judgement -------------------------------------------------------------
 
 (defn- reading
+  "The evidence of one host read: its raw table lines, the parsed rows, and
+   the EVPN path counts of the VNI and VTEP pairs paths holds for it."
   [host lines paths]
   {:host host :read? true :output (str/join "\n" lines)
    :rows (evpn/parse-fdb-table host (str/join "\n" lines))
@@ -615,15 +630,20 @@
    :no-hosts {:fabric incident :opts {:vtep dead}}})
 
 (defn- transcript
+  "The recorded part of a scenario's run: result, output, banner, questions
+   asked, announcements and deletes."
   [scenario]
   (-> (run-book scenario)
       (select-keys [:result :out :banner :asked :announced :deleted])))
 
 (defn transcripts
+  "The transcript of every scenario, keyed by scenario name."
   []
   (into (sorted-map) (for [[k s] scenarios] [k (transcript s)])))
 
 (defn write-golden!
+  "Writes the golden file from the current transcripts. Run it from a REPL
+   after an intended change and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header

@@ -31,15 +31,19 @@
 
 ;; --- the recorded cluster -------------------------------------------------------------
 
-(defn- arg [argv prefix]
+(defn- arg
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
+  [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
 (defn- key-of
+  "The [type namespace name] key of the kubectl get in argv."
   [argv]
   (let [[_ type name] (drop-while #(not= "get" %) argv)]
     [type (arg argv "--namespace=") name]))
 
 (defn- answer
+  "The fake kubectl answer for key k in objects: the object as JSON, or NotFound when absent."
   [objects k]
   (if-let [o (get objects k)]
     {:exit 0 :out (json/generate-string o) :err ""}
@@ -48,11 +52,13 @@
 (def ^:private settings-key ["configmaps" "batch" "settings"])
 
 (defn- settings
+  "A fake settings ConfigMap holding blockers."
   [blockers]
   {:metadata {:namespace "batch" :name "settings" :uid "settings-uid"}
    :data {:blockers blockers}})
 
 (defn- read-settings
+  "Reads the settings ConfigMap of the batch namespace on the context of the read arguments."
   [{:keys [context]}]
   (kubectl/get-namespaced-resource context "batch" "configmaps" "settings"))
 
@@ -63,6 +69,7 @@
   (vec (get-in settings [:data :blockers])))
 
 (defn- spec-with
+  "A change spec that declares problems, with extra entries merged over it."
   [problems & {:as extra}]
   (merge {:select {:mode :namespaced :label "CronJob"}
           :title "suspend nightly"
@@ -262,7 +269,9 @@
 
 ;; --- normalize --------------------------------------------------------------------------
 
-(defn- refusal-of [spec]
+(defn- refusal-of
+  "The message of the validation error normalize raises for spec, or nil when it accepts the spec."
+  [spec]
   (try (change/normalize spec) nil
        (catch clojure.lang.ExceptionInfo e (when (change/invalid? e) (ex-message e)))))
 

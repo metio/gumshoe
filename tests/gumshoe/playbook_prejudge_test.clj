@@ -36,16 +36,28 @@
           ::apply apply-to}
          extra))
 
-(defn- cordon [world]
+(defn- cordon
+  "A change step that refuses when the node is cordoned already and cordons
+   it when applied."
+  [world]
   (change "cordon" world #(when (:cordoned? %) "the node is cordoned already") #(assoc % :cordoned? true)))
 
-(defn- drain [world]
+(defn- drain
+  "A change step that refuses unless the node is cordoned and marks it
+   drained when applied."
+  [world]
   (change "drain" world #(when-not (:cordoned? %) "the node is not cordoned") #(assoc % :drained? true)))
 
-(defn- uncordon [world]
+(defn- uncordon
+  "A change step that refuses unless the node is cordoned and uncordons it
+   when applied."
+  [world]
   (change "uncordon" world #(when-not (:cordoned? %) "the node is not cordoned") #(assoc % :cordoned? false)))
 
-(defn- look [world]
+(defn- look
+  "A check step that counts under :looked in world how often it runs and
+   always holds."
+  [world]
   {:title "look" :check (fn [_] (swap! world update :looked (fnil inc 0)) true)})
 
 (defn- run
@@ -178,6 +190,8 @@
 ;; --- what the judgement costs and prints ---------------------------------------------
 
 (defn- answer
+  "A kubectl answer for the key [type name] from objects: the object as
+   JSON, or a NotFound error when it is absent."
   [objects k]
   (if-let [o (get objects k)]
     {:exit 0 :out (json/generate-string o) :err ""}

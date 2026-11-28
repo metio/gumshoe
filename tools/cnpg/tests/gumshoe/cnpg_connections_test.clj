@@ -29,6 +29,9 @@
 (def ^:private cluster-type "clusters.postgresql.cnpg.io")
 
 (defn- cluster-of
+  "A CNPG Cluster in namespace named name with three instances; primary is
+   :default for name-1, a string for that pod, or anything else for no
+   primary."
   [namespace name & {:keys [primary] :or {primary :default}}]
   {:apiVersion "postgresql.cnpg.io/v1"
    :kind "Cluster"
@@ -39,6 +42,8 @@
              (string? primary) (assoc :currentPrimary primary :targetPrimary primary))})
 
 (defn- pod-of
+  "A Pod in namespace named name with the pod IP ip; phase defaults to
+   Running and labels to none."
   [namespace name ip & {:keys [phase labels] :or {phase "Running"}}]
   {:apiVersion "v1"
    :kind "Pod"
@@ -51,15 +56,23 @@
   ([addr n state] {:client-addr addr :user "app" :application "pgbouncer" :state state
                    :backend-type "client backend" :backends n}))
 
-(defn- background [n] {:client-addr nil :user nil :application nil :state nil
+(defn- background
+  "A pg_stat_activity group of n background writer backends without a
+   client."
+  [n] {:client-addr nil :user nil :application nil :state nil
                        :backend-type "background writer" :backends n})
 
 (defn- reading
+  "A connection reading with max connections max, reserved superuser
+   connections reserved and rows."
   [max reserved & rows]
   {:max-connections max :superuser-reserved-connections reserved :reserved-connections 0
    :read-only? true :in-recovery? false :rows (vec rows)})
 
-(defn- read-row [namespace cluster r] {:namespace namespace :cluster cluster :pod (str cluster "-1") :reading r})
+(defn- read-row
+  "The per-pod read of cluster in namespace, taken from pod cluster-1, with
+   reading r."
+  [namespace cluster r] {:namespace namespace :cluster cluster :pod (str cluster "-1") :reading r})
 
 (defn- evidence
   "The three reads; nil for a read that did not answer. connection-rows go
@@ -72,7 +85,10 @@
 (def ^:private check
   (first (filter #(= "cnpg-connections" (:name %)) check-ns/detectives)))
 
-(defn- detect [evidence] (vec ((:detect check) evidence)))
+(defn- detect
+  "The findings of the cnpg-connections detective over evidence, as a
+   vector."
+  [evidence] (vec ((:detect check) evidence)))
 
 (def ^:private pg (cluster-of "db" "pg"))
 
@@ -359,6 +375,8 @@
     (evidence [pg] [live-pooler] nil)]])
 
 (defn- json-report
+  "The parsed JSON report of the cnpg-connections detective run over
+   evidence, with unread evidence marked."
   [evidence]
   (let [checked (detective/mark-unread [check] evidence)
         findings (detective/run-detectives checked evidence)]
@@ -366,7 +384,9 @@
      (with-out-str (binding [*err* (java.io.StringWriter.)]
                      (detective/report! checked findings "json"))))))
 
-(defn- reports []
+(defn- reports
+  "The JSON report of every golden scenario, keyed by its label."
+  []
   (into (sorted-map) (for [[label evidence] golden-scenarios] [label (json-report evidence)])))
 
 (deftest the-json-findings-are-pinned

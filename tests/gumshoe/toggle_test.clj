@@ -13,13 +13,18 @@
 (def ^:private widget-type "widgets.example.io")
 
 (defn- widget
+  "A Widget in namespace named name with the held flag."
   [namespace name held]
   {:metadata {:namespace namespace :name name :uid (str "uid-" name) :generation 1}
    :spec {:held held}})
 
-(defn- held? [widget] (true? (-> widget :spec :held)))
+(defn- held?
+  "True when the widget is held."
+  [widget] (true? (-> widget :spec :held)))
 
 (defn- refusal
+  "The reason a toggle to wanted is refused for widget, or nil when it may
+   proceed."
   [widget wanted]
   (cond
     (nil? widget) "the Widget no longer exists"

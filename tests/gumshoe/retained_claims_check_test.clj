@@ -17,6 +17,9 @@
             [gumshoe.verify :as verify]))
 
 (defn- claim
+  "A claim named name in namespace db; requested and reported size default
+   to 20Gi and 10Gi, and conditions, statuses and allocated add the
+   optional status fields."
   [name & {:keys [requested reported conditions statuses allocated] :or {requested "20Gi" reported "10Gi"}}]
   {:metadata {:namespace "db" :name name :uid (str "uid-" name)}
    :spec {:resources {:requests {:storage requested}}}
@@ -26,6 +29,8 @@
              allocated (assoc :allocatedResources {:storage allocated}))})
 
 (defn- condition
+  "A claim condition of type, transitioned at at; the status defaults to
+   \"True\" and message is optional."
   [type at & {:keys [status message] :or {status "True"}}]
   (cond-> {:type type :status status :lastTransitionTime at}
     message (assoc :message message)))
@@ -36,6 +41,8 @@
 (def ^:private error-new (condition "ControllerResizeError" "2026-11-26T10:00:05Z" :message "quota exceeded\n (resize to 20Gi)"))
 
 (defn- event
+  "An event for claim-name with the reason and uid; type defaults to
+   Warning and count to 1."
   [claim-name reason uid & {:keys [type count] :or {type "Warning" count 1}}]
   {:metadata {:uid uid}
    :type type :reason reason :count count

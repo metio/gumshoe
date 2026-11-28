@@ -199,6 +199,8 @@
       (is (= #{:claims :delete :gone :recreate} stages)))))
 
 (defn- recovery
+  "The recovery text for a stop after applied steps of the StatefulSet
+   databases/postgres in state; nil when nothing was applied."
   ([applied] (recovery applied :present))
   ([applied state]
    (storage/statefulset-recovery {:context "ctx" :target "databases/postgres" :state state} steps applied)))

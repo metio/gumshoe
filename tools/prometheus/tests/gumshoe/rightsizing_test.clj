@@ -23,7 +23,9 @@
     (is (= "quantile_over_time(0.95, sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[5m]))[7d:1m])" cpu))
     (is (= "max_over_time(sum by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\",container!=\"POD\",namespace=\"shop\"})[3d:1m])" memory))))
 
-(defn- vector-response [& rows]
+(defn- vector-response
+  "A successful instant-vector response with a row per `[namespace pod container value]`."
+  [& rows]
   {:status "success"
    :data {:resultType "vector"
           :result (vec (for [[namespace pod container value] rows]
@@ -42,7 +44,9 @@
 
 ;; --- usage rows ------------------------------------------------------------------
 
-(defn- pod [name & {:keys [owner hash phase containers] :or {phase "Running"}}]
+(defn- pod
+  "A Running pod `name` in shop. Takes :owner (a kind and name pair), :hash, :phase and :containers of `[name cpu memory]` requests; it also carries an init container requesting 4 CPUs."
+  [name & {:keys [owner hash phase containers] :or {phase "Running"}}]
   {:metadata (cond-> {:namespace "shop" :name name}
                owner (assoc :ownerReferences [{:kind (first owner) :name (second owner) :controller true}])
                hash (assoc :labels {:pod-template-hash hash}))

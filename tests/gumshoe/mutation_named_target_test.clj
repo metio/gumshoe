@@ -26,12 +26,14 @@
 (def ^:private edn-book "tests/edn-books/runbooks/kubernetes/cronjobs/suspend.edn")
 
 (defn- clj-spec
+  "The change spec that the Clojure book defines, loaded without running it."
   []
   (with-redefs [mutation/book identity]
     (binding [runbook/*loading* true]
       (load-file clj-book))))
 
 (defn- edn-spec
+  "The change spec that the EDN book defines."
   []
   (edn-book/load-book edn-book))
 
@@ -67,6 +69,7 @@
       :else (throw (ex-info "the test cluster does not answer this" {:argv argv})))))
 
 (defn- cronjob
+  "The JSON of a CronJob namespace/name that is suspended when suspended? is true."
   [namespace name suspended?]
   (format "{\"apiVersion\":\"batch/v1\",\"kind\":\"CronJob\",\"metadata\":{\"name\":\"%s\",\"namespace\":\"%s\",\"uid\":\"u-%s\",\"resourceVersion\":\"1\"},\"spec\":{\"suspend\":%s}}"
           name namespace name suspended?))
@@ -102,6 +105,7 @@
       :else (throw (ex-info "the test cluster does not answer this" {:argv argv})))))
 
 (defn- run
+  "Runs spec against a cluster whose nightly CronJob has the given presence and argv as the command line, and returns the result, the printed output and the recorded commands."
   [spec presence argv]
   (let [commands (atom [])
         out (java.io.StringWriter.)

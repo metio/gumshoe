@@ -19,6 +19,8 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- spec-of
+  "Loads the book at path and returns its declaration without registering
+   it."
   [path]
   (with-redefs [mutation/book identity] (load-file path)))
 
@@ -107,6 +109,8 @@
    {:namespace "web" :release "shop" :version 4 :status "superseded"}])
 
 (defn- rollback-refusal
+  "The refusal of the rollback book for the release web/shop, with every
+   kubectl command answering the exit code exit-of returns for its argv."
   [exit-of]
   (let [spec (spec-of "runbooks/kubernetes/helm/rollback.clj")]
     (shell/with-runner (commands/answering (fn [& argv] {:exit (exit-of argv) :out "" :err ""}))

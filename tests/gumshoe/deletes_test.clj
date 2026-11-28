@@ -16,7 +16,9 @@
 
 (def ^:private pins ["--ignore-not-found" "--interactive=false"])
 
-(defn- refused? [f] (try (f) false (catch clojure.lang.ExceptionInfo _ true)))
+(defn- refused?
+  "Whether calling f is refused with an ex-info."
+  [f] (try (f) false (catch clojure.lang.ExceptionInfo _ true)))
 
 (deftest every-delete-carries-the-pinned-flags
   (is (= pins deletes/pinned-flags))
@@ -173,7 +175,10 @@
    "libraries/gumshoe/prerequisites.clj" "the verb of a kubectl auth can-i question"
    "libraries/gumshoe/testing/plan.clj" "a verb the plan reader classifies"})
 
-(defn- shipped-files []
+(defn- shipped-files
+  "The sorted paths of every .clj, .bb and .edn file under the shipped roots
+   and the libraries, runbooks, playbooks and firebooks of every tool."
+  []
   (->> (concat shipped-roots
                (for [tool (fs/list-dir "tools") sub ["libraries" "runbooks" "playbooks" "firebooks"]]
                  (str (fs/path tool sub))))
@@ -183,6 +188,8 @@
        sort))
 
 (defn- delete-literal-lines
+  "The one-based numbers of the lines in text that contain the literal
+   \"delete\"."
   [text]
   (keep-indexed (fn [i line] (when (re-find #"\"delete\"" line) (inc i))) (str/split-lines text)))
 

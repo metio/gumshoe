@@ -66,7 +66,9 @@
   (testing "a missing binary is a non-zero exit, never a thrown stack trace"
     (is (= 127 (:exit (shell/execute "this-binary-does-not-exist-xyz"))))))
 
-(defn- alive? [pid]
+(defn- alive?
+  "True when the process with pid is still running."
+  [pid]
   (let [handle (java.lang.ProcessHandle/of (long pid))]
     (and (.isPresent handle) (.isAlive (.get handle)))))
 

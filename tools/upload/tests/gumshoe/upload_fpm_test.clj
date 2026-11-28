@@ -19,14 +19,18 @@
             [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]))
 
-(defn- fixture [file] (slurp (io/file "tools/upload/tests/fixtures" file)))
+(defn- fixture
+  "The contents of the fixture `file`."
+  [file] (slurp (io/file "tools/upload/tests/fixtures" file)))
 
 (def ^:private fpm-info (delay (fixture "php-fpm-i.txt")))
 (def ^:private fpm-pools (delay (fixture "php-fpm-tt-pool.txt")))
 (def ^:private cli-info (delay (fixture "php-i.txt")))
 (def ^:private nginx-64m (delay (fixture "nginx-T-64m.txt")))
 
-(defn- answered [out] {:exit 0 :out out :err ""})
+(defn- answered
+  "A successful command result with output `out`."
+  [out] {:exit 0 :out out :err ""})
 
 (def ^:private missing
   {:exit 127 :out "" :err "command terminated with exit code 127"})
@@ -53,6 +57,7 @@
                      "]}}]}")))))
 
 (defn- collect
+  "The PHP stack evidence for moodle collected against a fake cluster of `containers` and `execs`, recording commands in the atom `commands`; output is suppressed."
   ([containers execs] (collect containers execs (atom [])))
   ([containers execs commands]
    (shell/with-runner (commands/answering (fake-cluster containers execs commands))
@@ -60,7 +65,9 @@
                    stdout/err-println (fn [& _])]
        (phpstack/collect-evidence! "ctx" "moodle")))))
 
-(defn- summaries [evidence]
+(defn- summaries
+  "The summaries of the findings the upload detectives raise for `evidence`."
+  [evidence]
   (mapv :summary (detective/run-detectives (detective/mark-unread upload/detectives evidence) evidence)))
 
 (def ^:private fpm-i ["php" (phpstack/fpm-command "-i")])
@@ -165,6 +172,7 @@
                      "]}")))))
 
 (defn- collect-pods
+  "The PHP stack evidence for moodle collected against a fake cluster of `pods` and `execs`, recording commands in the atom `commands`; output is suppressed."
   [pods execs commands]
   (shell/with-runner (commands/answering (fake-pods pods execs commands))
     (with-redefs [stdout/print-section (fn [& _])

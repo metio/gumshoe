@@ -35,10 +35,12 @@
       (result/absent ref {:items [] :status "NOERROR"}))))
 
 (defn- servfail
+  "An unread DNS result for the lookup of type and name on connection, with status SERVFAIL."
   [connection type name]
   (result/unread (dns/ref-of connection type name) "SERVFAIL" {:status "SERVFAIL"}))
 
 (defn- no-network
+  "A shell stand-in that fails the test by throwing when anything reaches the network."
   [& args]
   (throw (ex-info "a test reached shell/execute" {:args args})))
 
@@ -63,7 +65,9 @@
        @probed
        @looked-up])))
 
-(defn- empty-answers [connection type name] (records connection type name))
+(defn- empty-answers
+  "A DNS answer function that returns the records for every lookup."
+  [connection type name] (records connection type name))
 
 (defn- marks
   "Each check's name to what mark-unread says about it."
@@ -72,6 +76,7 @@
         (detective/mark-unread detectives/detectives evidence)))
 
 (defn- unread-names
+  "The names of the checks that evidence leaves unread."
   [evidence]
   (set (keep (fn [[name m]] (when (:unread m) name)) (marks evidence))))
 
@@ -175,6 +180,7 @@
 ;; --- reverse DNS ------------------------------------------------------------------------
 
 (defn- rdns
+  "The evidence collected for mail.example.org when the A lookup lists the keys of ptr-answers and each PTR lookup answers with the function that ptr-answers maps its name to."
   [ptr-answers]
   (let [[evidence] (collect {:host "mail.example.org"}
                             (fn [connection type name]

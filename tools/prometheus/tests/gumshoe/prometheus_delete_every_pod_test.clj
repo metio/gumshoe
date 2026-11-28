@@ -6,7 +6,8 @@
    behind the service, each through a forward to that pod, reports per pod,
    and verifies only when every pod deleted the metric; set_capacity plans
    against the claims of the Prometheus' own namespace."
-  (:require [cheshire.core :as json]
+  (:require [briko.process.fake :as fake]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.http :as http]
@@ -25,6 +26,7 @@
           :ports [{:name "web" :port 9090 :targetPort "web"}]}})
 
 (defn- pod
+  "A Prometheus pod `name` in monitoring. Takes :instance (default \"k8s\"), :ready (default \"True\"), :phase (default \"Running\") and :port-name (default \"web\")."
   [name & {:keys [instance ready phase port-name] :or {instance "k8s" ready "True" phase "Running" port-name "web"}}]
   {:metadata {:namespace "monitoring" :name name
               :labels {:app.kubernetes.io/name "prometheus" :app.kubernetes.io/instance instance}}
@@ -81,18 +83,21 @@
   (is (false? (:ok? (prometheus/delete-on-every-pod! [] (fn [_ _] true)))) "no pod is no deletion"))
 
 (deftest a-forward-to-one-pod-names-that-pod
-  (let [argv (atom nil)]
-    (with-redefs [shell/start-alongside (fn [args _] (reset! argv (vec args)) (throw (ex-info "stub" {})))]
-      (binding [*err* (java.io.StringWriter.)]
-        (is (false? (kubectl/with-port-forward {:context "c" :namespace "monitoring" :pod "prometheus-k8s-1"
-                                                :local-port 39999 :remote-port 9090}
-                      (constantly true))))))
-    (is (some #{"pod/prometheus-k8s-1"} @argv) (pr-str @argv))
-    (is (not-any? #(str/starts-with? (str %) "service/") @argv))))
+  (let [runner (fake/runner [[(constantly true) (fake/not-launched)]])]
+    (binding [*err* (java.io.StringWriter.)
+              shell/*runner* runner]
+      (is (false? (kubectl/with-port-forward {:context "c" :namespace "monitoring" :pod "prometheus-k8s-1"
+                                              :local-port 39999 :remote-port 9090}
+                    (constantly true)))))
+    (let [[{:keys [op argv]}] (fake/calls runner)]
+      (is (= :start op))
+      (is (some #{"pod/prometheus-k8s-1"} argv) (pr-str argv))
+      (is (not-any? #(str/starts-with? (str %) "service/") argv)))))
 
 ;; --- the whole book ----------------------------------------------------------------
 
 (defn- answer
+  "The kubectl answer for a get in argv: the service, the Prometheus k8s or the pods by resource type, and an empty list for any other."
   [argv]
   (let [type (second (drop-while #(not= "get" %) argv))
         items (case type
@@ -136,6 +141,7 @@
     {:forwards @forwards :result result :record @record :err (str err)}))
 
 (defn- delete-metric-report-lines
+  "The delete_metric book's report lines for `results`, with the book loaded on demand."
   [results]
   (binding [runbook/*loading* true] (load-file "tools/prometheus/runbooks/delete_metric.clj"))
   ((requiring-resolve 'runbooks.prometheus.delete-metric/report-lines) results))

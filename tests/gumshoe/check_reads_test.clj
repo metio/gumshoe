@@ -33,15 +33,19 @@
                    "tools/jaas/runbooks/jaas/suspend.clj"]))
 
 (defn- unanswered
+  "A process result for a kubectl call that got no answer from the server."
   [& _]
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- verified?
+  "Whether check holds on the first attempt, with no waiting and its output
+   discarded."
   [check]
   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
     (verify/eventually (assoc check :timeout 0 :interval 0))))
 
 (defn- book-fn
+  "The function named by the qualified symbol sym."
   [sym]
   @(requiring-resolve sym))
 
@@ -94,11 +98,15 @@
       :else {:exit 1 :out "" :err "Error from server (NotFound): x \"y\" not found"})))
 
 (defn- holds-against
+  "Whether check holds against a cluster whose only object is object, nil for
+   an object that is gone."
   [object check]
   (shell/with-runner (commands/answering (answering object))
     (verified? check)))
 
 (defn- load-spec
+  "Loads the book file at path and returns its spec without registering it as
+   a book."
   [path]
   (with-redefs [mutation/book identity] (load-file path)))
 

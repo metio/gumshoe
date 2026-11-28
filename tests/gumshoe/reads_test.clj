@@ -21,15 +21,22 @@
 (def ^:private pod-ref {:type "pods" :namespace "web" :name "api-0"})
 (def ^:private crd-ref {:type "listenersets.gateway.networking.x-k8s.io" :namespace "web" :name "edge"})
 
-(defn- ok [out] {:exit 0 :out out :err ""})
+(defn- ok
+  "A successful kubectl answer printing out."
+  [out] {:exit 0 :out out :err ""})
 (def ^:private pod-json "{\"kind\":\"Pod\",\"metadata\":{\"name\":\"api-0\",\"namespace\":\"web\"}}")
 (def ^:private timeout {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 192.0.2.1:6443: i/o timeout"})
 (def ^:private forbidden {:exit 1 :out "" :err "Error from server (Forbidden): pods \"api-0\" is forbidden: User \"u\" cannot get resource \"pods\""})
 (def ^:private throttled {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"})
 (def ^:private not-found {:exit 1 :out "" :err "Error from server (NotFound): pods \"api-0\" not found"})
-(defn- no-type [type] {:exit 1 :out "" :err (format "error: the server doesn't have a resource type \"%s\"" type)})
+(defn- no-type
+  "A kubectl answer for a server without the resource type."
+  [type] {:exit 1 :out "" :err (format "error: the server doesn't have a resource type \"%s\"" type)})
 
-(defn- never [] (throw (AssertionError. "discovery must not be asked")))
+(defn- never
+  "Fails the test when called; stands in for a discovery that must not be
+   asked."
+  [] (throw (AssertionError. "discovery must not be asked")))
 
 ;; --- classify-object ---------------------------------------------------------------
 
@@ -151,7 +158,9 @@
 
 ;; --- extractors ---------------------------------------------------------------------
 
-(defn- unread-ex? [f]
+(defn- unread-ex?
+  "True when calling f throws an ExceptionInfo marked as an unread result."
+  [f]
   (try (f) false
        (catch clojure.lang.ExceptionInfo e (true? (::kubectl/unread (ex-data e))))))
 
@@ -207,12 +216,16 @@
           {:exit 1 :out "" :err "unexpected command"}))))
 
 (defn- run
+  "Calls f with kubectl answering through stub; {:value <what f returned>
+   :seen <the argvs run>}."
   [answers raw f]
   (let [seen (atom [])]
     {:value (shell/with-runner (commands/answering (stub seen answers raw)) (f))
      :seen @seen}))
 
-(defn- get? [argv] (some #{"get"} argv))
+(defn- get?
+  "True when argv is a kubectl get."
+  [argv] (some #{"get"} argv))
 
 (deftest a-named-read-asks-for-that-object-and-ignores-not-found
   (let [{:keys [value seen]} (run [[get? (ok pod-json)]] {} #(reads/namespaced-object "prod" "web" "pods" "api-0"))]

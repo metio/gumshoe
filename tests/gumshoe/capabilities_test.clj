@@ -36,7 +36,10 @@
   (is (= :absent (capabilities/answer false)))
   (is (= :unanswered (capabilities/answer nil))))
 
-(defn- with-detectors [detectors f]
+(defn- with-detectors
+  "Calls f with the capability detector registry replaced by detectors, and
+   restores the registry afterwards."
+  [detectors f]
   (let [registry @#'capabilities/detectors
         before @registry]
     (reset! registry detectors)

@@ -36,6 +36,7 @@
 ;; needs these types registers them itself and restores the registry after.
 
 (defn- file-says?
+  "Whether file in dir exists and holds exactly text."
   [dir file text]
   (let [f (fs/file dir file)]
     (and (fs/exists? f) (= text (slurp f)))))
@@ -85,6 +86,8 @@
     :destructive? false}})
 
 (defn- with-types
+  "Calls thunk with the test effect types registered, and restores the effect
+   type registry afterwards."
   [thunk]
   (let [saved @@#'effect/effect-types]
     (try
@@ -145,6 +148,8 @@
              [:effect :dsl-effect-test/write-file [:value :dir] [:each :metadata :name] [:each :data :text]]]]})
 
 (defn- remove-file
+  "The write change turned into one that removes the namespace's file, its
+   post-check holding once the file is gone."
   [dir]
   (-> (write dir)
       (assoc :description "Removes the namespace's file"
@@ -157,6 +162,8 @@
 ;; --- the fake cluster ----------------------------------------------------------------
 
 (defn- object
+  "A Kubernetes object of type named name, in namespace unless that is nil,
+   with a uid and resource version; extra is merged over it."
   [type namespace name & {:as extra}]
   (merge {:kind type
           :metadata (cond-> {:name name :uid (str "uid-" name) :resourceVersion "1"}
@@ -164,12 +171,16 @@
          extra))
 
 (defn- cluster
+  "A simulated cluster keyed by [type namespace name] holding the namespace
+   shop and the objects extra."
   [& extra]
   (into {}
         (map (fn [o] [[(:kind o) (get-in o [:metadata :namespace]) (get-in o [:metadata :name])] o]))
         (cons (object "namespaces" nil "shop") extra)))
 
 (defn- parse-argv
+  "Splits a kubectl argv after its program into {:flags {name value-or-true}
+   :words [..]}."
   [argv]
   (reduce (fn [acc arg]
             (if-let [[_ k v] (re-matches #"--([^=]+)(?:=(.*))?" arg)]
@@ -179,6 +190,8 @@
           (rest argv)))
 
 (defn- respond
+  "The process result of a kubectl call against objects: gets answer from
+   them, and a missing object is NotFound."
   [objects argv]
   (let [{:keys [flags words]} (parse-argv argv)
         [verb type name] words
@@ -237,6 +250,7 @@
            :commands @writes})))))
 
 (defn- temp-dir
+  "The path of a fresh temporary directory."
   []
   (str (fs/create-temp-dir {:prefix "gumshoe-dsl-effect-"})))
 
@@ -292,12 +306,16 @@
 ;; --- what compile refuses ------------------------------------------------------------
 
 (defn- refusal-of
+  "The path and message of the refusal compile raises for dsl, or nil when it
+   compiles."
   [dsl]
   (try (dsl/compile dsl) nil
        (catch clojure.lang.ExceptionInfo e
          (when (dsl/invalid? e) {:path (:path (ex-data e)) :message (ex-message e)}))))
 
 (defn- refused
+  "The changes, as [dsl path reason-start] triples, that compile must refuse
+   for dir, each with where and why."
   [dir]
   (let [w (write dir)
         each (write-each dir)]
@@ -477,6 +495,8 @@
 ;; --- plan coverage -------------------------------------------------------------------
 
 (defn- covered
+  "The result of checking the dry-run plan of the compiled dsl against a
+   simulated cluster of objects."
   [dsl objects]
   (binding [kube-context/*pinned* {:context "ctx" :cluster "cluster"}
             shell/*runner* (commands/answering (fn [& argv] (respond objects (vec argv))))]

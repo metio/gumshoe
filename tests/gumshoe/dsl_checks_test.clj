@@ -79,6 +79,8 @@
 ;; --- what compile refuses ------------------------------------------------------------
 
 (defn- refusal-of
+  "The path and message of the refusal compile raises for dsl, or nil when it
+   compiles."
   [dsl]
   (try (dsl/compile dsl) nil
        (catch clojure.lang.ExceptionInfo e
@@ -146,6 +148,8 @@
    :status {:readyReplicas 1}})
 
 (defn- ctx-of
+  "The context a post-check receives for object, the Deployment shop/web in
+   context \"ctx\"."
   [object]
   {:context "ctx" :target "shop/web" :object object
    :ref {:type "deployments" :namespace "shop" :name "web"}})
@@ -190,6 +194,8 @@
 ;; --- the fake cluster and its clock ---------------------------------------------------
 
 (defn- parse-argv
+  "Splits a kubectl argv after its program into {:flags {name value-or-true}
+   :words [..]}."
   [argv]
   (reduce (fn [acc arg]
             (if-let [[_ k v] (re-matches #"--([^=]+)(?:=(.*))?" arg)]
@@ -199,10 +205,13 @@
           (rest argv)))
 
 (defn- deep-merge
+  "The recursive merge of maps a and b; b wins wherever either side is not a
+   map."
   [a b]
   (if (and (map? a) (map? b)) (merge-with deep-merge a b) b))
 
 (defn- plural
+  "The plural resource name of type."
   [type]
   (if (str/ends-with? type "s") type (str type "s")))
 
@@ -282,6 +291,7 @@
            :record @record})))))
 
 (defn- web-cluster
+  "A simulated cluster holding only the Deployment shop/web as object."
   [object]
   {["deployments" "shop" "web"] object})
 
@@ -365,11 +375,14 @@
 ;; --- several checks inside an :each --------------------------------------------------
 
 (defn- configmap
+  "A ConfigMap named name in namespace shop; metadata overrides keys of its
+   metadata."
   [name & {:as metadata}]
   {:kind "ConfigMap"
    :metadata (merge {:name name :namespace "shop" :uid (str "uid-" name) :resourceVersion "1"} metadata)})
 
 (defn- shop
+  "A simulated cluster holding the namespace shop and the ConfigMaps maps."
   [& maps]
   (into {["namespaces" nil "shop"] {:kind "Namespace" :metadata {:name "shop" :uid "uid-shop" :resourceVersion "1"}}}
         (map (fn [m] [["configmaps" "shop" (get-in m [:metadata :name])] m]))
