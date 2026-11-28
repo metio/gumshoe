@@ -20,6 +20,7 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.testing.prerequisites :as prereqs]
             [gumshoe.testing.refusal :as refusal]
@@ -342,18 +343,18 @@
 (defn- run-book
   [state target opts]
   (let [seen (atom nil)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fake-cluster state)
-                  flow/change! (fn [{:keys [precondition effect post-checks] :as config}]
-                                 (reset! seen config)
-                                 (and (if precondition (precondition) true)
-                                      (every? #(apply-effect! state %) effect)
-                                      (every? #(true? (verify/attempt (:check %))) post-checks)))]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out]
-                     (mutation/run-on! retire/retire-named target opts nil))]
-        {:result result :out (str out) :config @seen}))))
+    (shell/with-runner (commands/answering (fake-cluster state))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    flow/change! (fn [{:keys [precondition effect post-checks] :as config}]
+                                   (reset! seen config)
+                                   (and (if precondition (precondition) true)
+                                        (every? #(apply-effect! state %) effect)
+                                        (every? #(true? (verify/attempt (:check %))) post-checks)))]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out]
+                       (mutation/run-on! retire/retire-named target opts nil))]
+          {:result result :out (str out) :config @seen})))))
 
 ;; --- the book end to end -------------------------------------------------------------
 
@@ -462,7 +463,7 @@
   (let [state (estate)
         claimed [{:claim {:kind "ConfigMap" :name "settings"} :reading {:state :present :uid "settings-uid"}}]]
     (swap! state update :objects dissoc [hr-type "wiki" "wiki"])
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (is (true? (retire/survived? "ctx" hr-ref "wiki" claimed)))
       (swap! state assoc-in [:objects ["configmap" "wiki" "settings" ] "metadata" "uid"] "new-uid")
       (is (false? (retire/survived? "ctx" hr-ref "wiki" claimed)) "a recreated object is not the one that survived")
@@ -472,7 +473,7 @@
 ;; --- plan coverage and refusal polarity ----------------------------------------------
 
 (deftest the-dry-run-plan-lists-every-object-the-effect-touches
-  (with-redefs [shell/execute (fake-cluster (estate))]
+  (shell/with-runner (commands/answering (fake-cluster (estate)))
     (plan/covers! retire/retire-named {:target "wiki/wiki" :opts {}})))
 
 (defn- cluster-answers
@@ -564,17 +565,17 @@
    against a cluster whose `auth can-i` denies the verb and resource pairs
    in denied, with each label and verdict."
   [denied]
-  (with-redefs [kubectl/resource-kind (constantly nil)
-                kubectl/current-context (constantly "ctx")
-                shell/execute (fn [& argv]
-                                (let [[verb resource] (rest (drop-while #(not= "can-i" %) argv))]
-                                  (cond
-                                    (not (some #{"can-i"} argv)) {:exit 1 :out "" :err "only can-i is answered"}
-                                    (contains? denied [verb resource]) {:exit 1 :out "no" :err ""}
-                                    :else {:exit 0 :out "yes" :err ""})))]
-    (vec (for [[heading thunk] (#'runbook/prerequisite-items (:prerequisites retire/retire-named) {})
-               :when (str/starts-with? heading "Kubernetes: can")]
-           (select-keys (thunk) [:ok? :label])))))
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (let [[verb resource] (rest (drop-while #(not= "can-i" %) argv))]
+                                             (cond
+                                               (not (some #{"can-i"} argv)) {:exit 1 :out "" :err "only can-i is answered"}
+                                               (contains? denied [verb resource]) {:exit 1 :out "no" :err ""}
+                                               :else {:exit 0 :out "yes" :err ""}))))
+    (with-redefs [kubectl/resource-kind (constantly nil)
+                  kubectl/current-context (constantly "ctx")]
+      (vec (for [[heading thunk] (#'runbook/prerequisite-items (:prerequisites retire/retire-named) {})
+                 :when (str/starts-with? heading "Kubernetes: can")]
+             (select-keys (thunk) [:ok? :label]))))))
 
 (deftest a-role-without-get-secrets-fails-the-checklist
   (is (every? :ok? (checklist #{})) "a role granted every right passes")

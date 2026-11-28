@@ -11,6 +11,7 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [briko.process :as briko]
+            [briko.process.fake :as fake]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -23,22 +24,23 @@
 (deftest every-shell-wrapper-starts-its-child-with-kuberc-off
   (let [seen (atom [])
         record (fn [opts & _] (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
-                 (delay {:exit 0 :out "" :err ""}))]
+                 (delay {:exit 0 :out "" :err ""}))
+        ;; captured commands run through the briko.process runner
+        runner (fake/runner [[(constantly true) (fn [_argv opts]
+                                                  (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
+                                                  {})]])]
     (with-redefs [process/process record
                   process/shell (fn [opts & args] @(apply record opts args))
-                  ;; captured commands run through briko.process
-                  briko/run (fn [_argv opts]
-                              (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
-                              {:exit 0 :out "" :err "" :launched? true})
                   ;; and children started alongside through briko.process/start
                   briko/start (fn [_argv opts]
                                 (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
                                 {:pid nil :launched? false})]
-      (shell/execute "kubectl" "get" "pods")
-      (shell/execute-with-stdin "{}" "kubectl" "apply" "-f" "-")
-      (shell/execute-env {"PGPASSWORD" "x"} "kubectl" "exec" "p")
-      (shell/stdout-of "kubectl" "version")
-      (shell/exit-code-of "kubectl" "auth" "can-i" "get" "pods")
+      (shell/with-runner runner
+        (shell/execute "kubectl" "get" "pods")
+        (shell/execute-with-stdin "{}" "kubectl" "apply" "-f" "-")
+        (shell/execute-env {"PGPASSWORD" "x"} "kubectl" "exec" "p")
+        (shell/stdout-of "kubectl" "version")
+        (shell/exit-code-of "kubectl" "auth" "can-i" "get" "pods"))
       (shell/run-with-output "kubectl" "delete" "pod" "p")
       (shell/run-with-output-env {"A" "b"} "kubectl" "port-forward" "svc/s" "1:1")
       (shell/capture-line "gum" "input")
@@ -49,10 +51,10 @@
     (is (every? #{"off"} @seen) (pr-str @seen))))
 
 (deftest a-caller-cannot-hand-a-child-its-own-kuberc
-  (let [seen (atom nil)]
-    (with-redefs [briko/run (fn [_argv opts] (reset! seen (:extra-env opts)) {:exit 0 :out "" :err "" :launched? true})]
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
       (shell/execute-env {"KUBERC" "/home/op/.kube/kuberc" "PGPASSWORD" "x"} "kubectl" "get" "pods"))
-    (is (= {"KUBERC" "off" "PGPASSWORD" "x"} @seen))))
+    (is (= [{"KUBERC" "off" "PGPASSWORD" "x"}] (map (comp :extra-env :opts) (fake/calls runner))))))
 
 ;; --- nothing spawns past gumshoe.shell --------------------------------------------------
 

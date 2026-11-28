@@ -11,6 +11,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation-books-test :as books]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]))
@@ -37,10 +38,10 @@
      (binding [ssh/*user-config* nil]
        (books/with-book-redefs
          path
-         #(with-redefs [shell/execute (fn [& argv] (answer {:objects objects :answering? true :ssh ssh :dry-run dry-run} (vec argv)))
-                        kubectl/current-context (constantly "ctx")
+         #(with-redefs [kubectl/current-context (constantly "ctx")
                         kubectl/current-cluster (constantly "cluster")]
-            (plan/check spec {:target target :opts opts :touches touches})))))))
+            (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? true :ssh ssh :dry-run dry-run} (vec argv))))
+              (plan/check spec {:target target :opts opts :touches touches}))))))))
 
 (deftest every-book-lists-what-its-effect-touches
   (is (<= 45 (count books/books)) "the harness still holds the books")

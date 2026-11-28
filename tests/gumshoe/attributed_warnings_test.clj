@@ -19,6 +19,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private fake-kubectl-script
@@ -62,18 +63,15 @@ esac
     (let [[head & more] args]
       (cond
         (= "kubectl" head) (apply f fake more)
-        ;; execute-with-stdin takes its input first
-        (= "kubectl" (first more)) (apply f head fake (rest more))
         :else (apply f args)))))
 
 (defmacro ^:private with-fake-kubectl
   [& body]
   `(let [fake# (fake-kubectl)]
      (with-redefs [shell/run-attributed (to-fake shell/run-attributed fake#)
-                   shell/run-with-output (to-fake shell/run-with-output fake#)
-                   shell/execute (to-fake shell/execute fake#)
-                   shell/execute-with-stdin (to-fake shell/execute-with-stdin fake#)]
-       ~@body)))
+                   shell/run-with-output (to-fake shell/run-with-output fake#)]
+       (shell/with-runner (commands/substituting (fn [argv#] (if (= "kubectl" (first argv#)) (assoc argv# 0 fake#) argv#)))
+         ~@body))))
 
 (defn- stderr-of
   "{:value <what f returned> :lines <what it wrote to stderr, without colour>}"

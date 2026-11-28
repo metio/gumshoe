@@ -47,6 +47,7 @@
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def golden-path "tests/golden/mutation_books.edn")
@@ -180,18 +181,18 @@
   (let [state (atom {:objects objects :answering? answering? :dry-run dry-run :ssh ssh
                      :api-resources api-resources :commands []})
         seen (atom nil)]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (swap! state update :commands conj (vec argv))
-                                  (answer @state (vec argv)))
-                  fuzzy/select-single (constantly nil)
-                  fuzzy/select-multi (constantly nil)
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  announce/announce! (fn [_ _ message] message)
-                  flow/change! (fn [config] (reset! seen config) true)]
-      (let [{:keys [out stdout]} (capture #(try (mutation/run-on! spec target (or opts {}) nil)
-                                                (catch Exception e (threw (type e) (ex-message e)))))]
-        (f out @seen state stdout)))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! state update :commands conj (vec argv))
+                                             (answer @state (vec argv))))
+      (with-redefs [fuzzy/select-single (constantly nil)
+                    fuzzy/select-multi (constantly nil)
+                    kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    announce/announce! (fn [_ _ message] message)
+                    flow/change! (fn [config] (reset! seen config) true)]
+        (let [{:keys [out stdout]} (capture #(try (mutation/run-on! spec target (or opts {}) nil)
+                                                  (catch Exception e (threw (type e) (ex-message e)))))]
+          (f out @seen state stdout))))))
 
 (defn transcript
   "What the book does in one scenario. A post-check holds as
@@ -234,27 +235,27 @@
         effects (atom 0)
         exit (fn [] (if (= fail-at (swap! effects inc)) 1 0))
         eventually verify/eventually]
-    (with-redefs [shell/execute (fn [& argv] (answer {:objects objects :answering? true :ssh ssh} (vec argv)))
-                  shell/run-with-output (fn [& _] (exit))
-                  shell/run-attributed (fn [& _] (exit))
-                  shell/execute-with-stdin (fn [& _] (let [code (exit)]
-                                                       {:exit code :out "" :err (if (zero? code) "" "Error from server (Forbidden): refused")}))
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  interact/confirm! (constantly true)
-                  announce/announce! (fn [_ _ message] message)
-                  verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-      (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record
-                                                            flow/*dry-run* (boolean dry-run?)]
-                                                    (try (mutation/run-on! spec target (or opts {}) nil)
-                                                         (catch Exception e (threw (type e) (ex-message e))))))
-            {:keys [tone text]} (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record)]
-        (normalise
-         (cond-> {:result result
-                  :out (str/split-lines (stdout/strip-colors out))
-                  :banner text
-                  :recovery (vec (outcome/recovery-lines tone @record))}
-           stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout)))))))))
+    (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? true :ssh ssh} (vec argv)))
+                                           (fn [& _] (let [code (exit)]
+                                                       {:exit code :out "" :err (if (zero? code) "" "Error from server (Forbidden): refused")})))
+      (with-redefs [shell/run-with-output (fn [& _] (exit))
+                    shell/run-attributed (fn [& _] (exit))
+                    kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (constantly true)
+                    announce/announce! (fn [_ _ message] message)
+                    verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
+        (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record
+                                                              flow/*dry-run* (boolean dry-run?)]
+                                                      (try (mutation/run-on! spec target (or opts {}) nil)
+                                                           (catch Exception e (threw (type e) (ex-message e))))))
+              {:keys [tone text]} (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record)]
+          (normalise
+           (cond-> {:result result
+                    :out (str/split-lines (stdout/strip-colors out))
+                    :banner text
+                    :recovery (vec (outcome/recovery-lines tone @record))}
+             stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout))))))))))
 
 (defn pick-transcript
   "What the book does when it picks its own subject from opts through
@@ -263,21 +264,21 @@
    what it printed, and the confirmation and plan of the change it reached."
   [spec {:keys [objects opts answering? ssh chosen] :or {answering? true}}]
   (let [seen (atom nil)]
-    (with-redefs [shell/execute (fn [& argv] (answer {:objects objects :answering? answering? :ssh ssh} (vec argv)))
-                  fuzzy/select-single (constantly chosen)
-                  fuzzy/select-multi (constantly chosen)
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  announce/announce! (fn [_ _ message] message)
-                  flow/change! (fn [config] (reset! seen config) true)]
-      (let [{:keys [result out stdout]} (capture #(attempt (fn [] (mutation/run! spec (or opts {}) nil))))
-            {:keys [confirmation effect]} @seen]
-        (normalise
-         (cond-> {:result result :out (stdout/strip-colors out)}
-           stdout (assoc :stdout (stdout/strip-colors stdout))
-           @seen (assoc :action (:action confirmation)
-                        :items (vec (:items confirmation))
-                        :plan effect)))))))
+    (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? answering? :ssh ssh} (vec argv))))
+      (with-redefs [fuzzy/select-single (constantly chosen)
+                    fuzzy/select-multi (constantly chosen)
+                    kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    announce/announce! (fn [_ _ message] message)
+                    flow/change! (fn [config] (reset! seen config) true)]
+        (let [{:keys [result out stdout]} (capture #(attempt (fn [] (mutation/run! spec (or opts {}) nil))))
+              {:keys [confirmation effect]} @seen]
+          (normalise
+           (cond-> {:result result :out (stdout/strip-colors out)}
+             stdout (assoc :stdout (stdout/strip-colors stdout))
+             @seen (assoc :action (:action confirmation)
+                          :items (vec (:items confirmation))
+                          :plan effect))))))))
 
 (defn surface
   "What the book declares outside a run: its flags, prerequisites, selection,
@@ -294,7 +295,7 @@
     :details (vec (mutation/details spec))
     :candidates (into (sorted-map)
                       (for [[k objects] clusters]
-                        [k (with-redefs [shell/execute (fn [& argv] (answer {:objects objects :answering? true} (vec argv)))]
+                        [k (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? true} (vec argv))))
                              (attempt #(vec ((:candidates (:select spec)) "ctx"))))]))}))
 
 ;; --- the books and their scenarios ---------------------------------------------------
@@ -1383,7 +1384,7 @@
   "Whether the select of spec, over objects, leaves out what opts name."
   [spec objects opts]
   (let [select (:select spec)]
-    (with-redefs [shell/execute (fn [& argv] (answer {:objects objects :answering? true} (vec argv)))]
+    (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? true} (vec argv))))
       (not (select/offered? select (select/named-target select opts)
                             (:names (select/listed select "ctx")))))))
 

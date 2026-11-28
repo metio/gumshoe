@@ -15,7 +15,8 @@
             [gumshoe.prerequisites :as prerequisites]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.steps.nodes :as nodes]))
+            [gumshoe.steps.nodes :as nodes]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- spec-of
   [path]
@@ -25,7 +26,7 @@
   "The argvs kubectl was run with while f ran, every one answered exit."
   [exit f]
   (let [seen (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! seen conj (vec argv)) {:exit exit :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! seen conj (vec argv)) {:exit exit :out "" :err ""}))
       (f))
     @seen))
 
@@ -53,9 +54,9 @@
          (asked 0 #(is (true? (kubectl/can-i-in? "ctx" "update" "namespaces/finalize" "web")))))))
 
 (deftest missing-rights-lists-what-was-denied-in-order
-  (with-redefs [shell/execute (fn [& argv] {:exit (if (some #{"update"} argv) 1 0) :out "" :err ""})]
+  (shell/with-runner (commands/answering (fn [& argv] {:exit (if (some #{"update"} argv) 1 0) :out "" :err ""}))
     (is (= [["update" "secrets"]] (kubectl/missing-rights "ctx" "web" rollback/storage-rights))))
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (is (= rollback/storage-rights (kubectl/missing-rights "ctx" "web" rollback/storage-rights))
         "a check that did not answer counts as missing")))
 
@@ -108,9 +109,9 @@
 (defn- rollback-refusal
   [exit-of]
   (let [spec (spec-of "runbooks/kubernetes/helm/rollback.clj")]
-    (with-redefs [kubectl/helm-releases (fn [& _] releases)
-                  shell/execute (fn [& argv] {:exit (exit-of argv) :out "" :err ""})]
-      ((:refusal spec) {:context "ctx" :pick {:namespace "web" :release "shop"} :to nil :before 5}))))
+    (shell/with-runner (commands/answering (fn [& argv] {:exit (exit-of argv) :out "" :err ""}))
+      (with-redefs [kubectl/helm-releases (fn [& _] releases)]
+        ((:refusal spec) {:context "ctx" :pick {:namespace "web" :release "shop"} :to nil :before 5})))))
 
 (deftest rollback-refuses-without-write-access-to-its-release-secrets
   (is (= "you may not create secrets or update secrets in namespace web, which helm needs to record the rollback"

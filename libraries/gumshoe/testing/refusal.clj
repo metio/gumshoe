@@ -91,8 +91,8 @@
             [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
-            [gumshoe.offline :as offline]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 ;; ---------------------------------------------------------------------------
 ;; answers
@@ -236,22 +236,21 @@
                   {::unstubbed argv})))
 
 (defn- stubbed
-  "Calls f with every process launch replaced: a gumshoe.shell capture is
-   answered by the read under test (read-answer when it matches) or by
-   cluster, and anything else - an unmatched capture, a streamed or started
-   command, a launch through babashka.process or clojure.java.shell - is
-   recorded in calls and throws."
+  "Calls f with every process launch replaced: a captured command of
+   gumshoe.shell runs through a runner answering with the read under test
+   (read-answer when it matches) or with cluster, and anything else - an
+   unmatched capture, a streamed or started command, a launch through
+   babashka.process or clojure.java.shell - is recorded in calls and
+   throws."
   [calls read read-answer cluster context f]
-  (let [capture (fn [_opts args]
-                  (let [argv (argv-of args)]
-                    (offline/check! argv)
-                    (swap! calls update :all conj argv)
-                    (cond
-                      (read argv) (do (swap! calls update :read conj argv) read-answer)
-                      :else (or (answer-from cluster argv) (unstubbed! calls argv)))))
+  (let [runner (commands/answering
+                (fn [& argv]
+                  (swap! calls update :all conj argv)
+                  (cond
+                    (read argv) (do (swap! calls update :read conj argv) read-answer)
+                    :else (or (answer-from cluster argv) (unstubbed! calls argv)))))
         refuse (fn [& args] (unstubbed! calls (argv-of (remove map? args))))]
-    (with-redefs-fn {#'shell/capture capture
-                     #'shell/safe-stream (fn [_opts args] (unstubbed! calls (argv-of args)))
+    (with-redefs-fn {#'shell/safe-stream (fn [_opts args] (unstubbed! calls (argv-of args)))
                      #'shell/start refuse
                      #'shell/start-alongside refuse
                      #'process/process refuse
@@ -261,7 +260,8 @@
                      #'kubectl/resource-kinds-cache (atom nil)}
       (fn []
         (binding [kube-context/*pinned* {:context context :cluster context :announce-as context}
-                  kubectl/*read-cache* nil]
+                  kubectl/*read-cache* nil
+                  shell/*runner* runner]
           (f))))))
 
 ;; ---------------------------------------------------------------------------

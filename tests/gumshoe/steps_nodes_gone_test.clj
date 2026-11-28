@@ -7,7 +7,8 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
-            [gumshoe.steps.nodes :as nodes]))
+            [gumshoe.steps.nodes :as nodes]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private not-found
   {:exit 1 :out "" :err "Error from server (NotFound): nodes \"n1\" not found"})
@@ -23,15 +24,15 @@
     (if (some #{"--ignore-not-found"} argv) presence-answer get-answer)))
 
 (deftest a-deleted-node-is-gone
-  (with-redefs [shell/execute (cluster not-found {:exit 0 :out "" :err ""})]
+  (shell/with-runner (commands/answering (cluster not-found {:exit 0 :out "" :err ""}))
     (is (= {:gone true} (nodes/node-state "ctx" "n1")))))
 
 (deftest a-node-read-that-did-not-answer-stays-unknown
   (testing "the get and the presence read both fail"
-    (with-redefs [shell/execute (cluster unreachable unreachable)]
+    (shell/with-runner (commands/answering (cluster unreachable unreachable))
       (is (= {:unread "the read of node n1 did not answer"} (nodes/node-state "ctx" "n1")))))
   (testing "the get fails while the presence read names the node"
-    (with-redefs [shell/execute (cluster unreachable {:exit 0 :out "node/n1\n" :err ""})]
+    (shell/with-runner (commands/answering (cluster unreachable {:exit 0 :out "node/n1\n" :err ""}))
       (is (= {:unread "the read of node n1 did not answer"} (nodes/node-state "ctx" "n1"))))))
 
 (deftest the-recovery-text-says-a-gone-node-is-gone

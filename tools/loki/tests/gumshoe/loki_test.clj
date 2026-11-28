@@ -8,7 +8,8 @@
             [gumshoe.detectives.loki :as loki]
             [gumshoe.http :as http]
             [gumshoe.loki :as loki-evidence]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- summaries [findings] (set (map :summary findings)))
 
@@ -103,19 +104,19 @@
   (binding [*err* (java.io.StringWriter.)] (f)))
 
 (deftest an-unanswered-workload-read-leaves-the-checks-unread-test
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (let [evidence (quietly #(loki-evidence/collect-workloads! {:context "ctx" :namespace "loki"
                                                                  :selector "app.kubernetes.io/name=loki"}))]
       (is (nil? (get evidence "workloads")))
       (is (= #{"loki-mode" "loki-components" "loki-health" "loki-rings"} (unread-checks evidence))))))
 
 (deftest an-answered-workload-read-is-read-test
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :err ""
-                                         :out (json/generate-string
-                                               {:items [{:kind "Deployment"
-                                                         :metadata {:namespace "loki" :name "loki-distributor"
-                                                                    :labels {(keyword "app.kubernetes.io/component") "distributor"}}
-                                                         :spec {:replicas 1} :status {:readyReplicas 1}}]})})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :err ""
+                                                    :out (json/generate-string
+                                                          {:items [{:kind "Deployment"
+                                                                    :metadata {:namespace "loki" :name "loki-distributor"
+                                                                               :labels {(keyword "app.kubernetes.io/component") "distributor"}}
+                                                                    :spec {:replicas 1} :status {:readyReplicas 1}}]})}))
     (let [evidence (quietly #(loki-evidence/collect-workloads! {:context "ctx" :namespace "loki"
                                                                  :selector "app.kubernetes.io/name=loki"}))]
       (is (= 1 (count (get evidence "workloads"))))

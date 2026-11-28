@@ -16,7 +16,8 @@
             [gumshoe.interact :as interact]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell])
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands])
   (:import (java.util.concurrent CountDownLatch TimeUnit)))
 
 ;; --- the recorded cluster -------------------------------------------------------------
@@ -56,24 +57,24 @@
   [spec target objects & {:keys [confirming meet dry-run?]}]
   (let [cluster (atom (into {} objects))
         reads (atom [])]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv]
-                                  (let [k (key-of argv)
-                                        phase mutation/*phase*]
-                                    (swap! reads conj {:object k :phase phase :strict? kubectl/*strict-reads*})
-                                    (when meet (meet phase))
-                                    (answer @cluster k)))
-                  interact/confirm! (fn [_] (when confirming (swap! cluster confirming)) true)
-                  effect/run! (fn [_] true)]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
-                     (mutation/run-on! (merge {:select {:mode :namespaced :label "CronJob"}
-                                               :confirm {:action "suspend a CronJob"}
-                                               :effect (fn [_] (effect/plan (effect/note "go")))}
-                                              spec)
-                                       target {} nil))]
-        {:result result :out (str out) :reads @reads}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [k (key-of argv)
+                                                   phase mutation/*phase*]
+                                               (swap! reads conj {:object k :phase phase :strict? kubectl/*strict-reads*})
+                                               (when meet (meet phase))
+                                               (answer @cluster k))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (fn [_] (when confirming (swap! cluster confirming)) true)
+                    effect/run! (fn [_] true)]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
+                       (mutation/run-on! (merge {:select {:mode :namespaced :label "CronJob"}
+                                                 :confirm {:action "suspend a CronJob"}
+                                                 :effect (fn [_] (effect/plan (effect/note "go")))}
+                                                spec)
+                                         target {} nil))]
+          {:result result :out (str out) :reads @reads})))))
 
 (defn- fetches
   "How often each object was fetched in phase."

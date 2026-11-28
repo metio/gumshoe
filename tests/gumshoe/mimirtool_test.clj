@@ -9,7 +9,8 @@
             [gumshoe.mimirtool :as mimirtool]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest used-metrics-test
   (is (= ["node_cpu_seconds_total" "up"]
@@ -70,18 +71,18 @@
                    "grafana" grafana
                    "prometheus" {:additional_metric_counts [{:metric "broken_metric" :count 3}
                                                             {:metric "orphan_metric" :count 1}]}}]
-      (with-redefs [shell/execute-env (fn [_env _tool _analyze kind & args]
-                                        (swap! ran conj kind)
-                                        (let [output (subs (last args) (count "--output="))]
-                                          (spit output (json/generate-string (get answers kind)))
-                                          {:exit 0 :out "" :err ""}))
-                    stdout/print-command (fn [& _])]
-        (let [result (binding [*out* out *err* out]
-                       ((:action unused-book) {:directory (str rules) :grafana "http://grafana" :token "t"
-                                               :prometheus "http://prometheus" :prometheus-username "u"
-                                               :prometheus-password "p"}
-                        {}))]
-          {:result result :out (stdout/strip-colors (str out)) :analyses @ran})))))
+      (shell/with-runner (commands/answering-env (fn [_env _tool _analyze kind & args]
+                                                   (swap! ran conj kind)
+                                                   (let [output (subs (last args) (count "--output="))]
+                                                     (spit output (json/generate-string (get answers kind)))
+                                                     {:exit 0 :out "" :err ""})))
+        (with-redefs [stdout/print-command (fn [& _])]
+          (let [result (binding [*out* out *err* out]
+                         ((:action unused-book) {:directory (str rules) :grafana "http://grafana" :token "t"
+                                                 :prometheus "http://prometheus" :prometheus-username "u"
+                                                 :prometheus-password "p"}
+                          {}))]
+            {:result result :out (stdout/strip-colors (str out)) :analyses @ran}))))))
 
 (deftest unused-metrics-are-refused-when-a-dashboard-query-did-not-parse
   (let [{:keys [result out analyses]} (run-unused grafana-analysis)]
@@ -108,16 +109,16 @@
   [grafana]
   (let [out (java.io.StringWriter.)
         err (java.io.StringWriter.)]
-    (with-redefs [shell/execute-env (fn [_env _tool _analyze _kind & args]
-                                      (let [output (subs (last args) (count "--output="))]
-                                        (spit output (json/generate-string grafana))
-                                        {:exit 0 :out "" :err ""}))
-                  stdout/print-command (fn [& _])]
-      (let [result (binding [*out* out *err* err]
-                     ((:action dashboard-book) {:grafana "http://grafana" :token "t"} {}))]
-        {:result result
-         :out (stdout/strip-colors (str out))
-         :err (stdout/strip-colors (str err))}))))
+    (shell/with-runner (commands/answering-env (fn [_env _tool _analyze _kind & args]
+                                                 (let [output (subs (last args) (count "--output="))]
+                                                   (spit output (json/generate-string grafana))
+                                                   {:exit 0 :out "" :err ""})))
+      (with-redefs [stdout/print-command (fn [& _])]
+        (let [result (binding [*out* out *err* err]
+                       ((:action dashboard-book) {:grafana "http://grafana" :token "t"} {}))]
+          {:result result
+           :out (stdout/strip-colors (str out))
+           :err (stdout/strip-colors (str err))})))))
 
 (deftest dashboard-metrics-fail-and-name-a-query-that-did-not-parse
   (let [{:keys [result out err]} (run-dashboards grafana-analysis)]

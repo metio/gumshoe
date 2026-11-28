@@ -6,6 +6,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.toggle :as toggle]
             [gumshoe.verify :as verify]))
 
@@ -67,7 +68,7 @@
                          :announce "Release Widget alpha/a" :patch "--patch={\"spec\":{\"held\":false}}"
                          :check {:description "Widget alpha/a is released" :timeout 60 :interval 3}}]]]
       (testing (str "wanted " wanted)
-        (with-redefs [shell/execute (cluster objects)]
+        (shell/with-runner (commands/answering (cluster objects))
           (is (= (:candidates expected) ((-> spec :select :candidates) "ctx")) "the unrefused objects, sorted")
           (is (= {:mode :one :label "Widget" :flag :widget} (dissoc (:select spec) :candidates)))
           (is (= (:empty expected) (:empty-message spec)))
@@ -110,6 +111,6 @@
     (doseq [spec [on off]
             :let [checks ((:verify spec) ctx)]]
       (testing (:description (first checks))
-        (with-redefs [shell/execute (cluster objects)]
+        (shell/with-runner (commands/answering (cluster objects))
           (is (false? ((:check (first checks)))) "released is a state of a Widget that exists"))
         (is (= [] (verify/fail-closed-findings checks)))))))

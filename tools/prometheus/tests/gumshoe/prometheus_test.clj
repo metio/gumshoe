@@ -8,7 +8,8 @@
             [gumshoe.effect :as effect]
             [gumshoe.prometheus :as prometheus]
             [gumshoe.shell :as shell]
-            [gumshoe.storage :as storage]))
+            [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]))
 
 (def pods
   {:items [{:metadata {:name "prometheus-main-0" :namespace "monitoring"}
@@ -139,17 +140,17 @@
                                        :status {:phase phase}})}))}))]
     (is (= ["all 2 PVCs report capacity 20Gi" 300 15 true] ((juxt :description :timeout :interval :soft?) capacity)))
     (is (= ["every Prometheus pod is Running again under its StatefulSet" 300 15] ((juxt :description :timeout :interval) pods-check)))
-    (with-redefs [shell/execute (answer "Running" "Running")] (is (true? ((:check pods-check)))))
-    (with-redefs [shell/execute (answer "Running" "Pending")] (is (false? ((:check pods-check)))))
-    (with-redefs [shell/execute (answer)] (is (false? ((:check pods-check))) "no pods is not running"))))
+    (shell/with-runner (commands/answering (answer "Running" "Running")) (is (true? ((:check pods-check)))))
+    (shell/with-runner (commands/answering (answer "Running" "Pending")) (is (false? ((:check pods-check)))))
+    (shell/with-runner (commands/answering (answer)) (is (false? ((:check pods-check))) "no pods is not running"))))
 
 (deftest the-pods-are-read-by-the-operator-labels-in-the-namespace-only
   (let [seen (atom nil)]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (reset! seen (vec argv))
-                                  {:exit 0 :err ""
-                                   :out (json/generate-string
-                                         {:items [{:metadata {:namespace "monitoring" :name "a"}}
-                                                  {:metadata {:namespace "other" :name "b"}}]})})]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (reset! seen (vec argv))
+                                             {:exit 0 :err ""
+                                              :out (json/generate-string
+                                                    {:items [{:metadata {:namespace "monitoring" :name "a"}}
+                                                             {:metadata {:namespace "other" :name "b"}}]})}))
       (is (= ["a"] (map #(get-in % [:metadata :name]) (:items (prometheus/pods-of "ctx" "monitoring" "k8s"))))))
     (is (some #{"--selector=app.kubernetes.io/name=prometheus,app.kubernetes.io/instance=k8s"} @seen))))

@@ -44,6 +44,7 @@
             [gumshoe.ssh :as ssh]
             [gumshoe.stdout :as stdout]
             [gumshoe.streams-support :as streams]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def golden-path "tests/golden/clear_orphan_fdb.edn")
@@ -207,32 +208,32 @@
     (binding [ssh/*user-config* nil
               outcome/*record* record
               flow/*dry-run* (boolean dry-run?)]
-      (with-redefs [shell/execute (fn [& argv]
-                                    (if (= "ssh" (first argv))
-                                      (answer-ssh state (vec argv))
-                                      {:exit 1 :out "" :err "not simulated"}))
-                    kubectl/current-cluster (constantly nil)
-                    kubectl/current-context (constantly nil)
-                    config/env-value (fn [_ path & _] (when (= [:evpn :hosts] path) env-hosts))
-                    fuzzy/select-single (constantly picked)
-                    interact/confirm! (fn [request]
-                                        (reset! asked request)
-                                        (when on-confirm (swap! state on-confirm))
-                                        true)
-                    announce/announce! (fn [_ _ message] (swap! state assoc :announced message) nil)
-                    verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-        (let [{:keys [result err]} (streams/separated
-                                    #(try ((:action config) (or opts {}) {:announcement-data nil})
-                                          (catch Exception e (str "threw: " (ex-message e)))))
-              {:keys [text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
-          {:result result
-           :out (str/split-lines (stdout/strip-colors (str/trim err)))
-           :banner text
-           :asked (when @asked (select-keys @asked [:action :target :items :destructive?]))
-           :announced (:announced @state)
-           :deleted (:deleted @state)
-           :commands (:commands @state)
-           :tables (:tables @state)})))))
+      (shell/with-runner (commands/answering (fn [& argv]
+                                               (if (= "ssh" (first argv))
+                                                 (answer-ssh state (vec argv))
+                                                 {:exit 1 :out "" :err "not simulated"})))
+        (with-redefs [kubectl/current-cluster (constantly nil)
+                      kubectl/current-context (constantly nil)
+                      config/env-value (fn [_ path & _] (when (= [:evpn :hosts] path) env-hosts))
+                      fuzzy/select-single (constantly picked)
+                      interact/confirm! (fn [request]
+                                          (reset! asked request)
+                                          (when on-confirm (swap! state on-confirm))
+                                          true)
+                      announce/announce! (fn [_ _ message] (swap! state assoc :announced message) nil)
+                      verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
+          (let [{:keys [result err]} (streams/separated
+                                      #(try ((:action config) (or opts {}) {:announcement-data nil})
+                                            (catch Exception e (str "threw: " (ex-message e)))))
+                {:keys [text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
+            {:result result
+             :out (str/split-lines (stdout/strip-colors (str/trim err)))
+             :banner text
+             :asked (when @asked (select-keys @asked [:action :target :items :destructive?]))
+             :announced (:announced @state)
+             :deleted (:deleted @state)
+             :commands (:commands @state)
+             :tables (:tables @state)}))))))
 
 (defn- deleted-on
   [run host]
@@ -362,7 +363,7 @@
 
 (defn- delete-effect-run
   [answer]
-  (with-redefs [shell/execute (fn [& _] answer)]
+  (shell/with-runner (commands/answering (fn [& _] answer))
     (binding [ssh/*user-config* nil]
       (streams/separated #(effect/run! [(clear/fdb-del {:host emu :needs-sudo? true}
                                                        ["bridge" "fdb" "del" "02:00:0a:18:00:01" "dev" "lo.4208" "master"])])))))
@@ -519,7 +520,7 @@
 
 (deftest without-vtep-the-book-offers-the-orphaned-vteps-test
   (testing "the orphaned VTEP is offered and the live one is not"
-    (with-redefs [shell/execute (fn [& argv] (answer-ssh (atom (merge {:commands [] :deleted [] :unreachable #{}} incident)) (vec argv)))]
+    (shell/with-runner (commands/answering (fn [& argv] (answer-ssh (atom (merge {:commands [] :deleted [] :unreachable #{}} incident)) (vec argv))))
       (binding [ssh/*user-config* nil]
         (is (= [dead] (clear/offered {:connections (evpn/connections [emu cobra] {})}))))))
   (testing "a pick from the offered VTEPs runs the change"

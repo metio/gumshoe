@@ -14,7 +14,8 @@
             [gumshoe.postgres :as postgres]
             [gumshoe.postgres-script :as script]
             [gumshoe.runbook :as runbook]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private book "tools/db-operator/runbooks/restore.clj")
 
@@ -146,10 +147,10 @@
     (try
       (let [{:keys [action]} (load-book!)
             err (java.io.StringWriter.)
-            result (with-redefs [kubectl/current-context (constantly "ctx")
-                                 kubectl/current-cluster (constantly "cluster")
-                                 shell/execute (fn [& argv] (swap! reads conj (vec argv)) {:exit 1 :out "" :err "stub"})]
-                     (binding [*err* err] (action {:dump file} {:announcement-data nil})))]
+            result (shell/with-runner (commands/answering (fn [& argv] (swap! reads conj (vec argv)) {:exit 1 :out "" :err "stub"}))
+                     (with-redefs [kubectl/current-context (constantly "ctx")
+                                   kubectl/current-cluster (constantly "cluster")]
+                       (binding [*err* err] (action {:dump file} {:announcement-data nil}))))]
         (is (false? result))
         (is (= [] @reads) "no Database was looked up and nothing connected")
         (is (str/includes? (str err) "line 2: CREATE DATABASE"))

@@ -6,7 +6,8 @@
             [gumshoe.detective :as detective]
             [gumshoe.detectives.opennebula :as detectives]
             [gumshoe.opennebula :as opennebula]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- summaries
   [findings]
@@ -76,7 +77,7 @@
         "a document printed before a failing exit")))
 
 (deftest failed-commands-leave-every-check-unread-test
-  (with-redefs [shell/execute (fn [& _] {:exit 255 :out "" :err "oned is not running"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 255 :out "" :err "oned is not running"}))
     (let [evidence (opennebula/collect-evidence! {:host "frontend.example.org"})]
       (is (nil? (get evidence "hosts")))
       (is (nil? (get evidence "vms")))
@@ -85,13 +86,13 @@
              (set (map :name (filter :unread (detective/mark-unread detectives/detectives evidence)))))))))
 
 (deftest answered-commands-are-read-test
-  (with-redefs [shell/execute (fn [& args]
-                                (let [command (some #{"onehost" "onevm" "onedatastore"} args)]
-                                  {:exit 0
-                                   :out (case command
-                                          "onehost" "{\"HOST_POOL\":{\"HOST\":[{\"NAME\":\"kvm-1\",\"STATE\":\"2\"}]}}"
-                                          "onevm" "{\"VM_POOL\":{}}"
-                                          "onedatastore" "{\"DATASTORE_POOL\":{\"DATASTORE\":{\"NAME\":\"ds\"}}}")}))]
+  (shell/with-runner (commands/answering (fn [& args]
+                                           (let [command (some #{"onehost" "onevm" "onedatastore"} args)]
+                                             {:exit 0
+                                              :out (case command
+                                                     "onehost" "{\"HOST_POOL\":{\"HOST\":[{\"NAME\":\"kvm-1\",\"STATE\":\"2\"}]}}"
+                                                     "onevm" "{\"VM_POOL\":{}}"
+                                                     "onedatastore" "{\"DATASTORE_POOL\":{\"DATASTORE\":{\"NAME\":\"ds\"}}}")})))
     (let [evidence (opennebula/collect-evidence! {:host "frontend.example.org"})]
       (is (= 1 (count (get evidence "hosts"))))
       (is (= [] (get evidence "vms")))

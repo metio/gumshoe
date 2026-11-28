@@ -10,7 +10,8 @@
             [gumshoe.promql :as promql]
             [gumshoe.rightsizing :as rs]
             [gumshoe.runbook :as runbook]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private mi 1048576.0)
 
@@ -135,15 +136,15 @@
   [opts pods-result]
   (let [printed (java.io.StringWriter.)
         reads (atom [])]
-    (with-redefs [http/fetch (fn [& _] {:reachable true :status 200
-                                        :json {:status "success" :data {:resultType "vector" :result []}}})
-                  promql/credentials (fn [& _] {})
-                  kubectl/current-context (constantly "ctx")
-                  shell/execute (fn [& argv] (swap! reads conj (vec argv)) pods-result)]
-      (let [result (binding [*out* printed *err* printed]
-                     (try ((:action right-size-book) (merge {:prometheus "https://prometheus.example.org" :window "7d"} opts) {})
-                          (catch clojure.lang.ExceptionInfo e (str "threw: " (ex-message e)))))]
-        {:result result :out (str printed) :reads @reads}))))
+    (shell/with-runner (commands/answering (fn [& argv] (swap! reads conj (vec argv)) pods-result))
+      (with-redefs [http/fetch (fn [& _] {:reachable true :status 200
+                                          :json {:status "success" :data {:resultType "vector" :result []}}})
+                    promql/credentials (fn [& _] {})
+                    kubectl/current-context (constantly "ctx")]
+        (let [result (binding [*out* printed *err* printed]
+                       (try ((:action right-size-book) (merge {:prometheus "https://prometheus.example.org" :window "7d"} opts) {})
+                            (catch clojure.lang.ExceptionInfo e (str "threw: " (ex-message e)))))]
+          {:result result :out (str printed) :reads @reads})))))
 
 (deftest an-unanswered-pods-read-is-not-an-empty-cluster
   (let [{:keys [result out]} (run-right-size {} {:exit 1 :out "" :err "Unable to connect to the server"})]
@@ -191,13 +192,13 @@
         answer {:status "success" :data {:resultType "vector"
                                          :result [{:metric {:namespace "shop" :pod "web-a" :container "app"} :value [1 "0.3"]}]}}
         pods {:items [(pod "web-a" :owner ["ReplicaSet" "web-1"] :hash "1" :containers [["app" "lots" "512Mi"]])]}]
-    (with-redefs [http/fetch (fn [& _] {:reachable true :status 200 :json answer})
-                  promql/credentials (fn [& _] {})
-                  kubectl/current-context (constantly "ctx")
-                  shell/execute (fn [& _] {:exit 0 :out (json/generate-string pods) :err ""})]
-      (let [result (binding [*out* printed *err* printed]
-                     ((:action right-size-book) {:prometheus "https://prometheus.example.org" :window "7d"} {}))
-            out (str printed)]
-        (is (true? result))
-        (is (str/includes? out "unreadable"))
-        (is (not (str/includes? out "unset")))))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string pods) :err ""}))
+      (with-redefs [http/fetch (fn [& _] {:reachable true :status 200 :json answer})
+                    promql/credentials (fn [& _] {})
+                    kubectl/current-context (constantly "ctx")]
+        (let [result (binding [*out* printed *err* printed]
+                       ((:action right-size-book) {:prometheus "https://prometheus.example.org" :window "7d"} {}))
+              out (str printed)]
+          (is (true? result))
+          (is (str/includes? out "unreadable"))
+          (is (not (str/includes? out "unset"))))))))

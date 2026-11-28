@@ -10,7 +10,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.shell :as shell]
             [gumshoe.mutation :as mutation]
-            [gumshoe.outcome :as outcome]))
+            [gumshoe.outcome :as outcome]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest run-on-uses-the-given-target-test
   (testing "run-on! runs the spec against the provided target, skipping selection"
@@ -67,21 +68,21 @@
   (let [spec {:select {:mode :one :label "Node" :candidates #(map kubectl/name-of (kubectl/items-of (kubectl/get-all % "nodes")))}
               :empty-message "every node is already cordoned"}
         out (java.io.StringWriter.)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"})]
-      (binding [*out* out *err* out]
-        (is (false? (mutation/run! spec {} {})))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"}))
+      (with-redefs [kubectl/current-context (constantly "ctx")]
+        (binding [*out* out *err* out]
+          (is (false? (mutation/run! spec {} {}))))))
     (is (not (clojure.string/includes? (str out) "every node is already cordoned")))
     (testing "an answered read with nothing in it is still nothing to do"
-      (with-redefs [kubectl/current-context (constantly "ctx")
-                    gumshoe.shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})]
-        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-          (is (true? (mutation/run! spec {} {}))))))
+      (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
+        (with-redefs [kubectl/current-context (constantly "ctx")]
+          (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+            (is (true? (mutation/run! spec {} {})))))))
     (testing "a type the cluster does not serve has no candidates"
-      (with-redefs [kubectl/current-context (constantly "ctx")
-                    gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "error: the server doesn't have a resource type \"widgets\""})]
-        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-          (is (true? (mutation/run! spec {} {}))))))))
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "error: the server doesn't have a resource type \"widgets\""}))
+        (with-redefs [kubectl/current-context (constantly "ctx")]
+          (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+            (is (true? (mutation/run! spec {} {})))))))))
 
 (defn- derived-release-spec
   "A book that derives the HelmRelease its precondition gates on, recording
@@ -101,36 +102,36 @@
 (deftest a-derive-read-that-did-not-answer-never-reaches-the-precondition
   (let [reached (atom [])
         out (java.io.StringWriter.)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  interact/confirm! (fn [& _] (swap! reached conj :confirm) true)
-                  gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"})]
-      (binding [*out* out *err* out]
-        (is (false? (mutation/run-on! (derived-release-spec reached) "web/moodle" {} nil)))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"}))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (fn [& _] (swap! reached conj :confirm) true)]
+        (binding [*out* out *err* out]
+          (is (false? (mutation/run-on! (derived-release-spec reached) "web/moodle" {} nil))))))
     (is (= [] @reached) "neither the confirmation, the precondition nor the effect ran")
     (is (re-find #"TooManyRequests" (str out)) "the reason the read failed is reported")))
 
 (deftest a-derive-read-that-answered-reaches-the-precondition
   (testing "an object that answered NotFound is derived as nil, as a lax read would"
     (let [reached (atom [])]
-      (with-redefs [kubectl/current-context (constantly "ctx")
-                    kubectl/current-cluster (constantly "cluster")
-                    interact/confirm! (constantly true)
-                    gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): helmreleases.helm.toolkit.fluxcd.io \"moodle\" not found"})]
-        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-          (is (true? (mutation/run-on! (derived-release-spec reached) "web/moodle" {} nil)))))
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): helmreleases.helm.toolkit.fluxcd.io \"moodle\" not found"}))
+        (with-redefs [kubectl/current-context (constantly "ctx")
+                      kubectl/current-cluster (constantly "cluster")
+                      interact/confirm! (constantly true)]
+          (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+            (is (true? (mutation/run-on! (derived-release-spec reached) "web/moodle" {} nil))))))
       (is (some #{[:precondition nil]} @reached) "the precondition saw the absent release")))
   (testing "a derive that reads lazily is realized while the reads are strict"
     (let [reached (atom [])
           spec (assoc (derived-release-spec reached)
                       :derive (fn [{:keys [context]}]
                                 {:names (map kubectl/name-of (kubectl/items-of (kubectl/get-all context "pods")))}))]
-      (with-redefs [kubectl/current-context (constantly "ctx")
-                    kubectl/current-cluster (constantly "cluster")
-                    interact/confirm! (constantly true)
-                    gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
-        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-          (is (false? (mutation/run-on! spec "web/moodle" {} nil)))))
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
+        (with-redefs [kubectl/current-context (constantly "ctx")
+                      kubectl/current-cluster (constantly "cluster")
+                      interact/confirm! (constantly true)]
+          (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+            (is (false? (mutation/run-on! spec "web/moodle" {} nil))))))
       (is (= [] @reached)))))
 
 (defn- precondition-release-spec
@@ -149,25 +150,25 @@
   (let [reached (atom [])
         out (java.io.StringWriter.)
         ran (atom false)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  interact/confirm! (constantly true)
-                  effect/run! (fn [& _] (reset! ran true) true)
-                  gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"})]
-      (binding [*out* out *err* out]
-        (is (false? (mutation/run-on! (precondition-release-spec reached) "web/moodle" {} nil)))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"}))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (constantly true)
+                    effect/run! (fn [& _] (reset! ran true) true)]
+        (binding [*out* out *err* out]
+          (is (false? (mutation/run-on! (precondition-release-spec reached) "web/moodle" {} nil))))))
     (is (false? @ran) "the effect did not run")
     (is (re-find #"refusing: could not read" (str out)))
     (is (re-find #"TooManyRequests" (str out)) "the reason the read failed is reported")))
 
 (deftest a-precondition-read-that-answered-not-found-reaches-the-precondition
   (let [reached (atom [])]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  interact/confirm! (constantly true)
-                  gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): helmreleases.helm.toolkit.fluxcd.io \"moodle\" not found"})]
-      (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-        (is (true? (mutation/run-on! (precondition-release-spec reached) "web/moodle" {} nil)))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): helmreleases.helm.toolkit.fluxcd.io \"moodle\" not found"}))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (constantly true)]
+        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+          (is (true? (mutation/run-on! (precondition-release-spec reached) "web/moodle" {} nil))))))
     (is (some #{[:precondition nil]} @reached) "the precondition judged the absent release")))
 
 (deftest a-standalone-change-records-its-recovery-when-it-fails

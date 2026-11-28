@@ -7,7 +7,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest nothing-selected-test
   (testing "a single pick is empty only when nil"
@@ -64,7 +65,7 @@
       (is (str/includes? err "❌ every node is already cordoned"))))
   (testing "a candidate read that did not answer is reported as such, never as an empty list"
     (let [[result err] (printed
-                        #(with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "i/o timeout"})]
+                        #(shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "i/o timeout"}))
                            (select/pick (assoc one-spec
                                                :candidates (fn [context] (kubectl/names-of (kubectl/get-all context "nodes")))
                                                :on-empty :fail)

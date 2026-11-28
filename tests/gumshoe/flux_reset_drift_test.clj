@@ -13,6 +13,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.streams-support :as streams]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private token "2026-11-26T10:00:00Z")
@@ -34,7 +35,7 @@
   (let [spec (books/load-spec "tools/flux/runbooks/flux/reset.clj")
         [{:keys [check]} & more] ((:verify spec) {:context "ctx" :target "apps/web" :timestamp token})]
     (is (empty? more))
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out (json/generate-string release) :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string release) :err ""}))
       (verify/attempt check))))
 
 (deftest reset-does-not-verify-a-release-that-was-already-ready
@@ -57,7 +58,7 @@
 (deftest reset-does-not-verify-on-a-read-that-did-not-answer
   (let [spec (books/load-spec "tools/flux/runbooks/flux/reset.clj")
         [{:keys [check]}] ((:verify spec) {:context "ctx" :target "apps/web" :timestamp token})]
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}))
       (is (not (true? (verify/attempt check)))))))
 
 ;; --- flux/drift ------------------------------------------------------------------
@@ -74,8 +75,8 @@
   [answer]
   (let [calls (atom [])
         f (compare-release)]
-    (with-redefs [shell/execute (fn [& argv] (swap! calls conj (vec argv)) (answer (vec argv)))
-                  shell/execute-with-stdin (fn [& _] {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! calls conj (vec argv)) (answer (vec argv)))
+                                           (fn [& _] {:exit 0 :out "" :err ""}))
       (let [{:keys [result err out]} (streams/separated #(f "ctx" "apps/web"))]
         {:result result :printed (str err out) :calls @calls}))))
 

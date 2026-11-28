@@ -16,7 +16,8 @@
             [gumshoe.interact :as interact]
             [gumshoe.playbook :as playbook]
             [gumshoe.runbook :as runbook]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private namespaces
   "The cluster: shop is the one candidate, legacy exists without the label
@@ -75,10 +76,10 @@
         asked (atom [])
         out (java.io.StringWriter.)
         result (binding [*out* out *err* out]
-                 (with-redefs [shell/execute (answer commands)
-                               fuzzy/select-single (fn [& args] (swap! asked conj [:pick args]) nil)
-                               interact/confirm! (fn [request] (swap! asked conj [:confirm request]) false)]
-                   (driver spec {:namespace named} nil)))]
+                 (shell/with-runner (commands/answering (answer commands))
+                   (with-redefs [fuzzy/select-single (fn [& args] (swap! asked conj [:pick args]) nil)
+                                 interact/confirm! (fn [request] (swap! asked conj [:confirm request]) false)]
+                     (driver spec {:namespace named} nil))))]
     {:result result :printed (str out) :asked @asked :commands @commands}))
 
 (deftest pick-spec-carries-the-subject-and-the-done-of-the-playbook

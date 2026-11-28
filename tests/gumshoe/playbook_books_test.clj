@@ -46,6 +46,7 @@
             [gumshoe.shell :as shell]
             [gumshoe.steps.objects :as objects]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux-storage :as storage]
             [gumshoe.verify :as verify]))
 
@@ -232,9 +233,7 @@
         result (with-redefs-fn
                  {#'gumshoe.playbook/attended? (constantly (boolean attended?))
                   #'gumshoe.playbook/wait-for-operator! (fn [what] (swap! waited conj what) true)}
-                 #(with-redefs [shell/execute (partial execute cluster)
-                                shell/execute-with-stdin (fn [_ & argv] (apply execute cluster argv))
-                                shell/run-with-output (fn [& argv] (write! cluster argv))
+                 #(with-redefs [shell/run-with-output (fn [& argv] (write! cluster argv))
                                 shell/run-attributed (fn [& argv] (write! cluster argv))
                                 kubectl/current-context (constantly "ctx")
                                 kubectl/current-cluster (constantly "cluster")
@@ -250,7 +249,9 @@
                                 verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
                     (binding [*out* out *err* err
                               outcome/*record* record
-                              flow/*dry-run* (boolean dry-run?)]
+                              flow/*dry-run* (boolean dry-run?)
+                              shell/*runner* (commands/answering (partial execute cluster)
+                                                                 (fn [_ & argv] (apply execute cluster argv)))]
                       (try (action opts {:announcement-data nil})
                            (catch Exception e (binding [*out* *err*] (println "threw:" (ex-message e))) :threw)))))
         {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]

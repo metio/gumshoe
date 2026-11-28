@@ -12,6 +12,7 @@
             [gumshoe.playbook :as playbook]
             [gumshoe.runbook]
             [gumshoe.stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.theme]
             [gumshoe.steps.nodes :as nodes]))
 
@@ -253,9 +254,9 @@
 
 (deftest a-drain-is-not-verified-by-a-pod-read-that-failed
   (let [check (:check (second (nodes/drain-checks "ctx" "n1")))]
-    (with-redefs [gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "the server is currently unable to handle the request"})]
+    (gumshoe.shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "the server is currently unable to handle the request"}))
       (is (false? (check)) "a failed read is no empty node"))
-    (with-redefs [gumshoe.shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})]
+    (gumshoe.shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
       (is (true? (check)) "an answered read without pods is"))))
 
 (def ^:private missing-binary "this-binary-truly-does-not-exist-xyz")

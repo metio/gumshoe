@@ -638,7 +638,11 @@ mostly data:
   `:values`, `:derive` or a `:subject`, and take the value from the
   context. Test that the items list every object the effect touches with
   `(gumshoe.plan/covers! spec {:target … :opts …})` inside a
-  `deftest`, with `shell/execute` stubbed as the cluster answers: it runs
+  `deftest`, with the commands answered as the cluster would: bind a
+  scripted runner around it with `(gumshoe.shell/with-runner
+  (gumshoe.testing.commands/answering (fn [& argv] {:exit 0 :out …})) …)`,
+  which answers every captured command (each kubectl and ssh read) from
+  the function, or any `briko.process.fake` runner. It runs
   `:derive` once, then `:items` and `:effect` over that context, and fails
   naming each object missing from the items (`secrets shop/b`), each
   effect whose objects it cannot tell (pass `:touches (fn [effect] ->
@@ -653,7 +657,8 @@ mostly data:
   `kubectl/confirmed-gone?`, which needs an answer whatever the binding, and
   declares `:verifies-absence? true`. `(verify/fail-closed-findings checks)`
   runs checks once against a cluster that does not answer and once against
-  one holding nothing, with `gumshoe.shell/execute` stubbed, and names each
+  one holding nothing, with every captured command answered by a scripted
+  runner, and names each
   check that holds where it must not; a casebook can call it from its own
   tests, as gumshoe's mutation-book harness does for every book;
 - a post-check never takes the change's own write for its result: a claim

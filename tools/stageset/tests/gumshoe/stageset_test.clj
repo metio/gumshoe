@@ -13,6 +13,7 @@
             [gumshoe.investigation :as investigation]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.subject :as subject]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.stageset :as stageset]))
 
 (defn- summaries [findings] (set (map :summary findings)))
@@ -242,7 +243,7 @@
     (is (= [[:kubectl "ctx" "--namespace=apps" "annotate" stageset/stageset-type "site"
              "reconcile.fluxcd.io/requestedAt=T" "stages.metio.wtf/update-now=T" "--overwrite"]]
            (effect/collect ((:effect spec) ctx))))
-    (with-redefs [shell/execute (serving (reconciled :handled "earlier" :override "earlier"))]
+    (shell/with-runner (commands/answering (serving (reconciled :handled "earlier" :override "earlier")))
       (is (false? ((:check check))) "Ready=True from before the request does not pass"))
-    (with-redefs [shell/execute (serving (reconciled :handled "T" :override "T"))]
+    (shell/with-runner (commands/answering (serving (reconciled :handled "T" :override "T")))
       (is (true? ((:check check)))))))

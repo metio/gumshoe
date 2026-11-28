@@ -8,7 +8,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell])
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands])
   (:import (java.util.concurrent CountDownLatch TimeUnit)))
 
 (def ^:private cronjob {:metadata {:namespace "batch" :name "nightly" :uid "u1" :generation 1}})
@@ -24,12 +25,9 @@
    the commands run so far from 1; calls is the atom of argvs run."
   [answer f]
   (let [calls (atom [])]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (let [n (count (swap! calls conj (vec argv)))]
-                                    (get answers (answer n))))
-                  shell/stdout-of (fn [& argv]
-                                    (let [n (count (swap! calls conj (vec argv)))]
-                                      (:out (get answers (answer n)))))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [n (count (swap! calls conj (vec argv)))]
+                                               (get answers (answer n)))))
       (f calls))))
 
 (defn- read-cronjob [] (kubectl/get-namespaced-resource "ctx" "batch" "cronjobs" "nightly"))
@@ -100,11 +98,11 @@
   (let [calls (atom 0)
         started (CountDownLatch. 1)
         release (CountDownLatch. 1)]
-    (with-redefs [shell/execute (fn [& _]
-                                  (swap! calls inc)
-                                  (.countDown started)
-                                  (.await release 5 TimeUnit/SECONDS)
-                                  (:object answers))]
+    (shell/with-runner (commands/answering (fn [& _]
+                                             (swap! calls inc)
+                                             (.countDown started)
+                                             (.await release 5 TimeUnit/SECONDS)
+                                             (:object answers)))
       (let [results (binding [kubectl/*read-cache* (kubectl/read-cache)]
                       (concurrent/all [read-cronjob
                                        (fn []

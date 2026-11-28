@@ -12,6 +12,7 @@
             [gumshoe.prerequisites :as prerequisites]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.prerequisites :as prereqs]))
 
 (def ^:private crd "resourcesets.fluxcd.controlplane.io")
@@ -39,16 +40,16 @@
    for crd, checked on kube context ctx against shell, and the argvs it ran."
   [can-i? group]
   (let [seen (atom [])]
-    (with-redefs [kubectl/resource-kind (constantly nil)
-                  kubectl/current-context (constantly "ctx")
-                  shell/execute (answering seen can-i? group)]
-      (let [items (vec (#'runbook/prerequisite-items {:kubectl-can-get-if-served [crd]} {}))
-            [[heading thunk]] items
-            result (thunk)]
-        (is (= 1 (count items)))
-        (is (not-any? #(str/includes? (first %) "unknown prerequisite") items)
-            ":kubectl-can-get-if-served is a built-in key")
-        {:heading heading :result result :argvs @seen}))))
+    (shell/with-runner (commands/answering (answering seen can-i? group))
+      (with-redefs [kubectl/resource-kind (constantly nil)
+                    kubectl/current-context (constantly "ctx")]
+        (let [items (vec (#'runbook/prerequisite-items {:kubectl-can-get-if-served [crd]} {}))
+              [[heading thunk]] items
+              result (thunk)]
+          (is (= 1 (count items)))
+          (is (not-any? #(str/includes? (first %) "unknown prerequisite") items)
+              ":kubectl-can-get-if-served is a built-in key")
+          {:heading heading :result result :argvs @seen})))))
 
 (deftest a-granted-get-passes-without-asking-discovery
   (let [{:keys [heading result argvs]} (checked true group-not-found)]
@@ -64,19 +65,19 @@
 (deftest a-denied-get-of-a-served-type-fails
   (let [served {:exit 0 :out "{\"versions\":[{\"version\":\"v1\"}]}" :err ""}
         seen (atom [])]
-    (with-redefs [kubectl/resource-kind (constantly nil)
-                  kubectl/current-context (constantly "ctx")
-                  shell/execute (fn [& argv]
-                                  (let [argv (vec argv)]
-                                    (swap! seen conj argv)
-                                    (cond
-                                      (some #{"can-i"} argv) {:exit 1 :out "" :err ""}
-                                      (some #{"/apis/fluxcd.controlplane.io"} argv) served
-                                      (some #{"/apis/fluxcd.controlplane.io/v1"} argv)
-                                      {:exit 0 :out "{\"resources\":[{\"name\":\"resourcesets\",\"kind\":\"ResourceSet\"}]}" :err ""}
-                                      :else {:exit 1 :out "" :err "unexpected"})))]
-      (let [[[_ thunk]] (#'runbook/prerequisite-items {:kubectl-can-get-if-served [crd]} {})]
-        (is (= {:ok? false :label (str "Kubernetes: cannot GET " crd)} (thunk)))))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [argv (vec argv)]
+                                               (swap! seen conj argv)
+                                               (cond
+                                                 (some #{"can-i"} argv) {:exit 1 :out "" :err ""}
+                                                 (some #{"/apis/fluxcd.controlplane.io"} argv) served
+                                                 (some #{"/apis/fluxcd.controlplane.io/v1"} argv)
+                                                 {:exit 0 :out "{\"resources\":[{\"name\":\"resourcesets\",\"kind\":\"ResourceSet\"}]}" :err ""}
+                                                 :else {:exit 1 :out "" :err "unexpected"}))))
+      (with-redefs [kubectl/resource-kind (constantly nil)
+                    kubectl/current-context (constantly "ctx")]
+        (let [[[_ thunk]] (#'runbook/prerequisite-items {:kubectl-can-get-if-served [crd]} {})]
+          (is (= {:ok? false :label (str "Kubernetes: cannot GET " crd)} (thunk))))))))
 
 (deftest a-denied-get-whose-discovery-does-not-answer-fails
   (is (= {:ok? false :label (str "Kubernetes: cannot GET " crd)}

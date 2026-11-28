@@ -6,6 +6,7 @@
    one, and a book ended by SIGTERM takes its port-forward down with it."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
+            [briko.process.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -76,11 +77,6 @@
       (.start worker)
       (is (= :refused (deref outcome 5000 :no-answer)))
       (is (not (fs/exists? marker))))))
-
-(deftest a-capture-that-finishes-tracks-no-child
-  (let [before (shell/live-children-count)]
-    (is (= 0 (:exit (shell/execute "true"))))
-    (is (= before (shell/live-children-count)))))
 
 (deftest a-timed-out-collector-stops-its-command-and-runs-no-further-one
   (fs/with-temp-dir [dir {}]
@@ -187,16 +183,12 @@
           (when command (process/shell {:continue true :err :string} "kill" "-KILL" (str command)))
           (process/destroy-tree book))))))
 
-(deftest a-captured-command-is-tracked-only-while-it-runs
-  (fs/with-temp-dir [dir {}]
-    (let [pid-file (str (fs/path dir "pid"))
-          before (shell/live-children-count)
-          running (future (binding [shell/*timeout-ms* 10000]
-                            (apply shell/execute (sleeper pid-file 2))))]
-      (is (some? (read-pid pid-file)))
-      (is (= (inc before) (shell/live-children-count)) "tracked while it runs")
-      (is (= 0 (:exit (deref running 10000 nil))))
-      (is (= before (shell/live-children-count)) "forgotten once it returned"))))
+(deftest a-captured-command-is-stopped-by-the-shutdown-hook
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (shell/execute "true"))
+    (is (= [true] (map (comp :stop-on-exit? :opts) (fake/calls runner)))
+        "briko.process registers the run with its shutdown hook while it runs")))
 
 (defn- recorded-with
   "Whether the reproducer's recording holds a command line containing token."

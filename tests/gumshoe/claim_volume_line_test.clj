@@ -11,7 +11,8 @@
             [gumshoe.cleanup :as cleanup]
             [gumshoe.deletion :as deletion]
             [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private claim
   {:metadata {:namespace "shop" :name "data-web-0"} :spec {:volumeName "pv-1"}})
@@ -44,22 +45,22 @@
       :else {:exit 0 :out (json/generate-string {:items []}) :err ""})))
 
 (deftest objects-delete-says-the-volume-is-destroyed
-  (with-redefs [shell/execute (kubectl {:exit 0 :out (json/generate-string (volume "Delete")) :err ""})]
+  (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/generate-string (volume "Delete")) :err ""}))
     (is (= ["its volume pv-1 has reclaim policy Delete - the volume and the data on it are destroyed with the claim"]
            (deletion/read-dependents "ctx" {:type "persistentvolumeclaims" :namespace "shop" :name "data-web-0"})))))
 
 (deftest objects-delete-says-when-the-policy-is-unknown
-  (with-redefs [shell/execute (kubectl {:exit 1 :out "" :err "Error from server (Forbidden): persistentvolumes is forbidden"})]
+  (shell/with-runner (commands/answering (kubectl {:exit 1 :out "" :err "Error from server (Forbidden): persistentvolumes is forbidden"}))
     (is (= ["the reclaim policy of its volume pv-1 could not be read - under Delete the volume and the data on it are destroyed with the claim"]
            (deletion/read-dependents "ctx" {:type "persistentvolumeclaims" :namespace "shop" :name "data-web-0"})))))
 
 (deftest objects-delete-adds-nothing-for-other-types
-  (with-redefs [shell/execute (kubectl {:exit 0 :out "{}" :err ""})]
+  (shell/with-runner (commands/answering (kubectl {:exit 0 :out "{}" :err ""}))
     (is (= [] (deletion/read-dependents "ctx" {:type "configmaps" :namespace "shop" :name "c"})))))
 
 (deftest delete-unused-confirms-with-the-same-line
   (let [spec (with-redefs [mutation/book identity] (load-file "runbooks/kubernetes/volumes/delete_unused.clj"))
-        derived (with-redefs [shell/execute (kubectl {:exit 0 :out (json/generate-string (volume "Retain")) :err ""})]
+        derived (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/generate-string (volume "Retain")) :err ""}))
                   ((:derive spec) {:context "ctx" :object claim}))]
     (is (= ["delete shop/data-web-0"
             "its volume pv-1 has reclaim policy Retain - the volume and its data stay, as a Released PersistentVolume"]

@@ -11,7 +11,8 @@
             [gumshoe.flow :as flow]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private claim {:type "persistentvolumeclaims" :namespace "moodle" :name "moodle-data"})
 (def ^:private database {:type "databases.kinda.rocks" :namespace "moodle" :name "moodle"})
@@ -55,24 +56,24 @@
    read it ran, each with its phase and whether it ran under strict reads."
   [spec read & {:keys [target] :or {target "moodle"}}]
   (let [reads (atom []) seen (atom nil) phase (atom :before)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv]
-                                  (let [ref (ref-of argv) at @phase]
-                                    (swap! reads conj [ref at kubectl/*strict-reads*])
-                                    (answer read ref at)))
-                  flow/change! (fn [config]
-                                 (reset! seen config)
-                                 (reset! phase :after)
-                                 (if-let [p (:precondition config)] (p) true))]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out]
-                     (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
-                                               :confirm {:action "adopt moodle"}
-                                               :effect (fn [_] (effect/plan (effect/note "go")))}
-                                              spec)
-                                       target {} nil))]
-        {:result result :out (str out) :config @seen :reads @reads}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [ref (ref-of argv) at @phase]
+                                               (swap! reads conj [ref at kubectl/*strict-reads*])
+                                               (answer read ref at))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    flow/change! (fn [config]
+                                   (reset! seen config)
+                                   (reset! phase :after)
+                                   (if-let [p (:precondition config)] (p) true))]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out]
+                       (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
+                                                 :confirm {:action "adopt moodle"}
+                                                 :effect (fn [_] (effect/plan (effect/note "go")))}
+                                                spec)
+                                         target {} nil))]
+          {:result result :out (str out) :config @seen :reads @reads})))))
 
 (defn- adoptees
   [& refs]

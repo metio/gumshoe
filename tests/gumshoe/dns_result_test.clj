@@ -18,6 +18,7 @@
             [gumshoe.reads :as reads]
             [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (defn- response
@@ -81,7 +82,7 @@
 
 (deftest lookup-reads-one-name-through-dig
   (let [argv (atom nil)]
-    (with-redefs [shell/execute (fn [& args] (reset! argv (vec args)) (run "SERVFAIL"))]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv (vec args)) (run "SERVFAIL")))
       (let [r (dns/lookup {:server "10.0.0.1"} "TXT" "_dmarc.example.org")]
         (is (= (result/unread txt-ref "SERVFAIL" {:status "SERVFAIL"}) r))
         (is (= ["-t" "TXT" "-q" "_dmarc.example.org"] (take-last 4 @argv)))))))
@@ -90,13 +91,13 @@
   (doseq [name ["-f/etc/passwd" "+tcp" "" "a..b" nil (apply str (repeat 255 "a"))]]
     (testing (pr-str name)
       (let [calls (atom 0)]
-        (with-redefs [shell/execute (fn [& _] (swap! calls inc) (run "NOERROR"))]
+        (shell/with-runner (commands/answering (fn [& _] (swap! calls inc) (run "NOERROR")))
           (let [r (dns/lookup {:server "ns"} "A" name)]
             (is (result/unread? r))
             (is (= "not a name dig may be asked about" (:reason r)))
             (is (zero? @calls)))))))
   (testing "a reverse lookup takes only an address"
-    (with-redefs [shell/execute (fn [& _] (throw (AssertionError. "dig must not run")))]
+    (shell/with-runner (commands/answering (fn [& _] (throw (AssertionError. "dig must not run"))))
       (is (= "not an address dig can reverse"
              (:reason (dns/lookup {:server "ns" :reverse? true} "PTR" "mail.example.org")))))))
 
@@ -109,7 +110,7 @@
                           [{:exit 9 :out ""} nil]]]
     (testing (pr-str raw)
       (is (= expected (dns/answer raw)))
-      (with-redefs [shell/execute (fn [& _] raw)]
+      (shell/with-runner (commands/answering (fn [& _] raw))
         (is (= expected (dns/query {:server "ns"} "A" "example.org")))))))
 
 ;; --- what an operator reads ----------------------------------------------------------
@@ -146,39 +147,39 @@
 (defn- dmarc! [] (result/items! (dns/lookup {:server "10.0.0.1"} "TXT" "_dmarc.example.org")))
 
 (deftest a-post-check-on-an-unanswered-dns-read-is-not-verified
-  (with-redefs [shell/execute dig-servfail]
+  (shell/with-runner (commands/answering dig-servfail)
     (is (= "could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"
            (verify/attempt #(seq (dmarc!)))))
     (testing "and the same check on an answered empty read is false, not a message"
-      (with-redefs [shell/execute (fn [& _] (run "NXDOMAIN"))]
+      (shell/with-runner (commands/answering (fn [& _] (run "NXDOMAIN")))
         (is (false? (verify/attempt #(boolean (seq (dmarc!))))))))))
 
 (deftest an-unanswered-dns-read-holds-a-change-before-the-confirmation
-  (with-redefs [kubectl/current-context (constantly "ctx")
-                kubectl/current-cluster (constantly "cluster")
-                shell/execute dig-servfail]
-    (let [base {:select {:mode :namespaced :label "CronJob"} :confirm {:action "x"}
-                :effect (fn [_] (effect/plan (effect/note "go")))}]
-      (testing "a :reads entry"
-        (is (= {:unread "could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"}
-               (mutation/prejudge (merge base {:reads {:dmarc (fn [_] (dmarc!))}}) "batch/nightly" {} nil))))
-      (testing "a :derive"
-        (is (= {:unread "could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"}
-               (mutation/prejudge (merge base {:derive (fn [_] {:dmarc (dmarc!)})}) "batch/nightly" {} nil))))
-      (testing "a precondition refuses with the read named"
-        (let [refused (atom nil)]
-          (with-redefs-fn {#'mutation/refuse! (fn [why] (reset! refused why) false)}
-            #((mutation/strict-precondition (fn [] (seq (dmarc!))))))
-          (is (= "could not read what the precondition rests on - could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"
-                 @refused)))))))
+  (shell/with-runner (commands/answering dig-servfail)
+    (with-redefs [kubectl/current-context (constantly "ctx")
+                  kubectl/current-cluster (constantly "cluster")]
+      (let [base {:select {:mode :namespaced :label "CronJob"} :confirm {:action "x"}
+                  :effect (fn [_] (effect/plan (effect/note "go")))}]
+        (testing "a :reads entry"
+          (is (= {:unread "could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"}
+                 (mutation/prejudge (merge base {:reads {:dmarc (fn [_] (dmarc!))}}) "batch/nightly" {} nil))))
+        (testing "a :derive"
+          (is (= {:unread "could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"}
+                 (mutation/prejudge (merge base {:derive (fn [_] {:dmarc (dmarc!)})}) "batch/nightly" {} nil))))
+        (testing "a precondition refuses with the read named"
+          (let [refused (atom nil)]
+            (with-redefs-fn {#'mutation/refuse! (fn [why] (reset! refused why) false)}
+              #((mutation/strict-precondition (fn [] (seq (dmarc!))))))
+            (is (= "could not read what the precondition rests on - could not read TXT _dmarc.example.org at 10.0.0.1: SERVFAIL"
+                   @refused))))))))
 
 (deftest a-catcher-of-either-key-sees-an-unread-from-any-source
-  (with-redefs [shell/execute dig-servfail]
+  (shell/with-runner (commands/answering dig-servfail)
     (let [e (try (dmarc!) nil (catch clojure.lang.ExceptionInfo e e))]
       (is (:gumshoe.kubectl/unread (ex-data e)) "a catcher written against the kubectl key holds for DNS")
       (is (:gumshoe.reads/unread (ex-data e)))))
   (testing "a strict kubectl read carries the neutral key too"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
       (let [e (try (binding [kubectl/*strict-reads* true] (kubectl/get-json "ctx" "pods" "a")) nil
                    (catch clojure.lang.ExceptionInfo e e))]
         (is (some? e))
@@ -236,7 +237,7 @@
   "The evidence collect-evidence! gathers when every dig answers with what
    answer-of returns for its argv."
   [answer-of]
-  (with-redefs [shell/execute (fn [& argv] (answer-of (vec argv)))]
+  (shell/with-runner (commands/answering (fn [& argv] (answer-of (vec argv))))
     (binding [*out* (java.io.StringWriter.)]
       (dns/collect-evidence! {:server "192.0.2.53" :zone "example.org" :probes ["www.example.org"]}))))
 

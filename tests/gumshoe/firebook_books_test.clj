@@ -30,6 +30,7 @@
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def golden-path "tests/golden/firebook_books.edn")
@@ -142,10 +143,10 @@
         eventually verify/eventually
         out (java.io.StringWriter.)
         err (java.io.StringWriter.)
-        result (with-redefs [shell/execute (fn [& argv] (run-command argv))
-                             shell/execute-with-stdin (fn [stdin & argv]
-                                                        (run-command (concat argv [(str "<stdin " (count (get (json/parse-string stdin true) :items)) " items>")])))
-                             shell/run-with-output (fn [& argv] (:exit (run-command argv)))
+        runner (commands/answering (fn [& argv] (run-command argv))
+                                   (fn [stdin & argv]
+                                     (run-command (concat argv [(str "<stdin " (count (get (json/parse-string stdin true) :items)) " items>")]))))
+        result (with-redefs [shell/run-with-output (fn [& argv] (:exit (run-command argv)))
                              shell/run-attributed (fn [& argv] (:exit (run-command argv)))
                              kubectl/current-context (constantly "ctx")
                              kubectl/current-cluster (constantly "cluster")
@@ -159,6 +160,7 @@
                                                  (eventually (assoc check :timeout 0)))]
                  (binding [*out* out *err* err
                            ssh/*user-config* nil
+                           shell/*runner* runner
                            flow/*dry-run* (boolean dry-run?)
                            outcome/*record* record]
                    (try ((:action config) opts {:announcement-data {:cluster "cluster"}})

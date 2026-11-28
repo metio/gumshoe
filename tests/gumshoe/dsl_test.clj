@@ -18,6 +18,7 @@
             [gumshoe.dsl :as dsl]
             [gumshoe.dsl.registry :as registry]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private base
@@ -227,9 +228,9 @@
   (let [listed {:items [(assoc-in cronjob [:metadata :name] "z") (assoc-in cronjob [:spec :suspend] true)
                         (assoc-in cronjob [:metadata :name] "a")]}
         commands (atom [])]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (swap! commands conj (vec argv))
-                                  {:exit 0 :err "" :out (json/generate-string (if (some #{"nightly"} argv) cronjob listed))})]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! commands conj (vec argv))
+                                             {:exit 0 :err "" :out (json/generate-string (if (some #{"nightly"} argv) cronjob listed))}))
       (let [c (dsl/compile (assoc base :reads {:pods [:list "pods" {:namespace [:ref :namespace]}]
                                                :one [:get "cronjobs" [:ref :name] {:namespace "batch"}]
                                                :node [:get "nodes" "n1"]}))]

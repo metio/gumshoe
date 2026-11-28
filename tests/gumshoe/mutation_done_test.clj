@@ -23,6 +23,7 @@
             [gumshoe.recording :as recording]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.toggle :as toggle]
             [gumshoe.verify :as verify]))
 
@@ -83,25 +84,25 @@
         ran (atom [])
         record (outcome/fresh)
         eventually verify/eventually]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv] (answer @cluster (key-of argv)))
-                  announce/announce! (fn [_ _ message] message)
-                  interact/confirm! (fn [_]
-                                      (swap! asked inc)
-                                      (when confirming (swap! cluster confirming))
-                                      true)
-                  effect/run! (fn [plan]
-                                (swap! ran conj plan)
-                                (swap! cluster assoc-in [cronjob-key :spec :suspend] true)
-                                true)
-                  verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out
-                             outcome/*record* record
-                             flow/*dry-run* (boolean dry-run?)]
-                     (mutation/run-on! spec "batch/nightly" {} nil run-opts))]
-        {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :record @record}))))
+    (shell/with-runner (commands/answering (fn [& argv] (answer @cluster (key-of argv))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    announce/announce! (fn [_ _ message] message)
+                    interact/confirm! (fn [_]
+                                        (swap! asked inc)
+                                        (when confirming (swap! cluster confirming))
+                                        true)
+                    effect/run! (fn [plan]
+                                  (swap! ran conj plan)
+                                  (swap! cluster assoc-in [cronjob-key :spec :suspend] true)
+                                  true)
+                    verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out
+                               outcome/*record* record
+                               flow/*dry-run* (boolean dry-run?)]
+                       (mutation/run-on! spec "batch/nightly" {} nil run-opts))]
+          {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :record @record})))))
 
 ;; --- judge-done, pure -------------------------------------------------------------------
 
@@ -312,11 +313,11 @@
 (deftest done-is-judged-in-the-derive-phase-and-reads-the-subject-from-its-cache
   (let [phases (atom []) gets (atom 0)
         spec (assoc suspend-spec :done (fn [_] (swap! phases conj mutation/*phase*) true))]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv] (swap! gets inc) (answer (into {} [(cronjob true)]) (key-of argv)))]
-      (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-        (is (true? (mutation/run-on! spec "batch/nightly" {} nil)))))
+    (shell/with-runner (commands/answering (fn [& argv] (swap! gets inc) (answer (into {} [(cronjob true)]) (key-of argv))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")]
+        (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+          (is (true? (mutation/run-on! spec "batch/nightly" {} nil))))))
     (is (= [:derive] @phases))
     (is (= 1 @gets) "the post-check's read of the subject is served from the :derive phase's cache")))
 
@@ -341,11 +342,11 @@
 
 (defn- prejudged
   [spec objects]
-  (with-redefs [kubectl/current-context (constantly "ctx")
-                kubectl/current-cluster (constantly "cluster")
-                shell/execute (fn [& argv] (answer (into {} objects) (key-of argv)))]
-    (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-      (mutation/prejudge spec "batch/nightly" {} nil))))
+  (shell/with-runner (commands/answering (fn [& argv] (answer (into {} objects) (key-of argv))))
+    (with-redefs [kubectl/current-context (constantly "ctx")
+                  kubectl/current-cluster (constantly "cluster")]
+      (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+        (mutation/prejudge spec "batch/nightly" {} nil)))))
 
 (deftest prejudge-judges-done-first
   (testing "a done change returns its verdict and no cache, so it is judged again when reached"

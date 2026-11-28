@@ -15,7 +15,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
             [gumshoe.detectives.evpn :as evpn]
-            [gumshoe.evpn :as collect]))
+            [gumshoe.evpn :as collect]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private emu "secure-emu.srv.g60.bastelgenosse.de")
 (def ^:private cobra "upward-cobra.srv.g60.bastelgenosse.de")
@@ -312,7 +313,7 @@
                   "{\"numPrefix\":2,\"numPaths\":1,\"macTable\":{\"numPrefix\":4,\"numPaths\":4}}"]
                  ["bridge fdb show" fdb]]
         evidence (binding [gumshoe.ssh/*user-config* nil]
-                   (with-redefs [gumshoe.shell/execute (stub-ssh seen answers)]
+                   (gumshoe.shell/with-runner (commands/answering (stub-ssh seen answers))
                      (collect/collect-evidence! [{:host cobra :needs-sudo? true}] [4208])))]
     (is (= {[cobra 4208 dead] {:read? true :paths 0}
             [cobra 4208 live] {:read? true :paths 5}}
@@ -331,7 +332,7 @@
                  ["'show evpn mac vni 4208'" "02:00:0a:18:00:13 local one-278-0 1/0\n"]
                  ["bridge fdb show" (str/join "\n" (remote-pin 4208 0x20 dead))]]
         evidence (binding [gumshoe.ssh/*user-config* nil]
-                   (with-redefs [gumshoe.shell/execute (stub-ssh seen answers)]
+                   (gumshoe.shell/with-runner (commands/answering (stub-ssh seen answers))
                      (collect/collect-evidence! [{:host cobra :needs-sudo? true}] [4208])))
         findings (evpn/detect-orphan-fdb evidence)]
     (is (false? (get-in evidence ["evpn-vtep-paths" [cobra 4208 dead] :read?])))

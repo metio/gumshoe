@@ -16,7 +16,8 @@
             [gumshoe.detectives.upload :as upload]
             [gumshoe.phpstack :as phpstack]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- fixture [file] (slurp (io/file "tools/upload/tests/fixtures" file)))
 
@@ -54,10 +55,10 @@
 (defn- collect
   ([containers execs] (collect containers execs (atom [])))
   ([containers execs commands]
-   (with-redefs [shell/execute (fake-cluster containers execs commands)
-                 stdout/print-section (fn [& _])
-                 stdout/err-println (fn [& _])]
-     (phpstack/collect-evidence! "ctx" "moodle"))))
+   (shell/with-runner (commands/answering (fake-cluster containers execs commands))
+     (with-redefs [stdout/print-section (fn [& _])
+                   stdout/err-println (fn [& _])]
+       (phpstack/collect-evidence! "ctx" "moodle")))))
 
 (defn- summaries [evidence]
   (mapv :summary (detective/run-detectives (detective/mark-unread upload/detectives evidence) evidence)))
@@ -165,10 +166,10 @@
 
 (defn- collect-pods
   [pods execs commands]
-  (with-redefs [shell/execute (fake-pods pods execs commands)
-                stdout/print-section (fn [& _])
-                stdout/err-println (fn [& _])]
-    (phpstack/collect-evidence! "ctx" "moodle")))
+  (shell/with-runner (commands/answering (fake-pods pods execs commands))
+    (with-redefs [stdout/print-section (fn [& _])
+                  stdout/err-println (fn [& _])]
+      (phpstack/collect-evidence! "ctx" "moodle"))))
 
 (deftest a-cli-only-pod-listed-first-never-stands-in-for-php-fpm
   (let [commands (atom [])

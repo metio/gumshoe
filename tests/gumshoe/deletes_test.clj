@@ -11,7 +11,8 @@
             [gumshoe.firebook :as firebook]
             [gumshoe.shell :as shell]
             [gumshoe.steps.objects :as objects]
-            [gumshoe.storage :as storage]))
+            [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private pins ["--ignore-not-found" "--interactive=false"])
 
@@ -102,7 +103,7 @@
 (deftest absent-before-the-run-is-refused
   (let [present (atom #{"settings"})
         calls (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! calls conj (vec argv)) (fake-kubectl present argv))]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! calls conj (vec argv)) (fake-kubectl present argv)))
       (testing "a pick naming no object - a typo - fails the dry run, which the book turns into a refusal"
         (let [result (deletion/dry-run "ctx" {:type "configmaps" :namespace "shop" :name "settings-old"})]
           (is (false? (:ok? result)))
@@ -153,7 +154,7 @@
                                                          "data" "2Gi" []))))))
   (testing "extinguish! runs its delete through the builder"
     (let [calls (atom [])]
-      (with-redefs [shell/execute (fn [& argv] (swap! calls conj (vec argv)) {:exit 1 :out "" :err "stop here"})]
+      (shell/with-runner (commands/answering (fn [& argv] (swap! calls conj (vec argv)) {:exit 1 :out "" :err "stop here"}))
         (binding [*err* (java.io.StringWriter.)]
           (firebook/extinguish! "ctx")))
       (is (= [(into ["kubectl" "--context=ctx"] (deletes/args {:type "namespace" :name firebook/drill-namespace}))]

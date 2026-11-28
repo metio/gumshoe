@@ -10,16 +10,17 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.cnpg.operations :as operations]
             [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest the-status-subresource-is-asked-for-in-the-cluster-namespace
   (let [argv (atom nil)]
-    (with-redefs [shell/execute (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""}))
       (is (true? (operations/can-patch-status? "ctx" "db"))))
     (is (= ["kubectl" "--context=ctx"] (take 2 @argv)))
     (is (= ["auth" "can-i" "patch" "clusters.postgresql.cnpg.io" "--subresource=status" "--namespace=db" "--quiet"]
            (take-last 7 @argv))))
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (is (false? (operations/can-patch-status? "ctx" "db")) "an unanswered check is no")))
 
 (deftest a-user-without-status-rights-is-refused
@@ -31,7 +32,7 @@
     (is (= ["clusters.postgresql.cnpg.io/status"] (:kubectl-can-patch prerequisites)))
     (is (some #{"pods"} (:kubectl-can-get prerequisites)) "the plugin reads the instance's pod")
     (testing "the refusal asks nothing of the API server"
-      (with-redefs [shell/execute (fn [& _] (throw (ex-info "asked" {})))]
+      (shell/with-runner (commands/answering (fn [& _] (throw (ex-info "asked" {}))))
         (is (nil? (refusal {:context "ctx"
                             :ref {:namespace "db" :cluster "pg" :name "pg" :instance "pg-2"}
                             :object {:metadata {:namespace "db" :name "pg"}

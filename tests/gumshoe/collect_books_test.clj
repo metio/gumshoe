@@ -39,6 +39,7 @@
             [gumshoe.ssh :as ssh]
             [gumshoe.stdout :as stdout]
             [gumshoe.synapse :as synapse]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.thanos :as thanos]))
 
 (def ^:private golden-path "tests/gumshoe/collect_books_golden.edn")
@@ -64,8 +65,10 @@
   {:severity :warning :component "ns/subject" :summary "something to look at" :detective detective})
 
 (defn- run-book
-  "Runs a book's action with opts under stubs, the detectives answering with
-   findings (nil runs the real ones). Returns what it printed and returned."
+  "Runs a book's action with opts under stubs, a map of var -> stand-in
+   that may also hold the :runner its commands run through, the detectives
+   answering with findings (nil runs the real ones). Returns what it
+   printed and returned."
   [path opts stubs findings]
   (reset! calls [])
   (let [{:keys [action]} (load-book path)
@@ -81,9 +84,10 @@
                                     #'config/env-value (fn [& _] nil)
                                     #'config/active-config (constantly {:config :active})}
                                    (when findings {#'detective/run-detectives detect})
-                                   stubs)
+                                   (dissoc stubs :runner))
               (fn []
-                (binding [*err* err]
+                (binding [*err* err
+                          shell/*runner* (:runner stubs)]
                   (with-out-str (reset! result (action opts nil))))))
         output (:output opts "text")]
     {:result @result
@@ -102,8 +106,8 @@
    cluster answering kubectl with answer, the operator picking nothing."
   [answer readers]
   (merge (into {} (for [v readers] [v @v]))
-         {#'shell/execute (fn [& _] answer)
-          #'fuzzy/select-single (constantly nil)}))
+         {#'fuzzy/select-single (constantly nil)
+          :runner (commands/answering (fn [& _] answer))}))
 
 (def ^:private kubectl-unanswered
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
@@ -312,7 +316,7 @@
         {:keys [calls]} (run-book path (assoc (dissoc opts :namespace) :output "text")
                                   (merge (stubs evidence)
                                          {#'kubectl/get-selected @#'kubectl/get-selected
-                                          #'shell/execute (fn [& _] listing)
+                                          :runner (commands/answering (fn [& _] listing))
                                           #'fuzzy/select-single (fn [_ values & _] (first values))})
                                   [])]
     (is (= "loki" (:namespace (second (first (filter #(= :collect-workloads (first %)) calls)))))

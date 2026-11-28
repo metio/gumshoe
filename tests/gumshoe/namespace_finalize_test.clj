@@ -11,7 +11,8 @@
             [gumshoe.cleanup :as cleanup]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation-books-test :as books]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private path "runbooks/kubernetes/namespaces/remove_finalizers.clj")
 
@@ -78,24 +79,24 @@
 
 (deftest namespace-objects-reads-every-namespaced-type
   (let [calls (atom [])]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (swap! calls conj (vec argv))
-                                  (if (some #{"api-resources"} argv)
-                                    {:exit 0 :out "pods\npersistentvolumeclaims\n" :err ""}
-                                    {:exit 0 :out "persistentvolumeclaim/data\n" :err ""}))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! calls conj (vec argv))
+                                             (if (some #{"api-resources"} argv)
+                                               {:exit 0 :out "pods\npersistentvolumeclaims\n" :err ""}
+                                               {:exit 0 :out "persistentvolumeclaim/data\n" :err ""})))
       (is (= {:ok? true :objects ["persistentvolumeclaim/data"]} (kubectl/namespace-objects "ctx" "stuck")))
       (is (some #(and (some #{"pods,persistentvolumeclaims"} %) (some #{"--namespace=stuck"} %)) @calls))))
   (testing "a discovery that answered in part is unread"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "pods\n"
-                                           :err "unable to retrieve the complete list of server APIs: metrics.k8s.io/v1beta1"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "pods\n"
+                                                      :err "unable to retrieve the complete list of server APIs: metrics.k8s.io/v1beta1"}))
       (let [{:keys [ok? reason]} (kubectl/namespace-objects "ctx" "stuck")]
         (is (false? ok?))
         (is (str/includes? reason "metrics.k8s.io")))))
   (testing "a listing that failed is unread"
-    (with-redefs [shell/execute (fn [& argv]
-                                  (if (some #{"api-resources"} argv)
-                                    {:exit 0 :out "pods\n" :err ""}
-                                    {:exit 1 :out "" :err "Error from server (Forbidden): pods is forbidden"}))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (if (some #{"api-resources"} argv)
+                                               {:exit 0 :out "pods\n" :err ""}
+                                               {:exit 1 :out "" :err "Error from server (Forbidden): pods is forbidden"})))
       (let [{:keys [ok? reason]} (kubectl/namespace-objects "ctx" "stuck")]
         (is (false? ok?))
         (is (str/includes? reason "Forbidden"))))))

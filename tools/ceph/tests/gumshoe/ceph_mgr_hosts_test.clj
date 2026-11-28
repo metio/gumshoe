@@ -13,6 +13,7 @@
             [gumshoe.net :as net]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.ceph :as tools-ceph]))
 
 (def ^:private gi (* 1024 1024 1024))
@@ -38,13 +39,13 @@
   [{:keys [hosts answers vpn-up?] :or {vpn-up? true}} f]
   (let [called (atom [])]
     (binding [ssh/*user-config* nil]
-      (with-redefs [config/all (constantly {:vpn {:interface "wg9"} :ceph {:mgr-hosts hosts}})
-                    net/interface-up? (fn [_] vpn-up?)
-                    shell/execute (fn [& args]
-                                    (let [host (target-host args)]
-                                      (swap! called conj host)
-                                      (merge {:exit 0 :out "" :err ""} (get answers host unreachable))))]
-        {:result (f) :hosts @called}))))
+      (shell/with-runner (commands/answering (fn [& args]
+                                               (let [host (target-host args)]
+                                                 (swap! called conj host)
+                                                 (merge {:exit 0 :out "" :err ""} (get answers host unreachable)))))
+        (with-redefs [config/all (constantly {:vpn {:interface "wg9"} :ceph {:mgr-hosts hosts}})
+                      net/interface-up? (fn [_] vpn-up?)]
+          {:result (f) :hosts @called})))))
 
 (defn- preflight
   [plan]
@@ -256,16 +257,16 @@
   (let [answers (atom {"m1" {:out "first"}})
         called (atom [])]
     (binding [ssh/*user-config* nil]
-      (with-redefs [net/interface-up? (constantly true)
-                    shell/execute (fn [& args]
-                                    (let [host (target-host args)]
-                                      (swap! called conj host)
-                                      (merge {:exit 0 :out "" :err ""} (get @answers host unreachable))))]
-        (let [watcher (tools-ceph/ceph-cluster-log-errors ["m1" "m2"] "wg9")]
-          (is (= ["ceph cluster log: first"] (doall (watcher))))
-          (reset! answers {"m2" {:out "second"}})
-          (is (= ["ceph cluster log: second"] (doall (watcher))))
-          (is (= ["m1" "m1" "m2"] @called)))))))
+      (shell/with-runner (commands/answering (fn [& args]
+                                               (let [host (target-host args)]
+                                                 (swap! called conj host)
+                                                 (merge {:exit 0 :out "" :err ""} (get @answers host unreachable)))))
+        (with-redefs [net/interface-up? (constantly true)]
+          (let [watcher (tools-ceph/ceph-cluster-log-errors ["m1" "m2"] "wg9")]
+            (is (= ["ceph cluster log: first"] (doall (watcher))))
+            (reset! answers {"m2" {:out "second"}})
+            (is (= ["ceph cluster log: second"] (doall (watcher))))
+            (is (= ["m1" "m1" "m2"] @called))))))))
 
 (deftest cluster-log-signals-is-pure-over-the-selection
   (is (= ["ceph cluster log: a"] (tools-ceph/cluster-log-signals {:host "m1" :answer {:ok? true :out "a\n"} :tried [{:host "m1"}]})))

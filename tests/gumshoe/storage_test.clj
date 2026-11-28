@@ -9,7 +9,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.quantity :as quantity]
             [gumshoe.shell :as shell]
-            [gumshoe.storage :as storage]))
+            [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]))
 
 (def statefulset
   {:metadata {:name "postgres"
@@ -133,7 +134,7 @@
 
 (deftest a-planned-patch-runs-the-command-patch!-runs
   (let [seen (atom nil)]
-    (with-redefs [shell/execute (fn [& argv] (reset! seen (vec argv)) {:exit 0})]
+    (shell/with-runner (commands/answering (fn [& argv] (reset! seen (vec argv)) {:exit 0}))
       (kubectl/patch! "ctx" "databases" "persistentvolumeclaims" "data-postgres-0" (storage/claim-patch "80Gi")))
     (is (= @seen
            (into ["kubectl" "--context=ctx"]
@@ -266,11 +267,11 @@
 (deftest the-template-check-holds-only-for-the-new-capacity
   (let [[_ template-check pods-check] (storage/statefulset-checks "ctx" "cluster" "databases" "postgres" "data" "80Gi" two-claims)
         answer (fn [object] (fn [& _] {:exit 0 :out (json/generate-string object) :err ""}))]
-    (with-redefs [shell/execute (answer (assoc-in statefulset [:spec :volumeClaimTemplates 0 :spec :resources :requests :storage] "80Gi"))]
+    (shell/with-runner (commands/answering (answer (assoc-in statefulset [:spec :volumeClaimTemplates 0 :spec :resources :requests :storage] "80Gi")))
       (is (true? ((:check template-check)))))
-    (with-redefs [shell/execute (answer statefulset)]
+    (shell/with-runner (commands/answering (answer statefulset))
       (is (false? ((:check template-check)))))
-    (with-redefs [shell/execute (answer (assoc statefulset :status {:readyReplicas 2 :observedGeneration 7}))]
+    (shell/with-runner (commands/answering (answer (assoc statefulset :status {:readyReplicas 2 :observedGeneration 7})))
       (is (true? ((:check pods-check)))))
-    (with-redefs [shell/execute (answer (assoc statefulset :status {:readyReplicas 1}))]
+    (shell/with-runner (commands/answering (answer (assoc statefulset :status {:readyReplicas 1})))
       (is (false? ((:check pods-check)))))))

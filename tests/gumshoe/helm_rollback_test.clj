@@ -7,7 +7,8 @@
             [gumshoe.helm-rollback :as rollback]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- rev [version status & {:keys [release namespace] :or {release "shop" namespace "web"}}]
   {:namespace namespace :release release :status status :version version})
@@ -74,7 +75,7 @@
 (deftest an-unanswered-release-listing-is-not-an-empty-one
   (let [throttled (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"})
         candidates (fn [context] (rollback/picks (kubectl/helm-releases context)))]
-    (with-redefs [shell/execute throttled]
+    (shell/with-runner (commands/answering throttled)
       (testing "a plain read still returns nil"
         (is (nil? (kubectl/helm-releases "ctx"))))
       (testing "the candidate listing reports the read instead of finding no release"
@@ -82,12 +83,12 @@
           (is (nil? candidates))
           (is (re-find #"TooManyRequests" (str unread))))))
     (testing "a listing that answered with nothing is still empty under strict reads"
-      (with-redefs [shell/execute (fn [& _] {:exit 0 :out "" :err ""})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "" :err ""}))
         (is (= [] (binding [kubectl/*strict-reads* true] (kubectl/helm-releases "ctx"))))))))
 
 (deftest a-namespaced-release-listing-names-its-namespace-and-release
   (let [argv (atom nil)]
-    (with-redefs [shell/execute (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""}))
       (kubectl/helm-releases "ctx" "web" "shop")
       (is (some #{"--namespace=web"} @argv))
       (is (not-any? #{"--all-namespaces"} @argv))
@@ -99,7 +100,7 @@
       (is (some #{"--all-namespaces"} @argv))
       (is (not-any? #(str/starts-with? % "--namespace") @argv)))
     (testing "an unanswered namespaced listing throws under strict reads and is nil otherwise"
-      (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
         (is (nil? (kubectl/helm-releases "ctx" "web" "shop")))
         (is (thrown? clojure.lang.ExceptionInfo
                      (binding [kubectl/*strict-reads* true] (kubectl/helm-releases "ctx" "web" "shop"))))))))

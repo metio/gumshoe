@@ -34,7 +34,8 @@
             [gumshoe.progress :as progress]
             [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:dynamic *clock*
   "The clock a post-check waits by: :now returns the wall clock in
@@ -251,16 +252,16 @@
 (defn fail-closed-findings
   "The checks among post-checks that hold where they must not, as
    {:description .. :answer :unanswered|:absent}. Each check runs once, as
-   eventually runs it, with gumshoe.shell/execute answering every command:
+   eventually runs it, with a scripted runner answering every command:
    once as a cluster that does not answer, where no check may hold, and
    once as a cluster that answers that nothing exists, where only a check
    declaring :verifies-absence? may hold. Every read a post-check makes runs
-   a command through gumshoe.shell/execute, so nothing is reached; a check
+   a command through gumshoe.shell, so nothing is reached; a check
    that talks to a host by other means is outside what this can judge."
   [post-checks]
   (vec (for [{:keys [description check verifies-absence?]} post-checks
              [answer respond] [[:unanswered (constantly unanswered)] [:absent answered-absent]]
              :when (not (and (= :absent answer) verifies-absence?))
-             :when (true? (with-redefs [shell/execute (fn [& argv] (respond (filterv string? argv)))]
+             :when (true? (shell/with-runner (commands/answering (fn [& argv] (respond (vec argv))))
                             (attempt check)))]
          {:description description :answer answer})))
