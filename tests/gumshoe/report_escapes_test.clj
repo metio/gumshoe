@@ -7,6 +7,7 @@
    book's :extra as much as anywhere, so evidence reaches a reader whole and
    nothing in it reaches a terminal or an agent raw."
   (:require [briko.json :as briko-json]
+            [briko.text :as text]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
@@ -25,7 +26,9 @@
         value (binding [*out* out *err* err] (f))]
     [value (str out) (str err)]))
 
-(defn- code-point-string [& cps]
+(defn- code-point-string
+  "The string of the code points cps."
+  [& cps]
   (let [sb (StringBuilder.)]
     (doseq [cp cps] (.appendCodePoint sb (int cp)))
     (str sb)))
@@ -68,21 +71,24 @@
    JSON or EDN values, as hex strings."
   [^String printed]
   (->> (.toArray (.codePoints printed))
-       (filter render/hidden?)
+       (filter text/hidden?)
        (remove #{9 10 13})
        (map #(format "U+%04X" %))
        distinct
        vec))
 
-(defn- report-output [format]
+(defn- report-output
+  "What the report writes on stdout in format for no findings and the
+   hostile extra data."
+  [format]
   (second (quietly #(detective/report! [] [] format extra))))
 
 (deftest every-sample-is-hidden
   (doseq [part hostile-parts
           :let [cps (.toArray (.codePoints ^String part))]]
-    (is (some render/hidden? cps) (pr-str part)))
+    (is (some text/hidden? cps) (pr-str part)))
   (testing "readable non-ASCII text is not hidden"
-    (is (not-any? render/hidden? (.toArray (.codePoints ^String readable))))))
+    (is (not-any? text/hidden? (.toArray (.codePoints ^String readable))))))
 
 (deftest json-report-writes-no-hidden-code-point-and-reads-back-whole
   (let [out (report-output "json")

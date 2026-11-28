@@ -6,7 +6,8 @@
    tests run real children - a fake kubectl written as a shell script - through
    the real shell, effect, verify and detective code; only the program name
    \"kubectl\" is pointed at the script."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -83,7 +84,7 @@ esac
   (let [err (java.io.StringWriter.)
         value (binding [*err* err] (f))]
     {:value value
-     :lines (vec (str/split-lines (render/strip-colors (str err))))}))
+     :lines (vec (str/split-lines (text/strip-escapes (str err))))}))
 
 (defn- index-of
   "The index of the first line in lines satisfying pred, or nil."
@@ -241,7 +242,7 @@ esac
                     (progress/run-steps [{:label "the endpoints are listed"
                                           :run #(verify/eventually endpoints-check)}]
                                         {:live? true}))
-          lines (->> (str/split-lines (render/strip-colors (str err)))
+          lines (->> (str/split-lines (text/strip-escapes (str err)))
                      (map #(str/replace % #"\r|\u001b\[[0-9]*[AJ]" ""))
                      (remove str/blank?)
                      vec)]

@@ -15,7 +15,8 @@
    situation calls for, how the menu is ordered, whether a hostname matches) live
    in testable helpers; only the fetching, the fzf prompt, and the loop are
    impure."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [briko.edn :as edn]
             [briko.fs :as bfs]
             [clojure.string :as str]
@@ -62,6 +63,7 @@
    :degraded :describe})
 
 (defn recommended-probe
+  "The probe recommended for an object in situation, or nil."
   [situation]
   (get situation->probe situation))
 
@@ -138,6 +140,8 @@
   #{:crash-looping :oom-killed :image-pull-error :failed :none-ready :unbound :volume-failed})
 
 (defn- situation-severity
+  "The severity a situation reads as: nil for healthy or unknown, :critical
+   for one of critical-situations, else :warning."
   [situation]
   (cond
     (or (nil? situation) (= :ok situation)) nil
@@ -145,6 +149,7 @@
     :else :warning))
 
 (defn- situation-color
+  "text coloured by the severity of situation, plain when it has none."
   [situation text]
   (case (situation-severity situation)
     :critical (stdout/red text)
@@ -161,6 +166,8 @@
     ""))
 
 (defn- situation-badge
+  "The badge a menu item ends with, naming the situation in its colour, or
+   the empty string for a healthy or unknown object."
   [situation]
   (if (situation-severity situation)
     (str "  " (situation-color situation (str "· " (get situation-text situation (name situation)))))
@@ -172,6 +179,9 @@
   (str "unsupported kind " kind))
 
 (defn menu-items
+  "The items of the drill-down menu for focus: its probes, the recommended
+   one marked, the objects it relates to (a kind the drill-down cannot read
+   named as unsupported), the ways back along trail, and done."
   [{:keys [subject situation edges]} trail]
   (let [recommended (recommended-probe situation)
         probe-items (for [probe (applicable-probes (:kind subject) recommended)]
@@ -310,14 +320,17 @@
         (kubectl/get-namespaced-resource context namespace type name)))))
 
 (defn- pod-subject
+  "The subject naming pod."
   [pod]
   (subject/subject "Pod" (kubectl/namespace-of pod) (kubectl/name-of pod)))
 
 (defn- unhealthy-first
+  "pods with the ones whose situation is not :ok first."
   [pods]
   (sort-by #(if (= :ok (subject/situation "Pod" %)) 1 0) pods))
 
 (defn- label-selector
+  "labels written as a kubectl label selector, k=v pairs joined by commas."
   [labels]
   (str/join "," (map (fn [[k v]] (str (name k) "=" v)) labels)))
 
@@ -333,11 +346,14 @@
 (def ^:private related-cap 12)
 
 (defn- pod-edges-from
+  "Edges under relation to at most related-cap of pods, each with its
+   situation."
   [relation pods]
   (for [pod (take related-cap pods)]
     {:relation relation :subject (pod-subject pod) :situation (subject/situation "Pod" pod)}))
 
 (defn- exposed-by
+  "An `exposed by` edge to object, a kind such as Service or Ingress."
   [kind object]
   {:relation "exposed by"
    :subject (subject/subject kind (kubectl/namespace-of object) (kubectl/name-of object))})
@@ -395,6 +411,8 @@
       {:unread {:what what :why (or (ex-message e) (str (class e)))}})))
 
 (defn- merge-lookups
+  "The edges of every lookup together, and the unread entry of each lookup
+   that has one."
   [lookups]
   {:edges (vec (mapcat :edges lookups))
    :unread (vec (keep :unread lookups))})
@@ -411,6 +429,7 @@
                   #(builder context subject object)))))
 
 (defn- unread-line
+  "The line that says a related read did not answer and why."
   [{:keys [what why]}]
   (format "could not read %s: %s - what relates to it there is unknown" what why))
 
@@ -562,6 +581,8 @@
     nil))
 
 (defn- render!
+  "Prints the focus on stderr: a section naming the subject, its facts, its
+   usage, and every related read that did not answer."
   [context focus]
   (let [{:keys [subject facts situation]} focus]
     (stdout/print-section (str "🔬 " (subject/display subject)))
@@ -576,14 +597,18 @@
       (auto-surface! context focus))))
 
 (defn- choose!
+  "The menu item the operator picks for focus, or nil when the picker is
+   left without a choice."
   [focus trail]
   (let [items (menu-items focus trail)
         ;; fzf --ansi returns the selected line without its color codes, so items
         ;; are keyed by the stripped label to be found again.
-        by-label (into {} (map (fn [item] [(stdout/strip-colors (:label item)) item])) items)]
+        by-label (into {} (map (fn [item] [(text/strip-escapes (:label item)) item])) items)]
     (get by-label (fuzzy/select-single "next" (map :label items)))))
 
 (defn- run-probe!
+  "Prints a section naming probe and runs its kubectl view of subject in the
+   foreground."
   [context subject probe]
   (stdout/print-section (str "▶ " (:label probe)))
   (apply shell/run-with-output ((:args probe) context subject)))
@@ -607,6 +632,8 @@
       (trail-jump trail i))))
 
 (defn- summarise!
+  "Saves trail for --resume and prints it on stderr, with how to resume and
+   where the reproducer follows."
   [trail]
   ;; persist the trail so ./investigate --resume can pick up here next time
   (save-trail! trail)
@@ -615,7 +642,7 @@
     (stdout/err-println (format "  %d. %s" (inc i) (subject/display s))))
   (stdout/err-println "")
   (stdout/err-println "resume this exactly where you left off with ./investigate --resume")
-  (stdout/err-println (stdout/wrap "the exact kubectl calls are offered as a reproducer below - keep them with the incident notes"))
+  (stdout/err-println (str/join "\n" (text/wrap "the exact kubectl calls are offered as a reproducer below - keep them with the incident notes" (stdout/width))))
   true)
 
 (defn investigate!

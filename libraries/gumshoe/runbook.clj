@@ -74,6 +74,9 @@
     :notes (flags/notes options args)}))
 
 (defn help-text
+  "The --help text of a book: its description, its details with every line
+   that is no example highlighted, the usage line naming the script bb runs,
+   and its options."
   ([description spec] (help-text description spec nil))
   ([description spec details]
    (let [file (System/getProperty "babashka.file")]
@@ -105,6 +108,7 @@
 ;; or failed (the tool version, the unreachable host, the missing permission).
 
 (defn- tool-item
+  "The prerequisite row checking that tool is installed."
   [tool]
   [(str "tool: " tool)
    #(if (command/installed? tool)
@@ -112,6 +116,8 @@
       {:ok? false :label (str "tool not installed: " tool)})])
 
 (defn- min-version-item
+  "The prerequisite row checking that tool is at least the required
+   version."
   [[tool required]]
   [(format "%s meets version %s" tool required)
    #(let [v (command/version tool)]
@@ -120,6 +126,7 @@
         {:ok? false :label (format "%s is %s, below minimum %s" tool (or v "unknown") required)}))])
 
 (defn- ping-item
+  "The prerequisite row checking that host answers a ping over IP version."
   [version host]
   [(format "reachable: %s (IPv%d)" host version)
    #(if (ping/reachable? version host)
@@ -127,6 +134,7 @@
       {:ok? false :label (format "not reachable: %s (IPv%d)" host version)})])
 
 (defn- secret-item
+  "The prerequisite row checking that secret is available."
   [secret]
   [(str "secret: " secret)
    #(if (secrets/available? secret)
@@ -186,6 +194,8 @@
     (if sub (format "%s (%s subresource)" label sub) label)))
 
 (defn- can-i-item
+  "The prerequisite row checking that the operator may verb resource, in
+   context when one is given, else the current one."
   ([verb resource] (can-i-item nil verb resource))
   ([context verb resource]
    (let [verb-label (str/upper-case verb)
@@ -197,6 +207,8 @@
          {:ok? false :label (format "Kubernetes: cannot %s %s" verb-label target)})])))
 
 (defn- can-exec-item
+  "The prerequisite row checking that the operator may exec into resource,
+   in context when one is given, else the current one."
   ([resource] (can-exec-item nil resource))
   ([context resource]
    (let [target (resource-label context resource)
@@ -389,6 +401,9 @@
       (unknown-prerequisite-items prerequisites)))))
 
 (defn- prerequisites?
+  "Prints the prerequisites section and checks every prerequisite item of
+   the book for opts and access. Whether all of them hold; true when there
+   are none."
   [prerequisites opts access]
   (stdout/print-section "📋 Prerequisites")
   (let [items (prerequisite-items prerequisites opts access (known-cluster-required?))]
@@ -396,12 +411,15 @@
         (progress/checklist items {:stop-on-failure? false}))))
 
 (defn- git-commit
+  "The short hash of the checked-out commit, or DIRTY when the working tree
+   has changes."
   []
   (if (empty? (shell/stdout-of "git" "status" "--porcelain"))
     (shell/stdout-of "git" "log" "--max-count=1" "--format=%h")
     "DIRTY"))
 
 (defn- hostname
+  "The name of this machine, from hostname or else hostnamectl."
   []
   (if (command/installed? "hostname")
     (shell/stdout-of "hostname")
@@ -592,93 +610,94 @@
     :as config}]
   (if *loading*
     config
-    (let [error-fn (fn [{:keys [type cause msg option]}]
-                     (when (= :org.babashka/cli type)
-                       (case cause
-                         :require (stdout/error (format "missing required option: --%s" (name option)))
-                         :validate (stdout/error (format "invalid value for option --%s: %s" (name option) msg))
-                         (stdout/error msg))
-                       (System/exit 1)))]
-      (when (some #{"--no-color"} *command-line-args*) (stdout/disable-colors!))
-      ;; load the configured plugins - their code is already on the classpath via
-      ;; deps - before the parse, which validates --output against the formats
-      ;; they register, and before anything in this run reaches for their
-      ;; announcers, detectives and the like
-      (plugins/load!)
-      ;; help is answered before the strict parse, so required options never
-      ;; stand between the user and the usage text
-      (if (some #{"-h" "--help"} *command-line-args*)
-        (println (help config))
-        (let [{:keys [opts notes]} (arguments options *command-line-args* error-fn)
-              change? (change-book? config opts)
-              exit-contract (exit-mode (:exit-codes opts) (System/getenv "GUMSHOE_EXIT_CODES"))]
-          ;; select the output theme and the interactive backend from env.edn (or a
-          ;; plugin's, just loaded) before anything prints or prompts
-          (theme/apply!)
-          (ui/activate!)
-          (doseq [note (cond-> (vec notes) (:note exit-contract) (conj (:note exit-contract)))] (stdout/warn note))
-          (binding [kube-context/*pinned* (pinned-connection config opts)]
-            (when-not (prerequisites? prerequisites opts (cluster-access config kube-context/*pinned*))
-              (stdout/print-banner stdout/red (str (theme/token :error) " PREREQUISITES NOT MET - nothing was attempted"))
-              (stdout/err-println "Next: install the missing tools, connect to the right cluster/VPN, or fix the")
-              (stdout/err-println (str "      access shown with a " (theme/token :check-error) " above, then run this book again."))
-              (System/exit 1))
-            ;; global pre-execution gates (change freeze, required ack) may veto the
-            ;; run before it touches anything - they apply to every book, unlike a
-            ;; book's own declared prerequisites
-            (let [gate (hooks/run-pre-hooks! (pre-hook-context config {:book (System/getProperty "babashka.file")
-                                                                       :opts opts
-                                                                       :change? change?
-                                                                       :connection kube-context/*pinned*}))]
-              (when-not (:allowed? gate)
-                (stdout/print-banner stdout/red (str (theme/token :error) " BLOCKED - " (blocked-text gate)))
-                (System/exit 1)))
-            (let [ctx (when announce? {:announcement-data (announcement-data)})]
-              (stdout/print-section (book-heading (System/getProperty "babashka.file") description))
-              ;; an unexpected exception must still land on the red banner with a
-              ;; clean message, never a raw stack trace - the exit code stays 1 so
-              ;; scripts and ./detect see the failure
-              (let [record (outcome/fresh)
-                    outcome (try
-                              (binding [flow/*dry-run* (boolean (:dry-run opts))
-                                        outcome/*record* record]
-                                ;; a rehearsal that passed a step it could not
-                                ;; show did not succeed, whatever the action returned
-                                (if (and (action opts ctx) (empty? (:unrehearsed @record))) :ok :failed))
-                              ;; Throwable, not Exception: an Error from the action
-                              ;; must still land on the red banner and the recording,
-                              ;; not skip them with a raw stack trace.
-                              (catch Throwable e
-                                (stdout/error "unexpected error:" (or (ex-message e) (str e)))
-                                :error))
-                    ;; every run leaves an audit trail: input vars, selections, commands
-                    recording-path (recording/save! {:book-file (System/getProperty "babashka.file")
-                                                     :description description
-                                                     :opts opts
-                                                     :outcome outcome
-                                                     :skipped (:skipped @record)
-                                                     :meta (:announcement-data ctx)})
-                    final (verdict config (assoc opts :exit-codes (:mode exit-contract)) outcome @record (summary/captured?))]
-                ;; the final banner leaves no doubt about the outcome, even at 3am
-                (print-outcome! (:banner final) @record)
-                ;; run summary: where the record is, how to reproduce, how to dig in together
-                (when recording-path
-                  (stdout/err-println (format "📼 Recording: %s" (stdout/shorten-path recording-path))))
-                (when (read-only-run? change? @record)
-                  ;; the exact CLI calls behind a read-only run's output are safe to replay
-                  (reproducer/offer! description)
-                  ;; the findings themselves, as Markdown, for a shared pad or a ticket
-                  (when (offers-share? {:output (:output opts) :console? (some? (System/console))})
-                    (summary/offer! description))
-                  ;; something turned up - offer a shared terminal to investigate together
-                  (when (= :failed outcome)
-                    (upterm/offer!)))
-                ;; post-execution hooks observe the finished run (metrics, audit
-                ;; forwarding, status pages) - bounded so none can block the exit
-                (hooks/run-post-hooks! {:description description
-                                        :book (System/getProperty "babashka.file")
-                                        :opts opts
-                                        :outcome outcome
-                                        :recording-path recording-path
-                                        :meta (:announcement-data ctx)})
-                (System/exit (:exit final))))))))))
+    (stdout/with-run-terminal
+      (let [error-fn (fn [{:keys [type cause msg option]}]
+                       (when (= :org.babashka/cli type)
+                         (case cause
+                           :require (stdout/error (format "missing required option: --%s" (name option)))
+                           :validate (stdout/error (format "invalid value for option --%s: %s" (name option) msg))
+                           (stdout/error msg))
+                         (System/exit 1)))]
+        (when (some #{"--no-color"} *command-line-args*) (stdout/disable-colors!))
+        ;; load the configured plugins - their code is already on the classpath via
+        ;; deps - before the parse, which validates --output against the formats
+        ;; they register, and before anything in this run reaches for their
+        ;; announcers, detectives and the like
+        (plugins/load!)
+        ;; help is answered before the strict parse, so required options never
+        ;; stand between the user and the usage text
+        (if (some #{"-h" "--help"} *command-line-args*)
+          (println (help config))
+          (let [{:keys [opts notes]} (arguments options *command-line-args* error-fn)
+                change? (change-book? config opts)
+                exit-contract (exit-mode (:exit-codes opts) (System/getenv "GUMSHOE_EXIT_CODES"))]
+            ;; select the output theme and the interactive backend from env.edn (or a
+            ;; plugin's, just loaded) before anything prints or prompts
+            (theme/apply!)
+            (ui/activate!)
+            (doseq [note (cond-> (vec notes) (:note exit-contract) (conj (:note exit-contract)))] (stdout/warn note))
+            (binding [kube-context/*pinned* (pinned-connection config opts)]
+              (when-not (prerequisites? prerequisites opts (cluster-access config kube-context/*pinned*))
+                (stdout/print-banner stdout/red (str (theme/token :error) " PREREQUISITES NOT MET - nothing was attempted"))
+                (stdout/err-println "Next: install the missing tools, connect to the right cluster/VPN, or fix the")
+                (stdout/err-println (str "      access shown with a " (theme/token :check-error) " above, then run this book again."))
+                (System/exit 1))
+              ;; global pre-execution gates (change freeze, required ack) may veto the
+              ;; run before it touches anything - they apply to every book, unlike a
+              ;; book's own declared prerequisites
+              (let [gate (hooks/run-pre-hooks! (pre-hook-context config {:book (System/getProperty "babashka.file")
+                                                                         :opts opts
+                                                                         :change? change?
+                                                                         :connection kube-context/*pinned*}))]
+                (when-not (:allowed? gate)
+                  (stdout/print-banner stdout/red (str (theme/token :error) " BLOCKED - " (blocked-text gate)))
+                  (System/exit 1)))
+              (let [ctx (when announce? {:announcement-data (announcement-data)})]
+                (stdout/print-section (book-heading (System/getProperty "babashka.file") description))
+                ;; an unexpected exception must still land on the red banner with a
+                ;; clean message, never a raw stack trace - the exit code stays 1 so
+                ;; scripts and ./detect see the failure
+                (let [record (outcome/fresh)
+                      outcome (try
+                                (binding [flow/*dry-run* (boolean (:dry-run opts))
+                                          outcome/*record* record]
+                                  ;; a rehearsal that passed a step it could not
+                                  ;; show did not succeed, whatever the action returned
+                                  (if (and (action opts ctx) (empty? (:unrehearsed @record))) :ok :failed))
+                                ;; Throwable, not Exception: an Error from the action
+                                ;; must still land on the red banner and the recording,
+                                ;; not skip them with a raw stack trace.
+                                (catch Throwable e
+                                  (stdout/error "unexpected error:" (or (ex-message e) (str e)))
+                                  :error))
+                      ;; every run leaves an audit trail: input vars, selections, commands
+                      recording-path (recording/save! {:book-file (System/getProperty "babashka.file")
+                                                       :description description
+                                                       :opts opts
+                                                       :outcome outcome
+                                                       :skipped (:skipped @record)
+                                                       :meta (:announcement-data ctx)})
+                      final (verdict config (assoc opts :exit-codes (:mode exit-contract)) outcome @record (summary/captured?))]
+                  ;; the final banner leaves no doubt about the outcome, even at 3am
+                  (print-outcome! (:banner final) @record)
+                  ;; run summary: where the record is, how to reproduce, how to dig in together
+                  (when recording-path
+                    (stdout/err-println (format "📼 Recording: %s" (stdout/shorten-path recording-path))))
+                  (when (read-only-run? change? @record)
+                    ;; the exact CLI calls behind a read-only run's output are safe to replay
+                    (reproducer/offer! description)
+                    ;; the findings themselves, as Markdown, for a shared pad or a ticket
+                    (when (offers-share? {:output (:output opts) :console? (some? (System/console))})
+                      (summary/offer! description))
+                    ;; something turned up - offer a shared terminal to investigate together
+                    (when (= :failed outcome)
+                      (upterm/offer!)))
+                  ;; post-execution hooks observe the finished run (metrics, audit
+                  ;; forwarding, status pages) - bounded so none can block the exit
+                  (hooks/run-post-hooks! {:description description
+                                          :book (System/getProperty "babashka.file")
+                                          :opts opts
+                                          :outcome outcome
+                                          :recording-path recording-path
+                                          :meta (:announcement-data ctx)})
+                  (System/exit (:exit final)))))))))))

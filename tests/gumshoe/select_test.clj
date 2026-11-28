@@ -2,12 +2,12 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.select-test
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]))
 
 (deftest nothing-selected-test
@@ -52,7 +52,7 @@
   [f]
   (let [err (java.io.StringWriter.)
         result (binding [*err* err] (f))]
-    [result (stdout/strip-colors (str err))]))
+    [result (text/strip-escapes (str err))]))
 
 (deftest pick-reports-what-left-it-empty-handed
   (testing "an empty candidate list prints the :empty-message as a success by default"

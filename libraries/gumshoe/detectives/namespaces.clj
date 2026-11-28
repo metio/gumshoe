@@ -6,10 +6,10 @@
    terminating. The namespace controller records why in the namespace's own
    conditions, which is the whole diagnosis - enumerating every API type in the
    namespace costs one request per type and says less."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.onset :as onset]
-            [gumshoe.render :as render]))
+            [gumshoe.onset :as onset]))
 
 (def ^:private blocking
   "The conditions that mean the deletion cannot finish however long it waits:
@@ -58,12 +58,12 @@
 
 (defn condition-message
   "The condition's message as a finding quotes it: escape sequences and control
-   characters removed (gumshoe.render/printable) and cut to message-limit
+   characters removed (gumshoe.text/printable) and cut to message-limit
    columns, or nil when it holds no text."
   [condition]
-  (let [text (render/printable (:message condition))]
+  (let [text (text/printable (:message condition))]
     (when-not (str/blank? text)
-      (render/cut message-limit text))))
+      (text/cut text message-limit))))
 
 (def terminating-grace
   "How long a namespace may stay Terminating with content or finalizers
@@ -152,7 +152,7 @@
           meta-finalizers (seq (-> namespace :metadata :finalizers))
           state (cond (identical? held-by-metadata grade)
                       (str "no deletion condition holds and metadata.finalizers remain: "
-                           (render/cut message-limit (render/printable (str/join ", " meta-finalizers))))
+                           (text/cut (text/printable (str/join ", " meta-finalizers)) message-limit))
                       (empty? written) "no deletion condition written"
                       :else "no deletion condition reads True")]
       (onset/since
@@ -166,6 +166,10 @@
        since))))
 
 (defn- namespace-findings
+  "The findings of one terminating namespace: one per deletion condition
+   that holds and grades a severity, past the grace period or not, each
+   naming the condition, its message and what to do, and dated from the
+   deletion timestamp."
   [namespace now]
   (let [past (past-grace? namespace now)
         since (some-> namespace :metadata :deletionTimestamp onset/instant str)

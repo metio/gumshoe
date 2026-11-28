@@ -37,10 +37,10 @@
    query, ptr-records, soa-serial and answer keep the older shape: the
    records, [] for an answer without records, nil for a read that did not
    answer."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.reads.result :as result]
-            [gumshoe.render :as render]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]))
 
@@ -134,7 +134,7 @@
                                  (str/trim (subs t 2)))))
                       (remove str/blank?)
                       last)]
-    (str "dig exited " exit (when line (str ": " (render/elide 120 (render/printable line)))))))
+    (str "dig exited " exit (when line (str ": " (text/elide (text/printable line) 120))))))
 
 (defn classify
   "Pure: the result of one dig run {:exit :out} for ref, as the namespace
@@ -169,7 +169,7 @@
   [{:keys [type name server transport reverse?]}]
   (let [shown (if (if reverse? (address? name) (query-name? name))
                 name
-                (pr-str (render/elide 80 (render/printable name))))]
+                (pr-str (text/elide (text/printable name) 80)))]
     (str (if reverse? (str type " of " shown) (str type " " shown))
          (if server (str " at " server) " at the system resolver")
          (case transport :ipv4 " over IPv4" :ipv6 " over IPv6" ""))))
@@ -235,6 +235,7 @@
   (query (assoc connection :reverse? true) "PTR" address))
 
 (defn strip-dot
+  "name without its trailing dot, as an absolute DNS name is written."
   [name]
   (str/replace (str name) #"\.$" ""))
 
@@ -244,6 +245,8 @@
   (some-> answer-line (str/split #"\s+") (nth 2 nil)))
 
 (defn soa-serial
+  "The SOA serial of zone as connection answers it, or nil when there is no
+   answer."
   [connection zone]
   (some-> (first (query connection "SOA" zone)) parse-soa-serial))
 

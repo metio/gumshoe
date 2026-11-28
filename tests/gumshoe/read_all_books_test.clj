@@ -7,13 +7,13 @@
    answer, or answers that the resource type does not exist. A read that did
    not answer is reported as such and fails the run; only an answered empty
    list is an all-clear."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]))
 
 (defn- answering
@@ -47,7 +47,7 @@
                     kubectl/current-cluster (constantly "cluster")]
         (let [result (binding [*out* out *err* out]
                        ((:action config) opts {}))]
-          {:result result :out (stdout/strip-colors (str out))})))))
+          {:result result :out (text/strip-escapes (str out))})))))
 
 (def ^:private pod-pulling
   {:metadata {:namespace "shop" :name "web-1"}

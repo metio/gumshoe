@@ -4,7 +4,8 @@
 (ns gumshoe.unread-subjects-test
   "A read that did not answer is reported as unread, never as an absent
    object or an empty selection: the drill-down's subject and etcd's keys."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.etcd :as etcd]
             [gumshoe.investigation :as investigation]
@@ -12,7 +13,6 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.subject :as subject]
             [gumshoe.testing.commands :as commands]))
 
@@ -24,7 +24,7 @@
   [f]
   (let [out (java.io.StringWriter.)
         result (binding [*out* out *err* out] (f))]
-    {:result result :out (stdout/strip-colors (str out))}))
+    {:result result :out (text/strip-escapes (str out))}))
 
 ;; --- the drill-down -----------------------------------------------------------------
 

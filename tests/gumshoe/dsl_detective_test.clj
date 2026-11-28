@@ -8,7 +8,8 @@
    resting on a read that did not answer reads nothing and never passes),
    templating, joining a scope, listing, and the cordoned-node findings of
    gumshoe.detectives.nodes reproduced from data on the same evidence."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
@@ -30,7 +31,6 @@
             [gumshoe.reads.result :as result]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]))
 
@@ -185,8 +185,8 @@
                  (detective/scan! {:collect (:collect compiled) :extra (:extra compiled) :context (delay "ctx")}
                                   (:detectives compiled) (merge {:output "json"} opts)))]
     {:result result
-     :out (stdout/strip-colors (str out))
-     :err (stdout/strip-colors (str err))
+     :out (text/strip-escapes (str out))
+     :err (text/strip-escapes (str err))
      :commands @shelled}))
 
 (defn- report

@@ -8,7 +8,8 @@
    or :effect read the cluster themselves, whose :items leave an object
    out, or whose effect it cannot identify. The engine refuses the same
    reads at run time."
-  (:require [babashka.process :as process]
+  (:require [briko.text :as text]
+            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :as test :refer [deftest is testing]]
@@ -20,8 +21,7 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
-            [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.shell :as shell]))
 
 ;; --- what an effect touches ----------------------------------------------------------
 
@@ -304,7 +304,7 @@
                   flow/change! (fn [config] (swap! changes conj config) true)]
       (let [result (binding [*err* err flow/*dry-run* (boolean dry-run?)]
                      (mutation/run-on! spec "shop" {} nil))]
-        [result (stdout/strip-colors (str err)) @launched @changes]))))
+        [result (text/strip-escapes (str err)) @launched @changes]))))
 
 (def ^:private reading-items
   (merge base

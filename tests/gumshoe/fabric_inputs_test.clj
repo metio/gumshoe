@@ -10,7 +10,8 @@
 
    The book runs whole against a stubbed SSH collection and a stubbed
    env.edn, from a shell with no kubectl context, so nothing is contacted."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -22,7 +23,6 @@
             [gumshoe.evpn :as evpn]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
-            [gumshoe.stdout :as stdout]
             [gumshoe.theme :as theme]))
 
 (def ^:private book-path "runbooks/detectives/fabric.clj")
@@ -87,8 +87,8 @@
                 (binding [*err* err]
                   (with-out-str (reset! result (action opts nil))))))]
     {:result @result
-     :stdout (if (= "json" (:output opts)) (json/parse-string out) (stdout/strip-colors out))
-     :stderr (stdout/strip-colors (str err))
+     :stdout (if (= "json" (:output opts)) (json/parse-string out) (text/strip-escapes out))
+     :stderr (text/strip-escapes (str err))
      :evidence @handed})))
 
 (def ^:private base-opts {:hosts "host-a,host-b" :vni "4208" :output "json"})
@@ -97,10 +97,12 @@
   {:evpn {:gateway-vteps [gateway] :guest-mac-prefixes ["02:00:"]}})
 
 (defn- checked-entry
+  "The entry of report's checked list named check, or nil."
   [report check]
   (some #(when (= check (get % "name")) %) (get report "checked")))
 
 (defn- findings-of
+  "The findings of report that check produced."
   [report check]
   (filter #(= check (get % "detective")) (get report "findings")))
 
@@ -308,6 +310,8 @@
   (gen/elements [:option :env :both :neither]))
 
 (defn- supplied
+  "The option and env.edn values a run gets when source names :option, :env
+   or :both of them."
   [source flag-value env-value]
   {:opt (when (#{:option :both} source) flag-value)
    :env (when (#{:env :both} source) env-value)})

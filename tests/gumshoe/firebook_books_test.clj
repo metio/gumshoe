@@ -15,7 +15,8 @@
 
    Regenerate the file after an intended change with
    (gumshoe.firebook-books-test/write-golden!) and review its diff."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -29,7 +30,6 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
@@ -175,8 +175,8 @@
        :calls @calls
        :checks @checks
        :record @record
-       :out (str/split-lines (stdout/strip-colors (str/trim (str err))))}
-      (str out) #(str/split-lines (stdout/strip-colors (str/trim %)))))))
+       :out (str/split-lines (text/strip-escapes (str/trim (str err))))}
+      (str out) #(str/split-lines (text/strip-escapes (str/trim %)))))))
 
 (defn surface
   "The parts of a book's config that its transcript pins: description, options, prerequisites and announce?."

@@ -5,7 +5,8 @@
   "The documented output surface: outcome lines, items, sections, banners,
    task lists and command echoes take every mark from the theme, render the
    same through their old names, and lose no meaning without colour."
-  (:require [clojure.string :as str]
+  (:require [briko.terminal.fake :as fake]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [gumshoe.progress :as progress]
             [gumshoe.render :as render]
@@ -26,9 +27,8 @@
   ([color? thunk]
    (let [err (java.io.StringWriter.)
          out (java.io.StringWriter.)]
-     (with-redefs-fn {#'stdout/colors? (atom color?)
-                      #'progress/live? (constantly false)}
-       (fn [] (binding [*err* err *out* out stdout/*width* 40] (thunk))))
+     (stdout/with-terminal (fake/terminal {:env (if color? {"FORCE_COLOR" "1"} {})})
+       (binding [*err* err *out* out stdout/*width* 40] (thunk)))
      (str err))))
 
 (def ^:private stars

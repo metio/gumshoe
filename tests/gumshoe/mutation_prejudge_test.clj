@@ -8,7 +8,8 @@
    judgement after the confirmation still guards the window. A run goes
    through the real flow/change! against a recorded cluster whose kubectl
    counts every get with the phase it ran in."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -79,7 +80,7 @@
                                                  :effect (fn [_] (effect/plan (effect/note "go")))}
                                                 spec)
                                          target {} nil))]
-          {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :reads @reads})))))
+          {:result result :out (text/strip-escapes (str out)) :asked @asked :ran @ran :reads @reads})))))
 
 (defn- fetches
   "The number of reads of each object that happened in phase."

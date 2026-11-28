@@ -8,7 +8,8 @@
    deletes, shaped like an adoption: a stamp of the objects a chart adopts,
    a registered effect writing the release file, and a purge of the
    leftovers, under one confirmation."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -31,7 +32,6 @@
             [gumshoe.reads.result :as result]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.testing.refusal :as refusal]
@@ -278,7 +278,7 @@
                   flow/*dry-run* (boolean dry-run?)]
           (let [result (playbook/run-on! spec "shop" opts nil)]
             {:result result
-             :printed (stdout/strip-colors (str out))
+             :printed (text/strip-escapes (str out))
              :confirmations @confirmations
              :mutations @log
              :objects (:objects @state)

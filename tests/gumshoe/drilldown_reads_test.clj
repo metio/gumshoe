@@ -6,14 +6,14 @@
    kinds it has no type for, hostnames as DNS compares them, the Warning
    events of one object, and lookups of related objects whose read was
    refused."
-  (:require [cheshire.core :as cheshire]
+  (:require [briko.text :as text]
+            [cheshire.core :as cheshire]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.investigation :as investigation]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.subject :as subject]
             [gumshoe.testing.commands :as commands]))
 
@@ -32,7 +32,7 @@
   [f]
   (let [out (java.io.StringWriter.)
         result (binding [*out* out *err* out] (f))]
-    {:result result :out (stdout/strip-colors (str out))}))
+    {:result result :out (text/strip-escapes (str out))}))
 
 (defn- get-type
   "The resource type of a kubectl get argv, or nil for another command."
@@ -94,7 +94,7 @@
                         fuzzy/select-single (fn [_ labels]
                                               (let [pick (first @picks)]
                                                 (swap! picks rest)
-                                                (is (some #{pick} (map stdout/strip-colors labels)) pick)
+                                                (is (some #{pick} (map text/strip-escapes labels)) pick)
                                                 pick))]
             (captured #(investigation/investigate! "ctx" (subject/subject "Job" "batch" "nightly-123")))))]
     (is (true? result) "nothing went unread: the unsupported owner was never asked for")

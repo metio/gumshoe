@@ -5,13 +5,13 @@
   "A rehearsal of the ceph upgrade writes no backup: it lists the directory
    and the files it would write, auth export among them, and asks the
    cluster for nothing."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.ceph :as ceph]
             [gumshoe.flow :as flow]
-            [gumshoe.runbook :as runbook]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.runbook :as runbook]))
 
 (binding [runbook/*loading* true]
   (load-file "tools/ceph/playbooks/upgrade.clj"))
@@ -20,13 +20,16 @@
 (def ^:private rehearsed-backups @(requiring-resolve 'playbooks.ceph.upgrade/rehearsed-backups))
 
 (defn- backed-up
+  "Runs the backup into directory, dry or not, with every ceph read answered
+   `output`: its result, the ceph commands asked and what it printed,
+   colour removed."
   [dry-run? directory]
   (let [out (java.io.StringWriter.)
         asked (atom [])]
     (with-redefs [ceph/ceph-stdout (fn [_connection & args] (swap! asked conj (vec args)) "output")]
       (let [result (binding [*out* out *err* out flow/*dry-run* dry-run?]
                      (backup! {:host "mon-1"} directory))]
-        {:result result :asked @asked :out (stdout/strip-colors (str out))}))))
+        {:result result :asked @asked :out (text/strip-escapes (str out))}))))
 
 (deftest a-rehearsal-writes-nothing-and-asks-nothing
   (fs/with-temp-dir [dir {}]

@@ -26,7 +26,8 @@
 
    Regenerate the file after an intended change with
    (gumshoe.playbook-books-test/write-golden!) and review its diff."
-  (:require [babashka.cli :as cli]
+  (:require [briko.text :as text]
+            [babashka.cli :as cli]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
@@ -45,7 +46,6 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.steps.objects :as objects]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux-storage :as storage]
             [gumshoe.verify :as verify]))
@@ -210,7 +210,7 @@
 (defn- printed
   "The non-blank lines of out, without colors."
   [out]
-  (vec (remove str/blank? (str/split-lines (stdout/strip-colors (str out))))))
+  (vec (remove str/blank? (str/split-lines (text/strip-escapes (str out))))))
 
 (defn- book-config
   "The runbook config playbook/book builds from spec: its options, --help

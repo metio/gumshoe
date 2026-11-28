@@ -8,7 +8,8 @@
    reached, and a run with nothing left to do asks nothing. The world here
    is an atom the steps' effects change, so a step judges what an earlier
    step did."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
@@ -17,7 +18,6 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.outcome :as outcome]
             [gumshoe.playbook :as playbook]
-            [gumshoe.stdout :as stdout]
             [gumshoe.verify :as verify]))
 
 ;; --- steps over a world ------------------------------------------------------------------
@@ -42,7 +42,9 @@
   [world k v]
   (change (str "set " (name k)) world #(= v (get % k)) #(assoc % k v)))
 
-(defn- look [world]
+(defn- look
+  "A step whose check counts in world how often it looked, and holds."
+  [world]
   {:title "look" :check (fn [_] (swap! world update :looked (fnil inc 0)) true)})
 
 (defn- run
@@ -84,7 +86,7 @@
                                          :confirm {:action "maintain the node"}
                                          :steps (mapv (fn [step] (dissoc step ::apply)) steps)}
                                         "w-1" {} nil))))]
-    {:result result :out (stdout/strip-colors (str out)) :asked @asked :applied @applied
+    {:result result :out (text/strip-escapes (str out)) :asked @asked :applied @applied
      :world @world :record @record}))
 
 ;; --- the rules, pure ------------------------------------------------------------------------

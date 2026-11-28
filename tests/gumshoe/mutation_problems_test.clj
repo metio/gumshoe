@@ -9,7 +9,8 @@
    the change; --dry-run prints the messages; normalize refuses :problems
    beside :precondition; and the banner names the step a refusal stopped.
    Runs go through the real flow/change! against a recorded cluster."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -25,7 +26,6 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.playbook :as playbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]))
 
@@ -105,7 +105,7 @@
                                flow/*dry-run* (boolean dry-run?)
                                outcome/*record* record]
                        (mutation/run-on! spec "batch/nightly" {} nil))
-              printed (stdout/strip-colors (str out))]
+              printed (text/strip-escapes (str out))]
           {:result result
            :out printed
            :refusing (mapv second (re-seq #"(?m)^refusing: (.*)$" printed))
@@ -367,7 +367,7 @@
                                          :steps [(step "cordon" (constantly ["the node runs etcd" "a drain is running"]))
                                                  (step "drain" (constantly []))]}
                                         "w-1" {} nil))))
-        text (stdout/strip-colors (str out))]
+        text (text/strip-escapes (str out))]
     (is (false? result))
     (is (re-find #"cordon[^\n]*\n\s*refusing: the node runs etcd\nrefusing: a drain is running" text) text)
     (is (= {:step "cordon" :messages ["the node runs etcd" "a drain is running"]} (:refused @record)))

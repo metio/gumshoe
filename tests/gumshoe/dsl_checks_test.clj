@@ -7,7 +7,8 @@
    gumshoe.mutation/run-on! against a fake cluster whose objects move on a
    clock the post-checks wait by, so each check is shown judged within its
    own :timeout and :interval without sleeping."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -21,7 +22,6 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.outcome :as outcome]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]
             [gumshoe.verify :as verify]))
@@ -284,7 +284,7 @@
                                shell/*runner* (commands/answering shell!)]
                        (mutation/run-on! spec target {} nil))]
           {:result result
-           :printed (stdout/strip-colors (str out err))
+           :printed (text/strip-escapes (str out err))
            :banner (:text (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record))
            :mutations @log
            :checks @checks

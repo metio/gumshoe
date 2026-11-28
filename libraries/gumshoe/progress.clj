@@ -27,7 +27,8 @@
    writes is decided by the pure `board-frame`, over gumshoe.render/step-lines
    and gumshoe.render/live-line."
   (:refer-clojure :exclude [run!])
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [gumshoe.reads.result :as result]
             [gumshoe.render :as render]
             [gumshoe.stdout :as stdout]))
@@ -45,16 +46,6 @@
                 (not no-color?)
                 (not no-color-flag?))))
 
-(defn- terminal?
-  "Whether fd points at a device. Where /proc is unavailable the target is
-   unknown, and like gumshoe.stdout we assume a terminal and leave NO_COLOR as
-   the escape hatch."
-  [fd]
-  (let [target (try (str (java.nio.file.Files/readSymbolicLink
-                          (.toPath (java.io.File. (str "/proc/self/fd/" fd)))))
-                    (catch Exception _ nil))]
-    (or (nil? target) (str/starts-with? target "/dev/"))))
-
 (def ^:dynamic *board*
   "The board whose body is running, or nil. A list opened inside another
    prints plain into the outer step's text, since two lists repainting one
@@ -68,15 +59,15 @@
   nil)
 
 (defn- live?
+  "Whether a task list repaints in place this run (gumshoe.stdout/stderr-animates?)."
   []
-  (animate? {:stderr-terminal? (terminal? 2)
-             :no-color? (not (str/blank? (System/getenv "NO_COLOR")))
-             :no-color-flag? (stdout/no-color-requested?)}))
+  (stdout/stderr-animates?))
 
 (def ^:private settled #{:done :failed :unread :warned :skipped})
 
 
 (defn- thrown-reason
+  "The reason a step failed with e: its message, else its class name."
   [^Throwable e]
   (or (ex-message e) (.getName (class e))))
 
@@ -120,10 +111,13 @@
     :else {:status :failed :ok? false :value returned}))
 
 (defn- board-context
+  "The render context of board: the run's, with colour off when the board
+   prints plain lines."
   [{:keys [live?]}]
   (if live? (stdout/context) (assoc (stdout/context) :color? false)))
 
 (defn- write-lines!
+  "Writes every line to w, each ended by a newline."
   [^java.io.Writer w lines]
   (doseq [l lines] (.write w (str l "\n"))))
 
@@ -158,7 +152,7 @@
         out (subs text 0 cut)]
     {:loose (if (or (empty? out) (str/ends-with? out "\n")) out (str out "\n"))
      :loose-rest (subs text cut)
-     :commit (vec (if live? lines (map render/strip-colors lines)))
+     :commit (vec (if live? lines (map text/strip-escapes lines)))
      :upto upto
      :live (when (and live? (not closing?))
              (render/live-line ctx (subvec rows upto) {:frame frame :width width}))}))
@@ -203,7 +197,7 @@
                       (cond
                         (and (identical? b board) i) (swap! state update-in [:rows i :output] str text)
                         live? (swap! state update :loose conj text)
-                        :else (do (.write err (render/strip-colors text)) (.flush err)))))]
+                        :else (do (.write err (text/strip-escapes text)) (.flush err)))))]
     (proxy [java.io.Writer] []
       (write
         ([x] (take-text (if (int? x) (str (char x)) (str x))))
@@ -215,6 +209,8 @@
       (close [] nil))))
 
 (defn- open-board
+  "A fresh board writing to *err*: live when opts say so or, without
+   :live?, when the run animates (live?), and never inside another board."
   [opts]
   {:state (atom {:rows [] :committed 0 :loose [] :height 0 :frame 0})
    :live? (boolean (and (nil? *board*)
@@ -278,7 +274,7 @@
   (let [[{:keys [state live? ^java.io.Writer err]} i] *step*]
     (cond
       (and state live?) (swap! state assoc-in [:rows i :note] (str text))
-      state (do (.write err (str (render/strip-colors (render/item (assoc (stdout/context) :color? false) :in-progress text)) "\n"))
+      state (do (.write err (str (text/strip-escapes (render/item (assoc (stdout/context) :color? false) :in-progress text)) "\n"))
                 (.flush err))
       :else (stdout/item :in-progress text))))
 
@@ -306,7 +302,7 @@
    (let [{:keys [state live?] :as board} (open-board opts)
          running (atom true)
          writer (capture-writer board)
-         stdout-on-screen? (and live? (terminal? 1))]
+         stdout-on-screen? (and live? (stdout/stdout-terminal?))]
      (when live? (paint! board))
      (let [animation (when live?
                        (future (loop []

@@ -7,7 +7,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
     "refusing: its spec changed after the confirmation (generation 3, now 4)"
@@ -34,7 +34,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"],
    :banner "FAILED - read the messages above; nothing was changed",
@@ -50,10 +50,10 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
@@ -118,7 +118,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
     "refusing: it was deleted after the confirmation"
@@ -137,10 +137,10 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
@@ -220,7 +220,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
     "────────────────────────────────────────────────────────────────────────────────"
@@ -329,16 +329,16 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
     "  ▸ kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
     "  ▸ kubectl apply --filename - (with stdin)"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ✅ verified: StatefulSet shop/web exists again with the new template"
     "  ✅ verified: every pod of the StatefulSet is Running"],
@@ -355,10 +355,10 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "Error from server (Forbidden): patching persistentvolumeclaims data-web-0 is denied"],
    :banner
@@ -388,7 +388,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: null -> 20Gi"
     "❌ PVC data-web-1 does not exist"
@@ -412,7 +412,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: logs"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: logs-web-0: 1Gi -> 2Gi"
     "  plan: logs-web-1: 1Gi -> 2Gi"
     "❌ storage class slow of PVC logs-web-0 does not allow volume expansion"
@@ -513,16 +513,16 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
     "  ▸ kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
     "  ▸ kubectl apply --filename - (with stdin)"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ✅ verified: StatefulSet shop/web exists again with the new template"
     "  ❌ every pod of the StatefulSet is Running"
@@ -547,7 +547,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
     "❌ pool replicapool has 3Gi free, needs 20Gi"
@@ -559,10 +559,10 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
@@ -754,16 +754,16 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop delete statefulset web --ignore-not-found --interactive=false --cascade=orphan --wait=false --request-timeout=30s"
     "  ▸ kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
     "  ▸ kubectl apply --filename - (with stdin)"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  🔶 all 2 PVCs report capacity 20Gi"
     "    could not confirm within 0s (best effort): all 2 PVCs report capacity 20Gi"
     "    the operation itself reported no error - confirm by hand if in doubt"
@@ -783,10 +783,10 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=shop patch persistentvolumeclaims data-web-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "Error from server (Forbidden): patching persistentvolumeclaims data-web-1 is denied"],
@@ -836,7 +836,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 5Gi"
     "  plan: data-web-1: 10Gi -> 5Gi"
     "❌ PVC data-web-0 already has 10Gi - shrinking to 5Gi is not possible"
@@ -889,7 +889,7 @@
    :out
    ["▸ StatefulSet: shop/web"
     "▸ Template: data"
-    "── 📋 Preflight ─────────────────────────────────────────────────────────────────"
+    "── 📋 Preflight ────────────────────────────────────────────────────────────────"
     "  plan: data-web-0: 10Gi -> 20Gi"
     "  plan: data-web-1: 10Gi -> 20Gi"
     "refusing: could not read what the precondition rests on - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"
@@ -922,7 +922,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
     "refusing: its spec changed after the confirmation (generation 7, now 8)"
@@ -942,7 +942,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"],
    :banner "FAILED - read the messages above; nothing was changed",
@@ -959,10 +959,10 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
@@ -1038,7 +1038,7 @@
   {:result true,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
     "────────────────────────────────────────────────────────────────────────────────"
@@ -1058,7 +1058,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "❌ no volumes to enlarge found"],
    :banner "FAILED - read the messages above; nothing was changed",
    :recovery []},
@@ -1071,7 +1071,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
     "❌ storage class fast of PVC prometheus-k8s-db-prometheus-k8s-0 does not allow volume expansion"
@@ -1159,16 +1159,16 @@
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":false}}"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ❌ the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
     "    NOT verified within 0s: the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
@@ -1194,10 +1194,10 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "Error from server (Forbidden): patching prometheuses.monitoring.coreos.com k8s is denied"],
    :banner
@@ -1305,16 +1305,16 @@
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":false}}"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ✅ verified: the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
     "  ❌ every Prometheus pod is Running again under its StatefulSet"
@@ -1339,7 +1339,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
     "❌ pool replicapool has 3Gi free, needs 20Gi"],
@@ -1426,16 +1426,16 @@
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":false}}"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ❌ the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
     "    NOT verified within 0s: the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
@@ -1537,16 +1537,16 @@
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":false}}"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  🔶 all 2 PVCs report capacity 20Gi"
     "    could not confirm within 0s (best effort): all 2 PVCs report capacity 20Gi"
     "    the operation itself reported no error - confirm by hand if in doubt"
@@ -1643,16 +1643,16 @@
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":false}}"
-    "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ✅ verified: all 2 PVCs report capacity 20Gi"
     "  ✅ verified: the StatefulSet of Prometheus monitoring/k8s exists again with the new template and every replica is ready"
     "  ✅ verified: every Prometheus pod is Running again under its StatefulSet"],
@@ -1669,10 +1669,10 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
@@ -1738,7 +1738,7 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 5Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 5Gi"
     "❌ PVC prometheus-k8s-db-prometheus-k8s-0 already has 10Gi - shrinking to 5Gi is not possible"
@@ -1788,10 +1788,10 @@
   {:result false,
    :out
    ["▸ Prometheus: monitoring/k8s"
-    "── 📋 Resize plan ───────────────────────────────────────────────────────────────"
+    "── 📋 Resize plan ──────────────────────────────────────────────────────────────"
     "  prometheus-k8s-db-prometheus-k8s-0: 10Gi -> 20Gi"
     "  prometheus-k8s-db-prometheus-k8s-1: 10Gi -> 20Gi"
-    "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
     "  ▸ kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
     "  ▸ kubectl --namespace=monitoring patch persistentvolumeclaims prometheus-k8s-db-prometheus-k8s-1 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"

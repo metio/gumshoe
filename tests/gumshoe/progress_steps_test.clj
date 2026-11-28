@@ -2,7 +2,9 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.progress-steps-test
-  (:require [clojure.string :as str]
+  (:require [briko.terminal.fake :as fake]
+            [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.outcome :as outcome]
             [gumshoe.progress :as progress]
@@ -18,19 +20,19 @@
    letting one through."
   [f]
   (let [err (java.io.StringWriter.)]
-    (with-redefs-fn {#'stdout/colors-enabled? (constantly true)
-                     #'progress/live? (constantly false)}
-      #(binding [*err* err] (f)))
+    (stdout/with-terminal (fake/terminal {:tty {:stdout true}})
+      (binding [*err* err] (f)))
     (str err)))
 
 (defn- live-err
-  "What f prints on stderr with the list forced live, stdout off the screen."
-  [f]
-  (let [err (java.io.StringWriter.)]
-    (with-redefs-fn {#'progress/live? (constantly true)
-                     #'progress/terminal? (fn [fd] (= 2 fd))}
-      #(binding [*err* err] (f)))
-    (str err)))
+  "What f prints on stderr with the list live, stdout off the screen, and
+   env the environment of the run."
+  ([f] (live-err {} f))
+  ([env f]
+   (let [err (java.io.StringWriter.)]
+     (stdout/with-terminal (fake/terminal {:env env :tty {:stderr true}})
+       (binding [*err* err] (f)))
+     (str err))))
 
 (defn- screen
   "The lines a terminal shows after it was sent s, reading the only cursor
@@ -113,8 +115,7 @@
 (deftest the-escape-check-sees-escapes-when-there-are-some
   ;; positive control for the plain-mode check above: the same detector finds
   ;; the cursor movement and colour a live list writes
-  (let [err (with-redefs-fn {#'stdout/colors-enabled? (constantly true)}
-              #(live-err (fn [] (progress/run-steps four-outcomes {:stop-on-failure? false}))))]
+  (let [err (live-err {"FORCE_COLOR" "1"} (fn [] (progress/run-steps four-outcomes {:stop-on-failure? false})))]
     (is (re-find escape err))
     (is (re-find #"\u001b\[\d+A" err) "a repaint moves the cursor up")))
 
@@ -131,7 +132,7 @@
         (is (str/includes? final "reads pods\n    ✅ 3 pods\n    all ready\n"))
         (is (str/includes? final "reads nodes\n    2 nodes\n"))
         (is (= ["  ✅ reads pods" "    ✅ 3 pods" "    all ready" "  ✅ reads nodes" "    2 nodes"]
-               (mapv render/strip-colors (screen err)))
+               (mapv text/strip-escapes (screen err)))
             "the screen ends with every row and its text once")))))
 
 (deftest a-step-printing-to-a-captured-stdout-keeps-it-on-stdout
@@ -154,7 +155,7 @@
 
 (deftest a-live-status-line-shows-while-running-and-goes-when-settled
   (let [err (live-err #(progress/run-steps [{:label "phase" :run (fn [] (progress/status! "12 of 48 reads") (Thread/sleep 250) true)}]))]
-    (is (str/includes? (render/strip-colors err) " phase: 12 of 48 reads\n") "drawn as the live line")
+    (is (str/includes? (text/strip-escapes err) " phase: 12 of 48 reads\n") "drawn as the live line")
     (is (not (str/includes? (after-last-clear err) "12 of 48")) "gone once the row settled")))
 
 (deftest a-plain-status-line-prints-at-once
@@ -210,11 +211,12 @@
                                                :run (fn [] (Thread/sleep 150) true)}])))
         regions (->> (str/split err #"\u001b\[J") (filter #(str/includes? % "…")))]
     (is (seq regions) "the running row was drawn cut")
-    (is (every? #(<= (render/visible-width %) 20) (mapcat str/split-lines regions)))))
+    (is (every? #(<= (text/columns %) 20) (mapcat str/split-lines regions)))))
 
 ;; --- post-checks ---------------------------------------------------------------------
 
 (defn- checks
+  "Two post-checks, one holding and one failing, neither waiting."
   []
   [{:description "the pods run" :check (constantly true) :timeout 0}
    {:description "the claim is bound" :check (constantly false) :timeout 0}])
@@ -237,7 +239,7 @@
               (live-err #(reset! held (verify/all [{:description "the pods run" :interval 1 :timeout 5
                                                    :check (fn [] (> (swap! tries inc) 1))}]))))]
     (is (true? @held))
-    (is (re-find #" the pods run: waiting for: the pods run \(0/5s\)\n" (render/strip-colors err))
+    (is (re-find #" the pods run: waiting for: the pods run \(0/5s\)\n" (text/strip-escapes err))
         "the polling wait line is the live line's text")
     (is (str/includes? (after-last-clear err) "✅ verified: the pods run\n"))
     (is (not (str/includes? (after-last-clear err) "waiting for")) "the wait line is gone from the screen")))

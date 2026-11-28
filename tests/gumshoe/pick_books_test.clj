@@ -19,7 +19,8 @@
 
    Regenerate the file after an intended change with
    (gumshoe.pick-books-test/write-golden!) and review its diff."
-  (:require [babashka.cli :as cli]
+  (:require [briko.text :as text]
+            [babashka.cli :as cli]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
@@ -33,7 +34,6 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]))
 
 (def golden-path "tests/golden/pick_books.edn")
@@ -84,7 +84,7 @@
   "Runs thunk and returns its result with the lines of its standard error as the output, plus the lines of its standard output."
   [thunk]
   (let [{:keys [result err out]} (streams/separated thunk)
-        lines #(str/split-lines (stdout/strip-colors (str/trim %)))]
+        lines #(str/split-lines (text/strip-escapes (str/trim %)))]
     (streams/with-stdout {:result result :out (lines err)} out lines)))
 
 (defn- attempt

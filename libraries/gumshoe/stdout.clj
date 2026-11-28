@@ -27,6 +27,8 @@
    The strings these print are rendered by gumshoe.render, pure functions
    of a context, which `context` builds from the active theme and terminal."
   (:require [briko.paths :as paths]
+            [briko.terminal :as terminal]
+            [briko.text :as text]
             [clojure.string :as str]
             [gumshoe.render :as render]
             [gumshoe.theme :as theme]))
@@ -36,98 +38,103 @@
    is compared and shared, so it must not depend on the terminal it came from."
   80)
 
-(def ^:private width-range [60 120])
-
-(defn- fd-target
-  "What file descriptor fd is pointing at, via /proc, or nil where there is no
-   /proc (macOS) or it can not be read."
-  [fd]
-  (try
-    (str (java.nio.file.Files/readSymbolicLink
-          (.toPath (java.io.File. (str "/proc/self/fd/" fd)))))
-    (catch Exception _ nil)))
-
-(defn- terminal?
-  "Whether fd is a terminal. A pipe or a redirect to a file points somewhere
-   that is not under /dev, so ANSI would just be noise there. Where /proc is
-   unavailable the target is unknown, so we assume a terminal and let NO_COLOR
-   be the escape hatch."
-  [fd]
-  (let [target (fd-target fd)]
-    (or (nil? target)
-        (str/starts-with? target "/dev/"))))
+(def ^:private width-range
+  "The narrowest and widest width a live terminal or GUMSHOE_WIDTH gives
+   rules, banners and wrapped prose."
+  [60 120])
 
 (defn- parse-width
+  "The width the text value names, a whole number of at most
+   briko.terminal/max-columns, or nil."
   [value]
-  (some-> value str str/trim not-empty (#(re-matches #"\d+" %)) parse-long))
+  (when-let [digits (some-> value str str/trim not-empty (#(re-matches #"\d{1,5}" %)))]
+    (let [n (parse-long digits)]
+      (when (<= n terminal/max-columns) n))))
 
 (defn choose-width
-  "The output width from what is known about the destination: an explicit
-   override wins wherever output goes; a live terminal uses COLUMNS, else the
-   size stty reports; anything else - and a terminal whose size cannot be read
-   - gets the fixed width. A live width is clamped, so a very wide terminal
-   does not stretch a rule across the screen and a narrow one keeps titles
-   readable. Without /proc the destination of a stream is unknown, so there
-   output keeps the fixed width unless the override is set."
-  [{:keys [override live? columns stty]}]
+  "Pure: the output width from what is known about the destination. :override
+   is the width GUMSHOE_WIDTH names and wins wherever output goes; :live? says
+   the destination is a terminal, whose :columns (briko.terminal/width over
+   COLUMNS and the terminal's size, nil when unknown) are used; anything else,
+   and a terminal whose size is unknown, gets the fixed width. A width from
+   either source is clamped to 60-120, so a very wide terminal does not
+   stretch a rule across the screen and a narrow one keeps titles readable."
+  [{:keys [override live? columns]}]
   (let [[low high] width-range
         clamp #(max low (min high %))]
-    (if-let [explicit (parse-width override)]
-      (clamp explicit)
-      (if-let [live (when live? (or (parse-width columns) (parse-width stty)))]
-        (clamp live)
-        fixed-width))))
+    (cond
+      override (clamp override)
+      (and live? columns) (clamp columns)
+      :else fixed-width)))
 
-(defn- stty-columns
-  "The terminal's columns as stty reports them, read from /dev/tty, or nil."
+(defn observe
+  "The output decisions of a run, read from terminal, a
+   briko.terminal/Terminal: :color?, whether stdout gets colour
+   (briko.terminal/color?: FORCE_COLOR, NO_COLOR, TERM=dumb, then whether
+   stdout is a terminal); :stderr-terminal? and :stdout-terminal?; :no-color?, whether NO_COLOR is
+   set and not empty; and three widths, each read only when first needed: :width, the
+   width of rules and banners on stderr; :results-width, the width results
+   on stdout wrap at (nil unless stdout is a terminal or GUMSHOE_WIDTH is
+   set, so captured results keep one line per hint); :terminal-columns, the
+   unclamped columns a line repainted on stderr must fit (nil when
+   unknown). :terminal is the terminal itself, and :no-color-flag the atom
+   disable-colors! sets for this run."
+  [terminal]
+  (let [opts {:terminal terminal}
+        override (parse-width (terminal/env terminal "GUMSHOE_WIDTH"))
+        stderr? (terminal/terminal? :stderr opts)
+        stdout? (terminal/terminal? :stdout opts)
+        live (delay (terminal/width {:terminal terminal :env ["COLUMNS"] :fallback nil}))]
+    {:terminal terminal
+     :no-color-flag (atom false)
+     :color? (terminal/color? :stdout opts)
+     :no-color? (not (contains? #{nil ""} (terminal/env terminal "NO_COLOR")))
+     :stderr-terminal? stderr?
+     :stdout-terminal? stdout?
+     :width (delay (choose-width {:override override :live? stderr? :columns (when stderr? @live)}))
+     :results-width (delay (when (or override stdout?)
+                             (choose-width {:override override :live? stdout? :columns (when stdout? @live)})))
+     :terminal-columns (delay (when stderr? (or (when (and override (pos? override)) override) @live)))}))
+
+(def ^:dynamic *output*
+  "The output decisions of the current run (see observe), bound by
+   with-run-terminal where a book or a door starts, so the terminal is read
+   once per run and --no-color lasts as long as the run. Unbound, every
+   decision reads briko.terminal/system afresh. Tests bind a
+   briko.terminal.fake terminal with with-terminal."
+  nil)
+
+(defmacro with-terminal
+  "Evaluates body with every output decision read from terminal, a
+   briko.terminal/Terminal, once (see observe), and --no-color unset."
+  [terminal & body]
+  `(binding [*output* (observe ~terminal)] ~@body))
+
+(defn call-with-run-terminal
+  "Calls f with the output decisions of the run: those already bound, so a
+   book started inside a door shares the door's, else ones read from
+   briko.terminal/system."
+  [f]
+  (if *output*
+    (f)
+    (binding [*output* (observe terminal/system)] (f))))
+
+(defmacro with-run-terminal
+  "Evaluates body with the output decisions of the run (see
+   call-with-run-terminal)."
+  [& body]
+  `(call-with-run-terminal (fn [] ~@body)))
+
+(defn- output
+  "The output decisions in effect: the bound ones, else those of
+   briko.terminal/system read now."
   []
-  (try
-    (let [process (-> (ProcessBuilder. ["stty" "size"])
-                      (.redirectInput (java.io.File. "/dev/tty"))
-                      (.redirectError java.lang.ProcessBuilder$Redirect/DISCARD)
-                      (.start))
-          out (slurp (.getInputStream process))]
-      (when (.waitFor process 2 java.util.concurrent.TimeUnit/SECONDS)
-        (second (str/split (str/trim out) #"\s+"))))
-    (catch Exception _ nil)))
-
-(defn- detect-width
-  [fd]
-  (let [live? (and (fd-target fd) (terminal? fd))]
-    (choose-width {:override (System/getenv "GUMSHOE_WIDTH")
-                   :live? live?
-                   :columns (when live? (System/getenv "COLUMNS"))
-                   :stty (when live? (stty-columns))})))
-
-(def ^:private diagnostics-width
-  ;; stderr carries the rules and banners; detected once, on first use
-  (delay (detect-width 2)))
-
-(def ^:private results-width
-  ;; stdout carries the findings; nil unless it is a live terminal (or an
-  ;; override is set), so captured results keep one line per hint
-  (delay (when (or (parse-width (System/getenv "GUMSHOE_WIDTH"))
-                   (and (fd-target 1) (terminal? 1)))
-           (detect-width 1))))
+  (or *output* (observe terminal/system)))
 
 (def ^:dynamic *width*
   "The diagnostics width, when bound; tests and callers that render for a
    known destination bind it."
   nil)
-
-(defn choose-terminal-columns
-  "The columns of a live terminal as they are known, unclamped: the override,
-   else COLUMNS, else what stty reports, else nil. A repainted line must fit
-   the real terminal, so a terminal narrower than the clamped width counts
-   as it is."
-  [{:keys [override columns stty]}]
-  (some #(when-let [w (parse-width %)] (when (pos? w) w)) [override columns stty]))
-
-(def ^:private stderr-columns
-  (delay (when (and (fd-target 2) (terminal? 2))
-           (choose-terminal-columns {:override (System/getenv "GUMSHOE_WIDTH")
-                                     :columns (System/getenv "COLUMNS")
-                                     :stty (stty-columns)}))))
 
 (def unknown-terminal-columns
   "The columns a repainted line keeps to when the terminal's are unknown:
@@ -136,61 +143,61 @@
 
 (defn terminal-columns
   "The columns a line repainted in place on stderr must fit: *width* when
-   bound, else the terminal's own, else unknown-terminal-columns."
+   bound, else the terminal's own (GUMSHOE_WIDTH, COLUMNS, then its size,
+   unclamped, because a repainted line must fit the real terminal), else
+   unknown-terminal-columns."
   []
-  (or *width* @stderr-columns unknown-terminal-columns))
+  (or *width* @(:terminal-columns (output)) unknown-terminal-columns))
 
 (defn width
   "The width rules, banners and wrapped prose on stderr fill."
   []
-  (or *width* @diagnostics-width))
+  (or *width* @(:width (output))))
 
 (defn results-wrap-width
   "The width to wrap results on stdout at, or nil to leave them unwrapped."
   []
-  (or *width* @results-width))
+  (or *width* @(:results-width (output))))
 
-(def ^:private colors?
-  ;; Decided once at load: FORCE_COLOR forces on (for `| less -R`), NO_COLOR
-  ;; forces off (https://no-color.org), otherwise on only when stdout is a
-  ;; terminal - so `./detect > file` and `./detect | cat` come out clean.
-  (atom (cond
-          (not (str/blank? (System/getenv "FORCE_COLOR"))) true
-          (not (str/blank? (System/getenv "NO_COLOR"))) false
-          :else (terminal? 1))))
-
-(def ^:private no-color-flag?
-  ;; Whether the operator passed --no-color, kept apart from colors?, which
-  ;; is also off when stdout is merely captured: a captured stdout says
-  ;; nothing about the terminal on stderr, the flag says no decoration at all.
+(def ^:private unbound-no-color-flag
+  "Whether --no-color was passed to code running outside any run (see
+   *output*)."
   (atom false))
+
+(defn- no-color-flag
+  "The atom holding whether the operator passed --no-color: the run's, else
+   unbound-no-color-flag. It is kept apart from the colour decision, which is
+   also off when stdout is merely captured: a captured stdout says nothing
+   about the terminal on stderr, the flag says no decoration at all."
+  []
+  (if *output* (:no-color-flag *output*) unbound-no-color-flag))
 
 (defn disable-colors!
   "Turns off ANSI coloring for the rest of the run (the --no-color flag)."
   []
-  (reset! no-color-flag? true)
-  (reset! colors? false))
+  (reset! (no-color-flag) true))
 
 (defn colors-enabled?
-  "Whether this run writes ANSI colour (see colors? above)."
+  "Whether this run writes ANSI colour: the terminal allows it (see observe)
+   and --no-color was not passed."
   []
-  @colors?)
+  (boolean (and (not @(no-color-flag)) (:color? (output)))))
 
 (defn no-color-requested?
   "Whether the operator asked for no colour with --no-color this run."
   []
-  @no-color-flag?)
+  @(no-color-flag))
 
-(defn strip-colors
-  "Removes ANSI color escapes from a string. fzf --ansi renders colors but
-   returns the selected line without them, so a colored menu label must be
-   matched back to its item by its stripped form."
-  [s]
-  (render/strip-colors s))
+(defn terminal
+  "The briko.terminal/Terminal output decisions are read from: the one
+   with-terminal bound, else briko.terminal/system."
+  []
+  (:terminal (output)))
 
-(defn- visible-width
-  [s]
-  (render/visible-width s))
+(defn stdout-terminal?
+  "Whether stdout is a terminal this run."
+  []
+  (:stdout-terminal? (output)))
 
 (defn context
   "The render context of this run: the active theme, and whether colour is on
@@ -198,33 +205,8 @@
    --no-color) and a theme that permits it. `width` adds the column budget a
    rule or banner fills."
   ([] {:theme (theme/active-theme)
-       :color? (boolean (and @colors? (theme/token :color? true)))})
+       :color? (boolean (and (colors-enabled?) (theme/token :color? true)))})
   ([width] (assoc (context) :width width)))
-
-(defn elide
-  "Shortens s to at most `at` visible columns with a middle ellipsis, so a long
-   value still shows where it begins and ends. A shorter string passes through."
-  [at s]
-  (render/elide at s))
-
-(defn wrap
-  "Word-wraps text to at most `at` columns (default the shared width), breaking on
-   whitespace so long prose reflows cleanly instead of at the terminal's ragged
-   edge. A word longer than the line is left whole rather than split; existing
-   newlines are kept as paragraph breaks."
-  ([text] (wrap text (width)))
-  ([text at]
-   (str/join
-    "\n"
-    (for [para (str/split-lines (str text))]
-      (->> (str/split (str/trim para) #"\s+")
-           (reduce (fn [lines word]
-                     (let [cur (peek lines)]
-                       (if (and cur (<= (+ (visible-width cur) 1 (visible-width word)) at))
-                         (conj (pop lines) (str cur " " word))
-                         (conj lines word))))
-                   [])
-           (str/join "\n"))))))
 
 (defn hanging
   "text after a label, wrapped to at columns with every further line indented
@@ -233,8 +215,8 @@
   (let [lead (str indent label)]
     (if-not at
       (str lead text)
-      (let [pad (apply str (repeat (visible-width lead) \space))
-            [first-line & more] (str/split-lines (wrap text (max 20 (- at (visible-width lead)))))]
+      (let [pad (apply str (repeat (text/columns lead) \space))
+            [first-line & more] (text/wrap text (max 20 (- at (text/columns lead))))]
         (str/join "\n" (cons (str lead first-line) (map #(str pad %) more)))))))
 
 (defn shorten-path
@@ -277,12 +259,20 @@
    with-spinner prints its message once instead."
   false)
 
-(defn- stderr-live?
+(defn stderr-animates?
+  "Whether a line on stderr may be repainted in place this run (see
+   animate?), from the output decisions in effect."
   []
-  (and (not *in-task-list*)
-       (animate? {:stderr-terminal? (terminal? 2)
-             :no-color? (not (str/blank? (System/getenv "NO_COLOR")))
-             :no-color-flag? @no-color-flag?})))
+  (let [{:keys [stderr-terminal? no-color?]} (output)]
+    (animate? {:stderr-terminal? stderr-terminal?
+               :no-color? no-color?
+               :no-color-flag? (no-color-requested?)})))
+
+(defn- stderr-live?
+  "Whether with-spinner animates: stderr may be repainted (see
+   stderr-animates?) and no task list collects what is printed."
+  []
+  (and (not *in-task-list*) (stderr-animates?)))
 
 (defn with-spinner
   "Runs thunk while animating a spinner with the message on stderr, so a slow
@@ -428,27 +418,14 @@
   (print-section-marker)
   (err-println (data-table data)))
 
-(defn- pad
-  [s target]
-  (str s (apply str (repeat (max 0 (- target (visible-width s))) \space))))
-
 (defn table
-  "Renders rows as an aligned text table. `columns` is a seq of [header accessor]
-   pairs; accessor is a keyword (looked up in the row map) or a fn of the row.
-   Each column is padded to its widest visible cell - colour codes excluded, so a
-   colourised value still lines up - and trailing padding is trimmed. Returns the
-   table as a string (header line first); empty rows yield an empty string."
+  "Renders rows as an aligned text table (briko.text/table): `columns` is a
+   seq of [header accessor] pairs, accessor a keyword or a fn of the row.
+   Each column is padded to its widest cell in terminal columns, colour codes
+   excluded, and trailing padding is trimmed. Returns the table as a string,
+   header line first; empty rows yield an empty string."
   [columns rows]
-  (if (empty? rows)
-    ""
-    (let [headers (mapv (comp str first) columns)
-          accessors (mapv second columns)
-          cell (fn [row acc] (str (if (fn? acc) (acc row) (get row acc))))
-          grid (into [headers] (mapv (fn [row] (mapv #(cell row %) accessors)) rows))
-          widths (mapv (fn [i] (apply max (map #(visible-width (nth % i)) grid)))
-                       (range (count headers)))
-          render (fn [cells] (str/trimr (str/join "  " (map pad cells widths))))]
-      (str/join "\n" (map render grid)))))
+  (str/join "\n" (text/table columns rows)))
 
 (defn print-table
   "Prints a titled table: the header row in bold, then each data row. A table with

@@ -5,13 +5,13 @@
   "Every container of a pod counts - init containers, native sidecars and
    ephemeral containers alongside the regular ones - and a rollout whose
    strategy keeps it from completing is refused before it starts."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.workloads :as workloads]))
 
@@ -95,7 +95,7 @@
       (with-redefs [shell/run-with-output (fn [& argv] (swap! commands conj (vec argv)) 0)
                     kubectl/current-context (constantly "ctx")]
         (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
-          {:result result :out (stdout/strip-colors (str out)) :commands @commands})))))
+          {:result result :out (text/strip-escapes (str out)) :commands @commands})))))
 
 (defn- answering
   "A kubectl stub that answers every command with a pod list holding the

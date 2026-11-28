@@ -2,7 +2,9 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.stdout-test
-  (:require [clojure.string]
+  (:require [briko.terminal.fake :as fake]
+            [briko.text :as text]
+            [clojure.string]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.stdout :as stdout]))
 
@@ -37,40 +39,12 @@
     (let [out (stdout/table [["NAME" :name] ["STATUS" :status]]
                             [{:name "a" :status "[31mbad[0m"}
                              {:name "longername" :status "ok"}])
-          lines (clojure.string/split-lines (stdout/strip-colors out))]
+          lines (clojure.string/split-lines (text/strip-escapes out))]
       (is (apply = (map #(clojure.string/index-of %2 %1)
                         ["STATUS" "bad" "ok"] lines))
           "the STATUS column starts at the same offset on every row despite ANSI codes")))
   (testing "no rows render nothing"
     (is (= "" (stdout/table [["A" :a]] [])))))
-
-(deftest elide-test
-  (testing "a value within the width is unchanged"
-    (is (= "short" (stdout/elide 20 "short"))))
-  (testing "a long value is middle-elided to fit, keeping its head and tail"
-    (let [out (stdout/elide 30 "/home/seb/.cache/gitlibs/io.github.metio.gumshoe/abc/cordon.clj")]
-      (is (= 30 (count out)))
-      (is (clojure.string/includes? out "…"))
-      (is (clojure.string/starts-with? out "/home"))
-      (is (clojure.string/ends-with? out ".clj"))))
-  (testing "an astral character at a cut boundary is not split into a lone surrogate"
-    (is (= "🔦…🔦🔦" (stdout/elide 4 "🔦🔦🔦🔦🔦🔦"))
-        "slicing must be on code points, not UTF-16 units")))
-
-(deftest wrap-test
-  (let [prose "the exact kubectl calls are offered as a reproducer below - keep them with the incident notes"]
-    (testing "a long line wraps at word boundaries, each line within the width"
-      (let [lines (clojure.string/split-lines (stdout/wrap prose 40))]
-        (is (> (count lines) 1))
-        (is (every? #(<= (count %) 40) lines))
-        (is (= (clojure.string/split prose #" ")
-               (clojure.string/split (clojure.string/join " " lines) #" "))
-            "no word is split or lost across the wrap")))
-    (testing "text within the width stays on one line"
-      (is (= "short line" (stdout/wrap "short line" 40))))
-    (testing "a single word longer than the width is left whole, not split"
-      (is (= "supercalifragilisticexpialidocious"
-             (stdout/wrap "supercalifragilisticexpialidocious" 10))))))
 
 (deftest shorten-path-test
   (let [home (System/getProperty "user.home")]
@@ -85,25 +59,80 @@
       (is (= "/etc/hosts" (stdout/shorten-path "/etc/hosts"))))))
 
 (deftest choose-width-test
-  (testing "captured output keeps the fixed width, whatever COLUMNS says"
-    (is (= 80 (stdout/choose-width {:live? false :columns "200" :stty "200"})))
+  (testing "captured output keeps the fixed width, whatever the terminal says"
+    (is (= 80 (stdout/choose-width {:live? false :columns 200})))
     (is (= 80 (stdout/choose-width {}))))
-  (testing "a live terminal uses COLUMNS, else stty"
-    (is (= 100 (stdout/choose-width {:live? true :columns "100" :stty "90"})))
-    (is (= 90 (stdout/choose-width {:live? true :columns "" :stty "90"})))
-    (is (= 90 (stdout/choose-width {:live? true :columns "wide" :stty " 90 "}))))
+  (testing "a live terminal uses its columns"
+    (is (= 100 (stdout/choose-width {:live? true :columns 100}))))
   (testing "a live terminal whose size cannot be read gets the fixed width"
     (is (= 80 (stdout/choose-width {:live? true}))))
   (testing "a live width is clamped"
-    (is (= 120 (stdout/choose-width {:live? true :columns "300"})))
-    (is (= 60 (stdout/choose-width {:live? true :columns "20"}))))
+    (is (= 120 (stdout/choose-width {:live? true :columns 300})))
+    (is (= 60 (stdout/choose-width {:live? true :columns 20}))))
   (testing "an explicit override wins everywhere, clamped too"
-    (is (= 100 (stdout/choose-width {:override "100" :live? false})))
-    (is (= 70 (stdout/choose-width {:override "70" :live? true :columns "110"})))
-    (is (= 120 (stdout/choose-width {:override "500"})))
-    (is (= 80 (stdout/choose-width {:override "auto"})) "an unreadable override is ignored")))
+    (is (= 100 (stdout/choose-width {:override 100 :live? false})))
+    (is (= 70 (stdout/choose-width {:override 70 :live? true :columns 110})))
+    (is (= 120 (stdout/choose-width {:override 500})))))
 
-(defn- stderr-of [f]
+(defn- decided
+  "The output decisions on a terminal answering from script."
+  [script]
+  (let [t (fake/terminal script)]
+    (stdout/with-terminal t
+      {:color? (stdout/colors-enabled?)
+       :width (stdout/width)
+       :results-width (stdout/results-wrap-width)
+       :terminal-columns (stdout/terminal-columns)})))
+
+(deftest widths-are-read-through-the-terminal
+  (testing "a terminal on stderr gives COLUMNS, then its size, clamped"
+    (is (= 100 (:width (decided {:tty {:stderr true} :env {"COLUMNS" "100"} :size [40 90]}))))
+    (is (= 90 (:width (decided {:tty {:stderr true} :env {"COLUMNS" "wide"} :size [40 90]}))))
+    (is (= 120 (:width (decided {:tty {:stderr true} :size [40 300]}))))
+    (is (= 300 (:terminal-columns (decided {:tty {:stderr true} :size [40 300]})))
+        "a repainted line fits the real terminal, unclamped"))
+  (testing "captured output keeps the fixed width, whatever COLUMNS says"
+    (is (= 80 (:width (decided {:env {"COLUMNS" "200"} :size [40 200]}))))
+    (is (nil? (:results-width (decided {:tty {:stderr true} :env {"COLUMNS" "200"}})))
+        "captured results are not wrapped"))
+  (testing "GUMSHOE_WIDTH wins wherever output goes, clamped"
+    (is (= 100 (:width (decided {:env {"GUMSHOE_WIDTH" "100"}}))))
+    (is (= 100 (:results-width (decided {:env {"GUMSHOE_WIDTH" "100"}}))))
+    (is (= 70 (:width (decided {:tty {:stderr true} :env {"GUMSHOE_WIDTH" "70" "COLUMNS" "110"}}))))
+    (is (= 80 (:width (decided {:env {"GUMSHOE_WIDTH" "auto"}}))) "an unreadable override is ignored"))
+  (testing "the terminal is read only for what is asked"
+    (let [t (fake/terminal {:tty {:stdout true :stderr true}})]
+      (stdout/with-terminal t (stdout/colors-enabled?))
+      (is (not-any? #{[:window-size]} (fake/calls t)) "colour never asks for the size"))))
+
+(deftest colour-is-read-through-the-terminal
+  (is (true? (:color? (decided {:tty {:stdout true}}))) "a terminal on stdout gets colour")
+  (is (false? (:color? (decided {:tty {:stderr true}}))) "a captured stdout does not")
+  (is (false? (:color? (decided {:tty {:stdout nil}}))) "a stdout that cannot be told does not")
+  (is (false? (:color? (decided {:tty {:stdout true} :env {"NO_COLOR" "1"}}))))
+  (is (true? (:color? (decided {:tty {:stdout true} :env {"NO_COLOR" ""}}))) "an empty NO_COLOR is unset")
+  (is (false? (:color? (decided {:tty {:stdout true} :env {"TERM" "dumb"}}))))
+  (is (true? (:color? (decided {:env {"FORCE_COLOR" "1"}}))) "FORCE_COLOR colours a captured stdout")
+  (is (true? (:color? (decided {:env {"FORCE_COLOR" "1" "NO_COLOR" "1"}}))) "FORCE_COLOR wins over NO_COLOR")
+  (is (false? (stdout/with-terminal (fake/terminal {:env {"FORCE_COLOR" "1"}})
+                (stdout/disable-colors!)
+                (stdout/colors-enabled?)))
+      "--no-color wins over everything"))
+
+(deftest a-run-reads-the-terminal-once
+  (let [t (fake/terminal {:tty {:stdout true}})]
+    (stdout/with-terminal t
+      (stdout/with-run-terminal
+        (stdout/disable-colors!)
+        (stdout/colors-enabled?))
+      (is (true? (stdout/no-color-requested?)) "a run started inside another shares its decisions"))
+    (is (= (fake/calls (doto (fake/terminal {:tty {:stdout true}}) stdout/observe))
+           (fake/calls t))
+        "the terminal is asked what one observation asks")))
+
+(defn- stderr-of
+  "What f prints on stderr."
+  [f]
   (let [err (java.io.StringWriter.)]
     (binding [*err* err] (f))
     (str err)))
@@ -112,8 +141,8 @@
   (doseq [w [60 80 117]]
     (binding [stdout/*width* w]
       (is (= w (count (clojure.string/trimr (stderr-of stdout/print-section-marker)))) (str "marker at " w))
-      (is (= w (#'stdout/visible-width (clojure.string/trimr (stderr-of #(stdout/print-section "Findings"))))) (str "section at " w))
-      (is (every? #(<= (#'stdout/visible-width %) w)
+      (is (= w (text/columns (clojure.string/trimr (stderr-of #(stdout/print-section "Findings"))))) (str "section at " w))
+      (is (every? #(<= (text/columns %) w)
                   (clojure.string/split-lines (stderr-of #(stdout/print-section (apply str (repeat 200 "x"))))))
           "a long title is elided within the width"))))
 
@@ -137,10 +166,9 @@
     (is (false? (stdout/animate? {:stderr-terminal? true :no-color-flag? true}))))
   (testing "off a live stderr the message is printed once, with no carriage-return frames"
     (let [err (java.io.StringWriter.)
-          result (with-redefs-fn {#'stdout/stderr-live? (constantly false)
-                                  #'stdout/colors? (atom true)}
-                   (fn [] (binding [*err* err]
-                            (stdout/with-spinner "listing pods" #(do (Thread/sleep 250) :done)))))]
+          result (stdout/with-terminal (fake/terminal {:env {"FORCE_COLOR" "1"} :tty {:stdout true}})
+                   (binding [*err* err]
+                     (stdout/with-spinner "listing pods" #(do (Thread/sleep 250) :done))))]
       (is (= :done result))
       (is (= "listing pods\n" (str err)))
       (is (not (clojure.string/includes? (str err) "\r"))))))
@@ -174,10 +202,12 @@
    and width settings."
   #{#'stdout/fixed-width #'stdout/choose-width #'stdout/*width* #'stdout/width
     #'stdout/results-wrap-width #'stdout/disable-colors! #'stdout/colors-enabled?
-    #'stdout/no-color-requested? #'stdout/strip-colors #'stdout/elide #'stdout/wrap
+    #'stdout/no-color-requested? #'stdout/with-terminal #'stdout/observe #'stdout/terminal
+    #'stdout/with-run-terminal #'stdout/call-with-run-terminal
+    #'stdout/stdout-terminal? #'stdout/stderr-animates? #'stdout/*output*
     #'stdout/hanging #'stdout/shorten-path #'stdout/red #'stdout/green #'stdout/yellow
     #'stdout/blue #'stdout/bold #'stdout/animate? #'stdout/data-table #'stdout/table #'stdout/context
-    #'stdout/*in-task-list* #'stdout/choose-terminal-columns #'stdout/terminal-columns
+    #'stdout/*in-task-list* #'stdout/terminal-columns
     #'stdout/unknown-terminal-columns})
 
 (deftest every-public-helper-is-classified

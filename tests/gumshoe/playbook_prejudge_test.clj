@@ -7,7 +7,8 @@
    change unless a waiting pause comes before it. A later step is judged
    when the run reaches it. The world here is an atom the steps' effects
    change, so a refusal reads what an earlier step did."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
@@ -17,7 +18,6 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.playbook :as playbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]))
 
 ;; --- a node the steps cordon and uncordon ------------------------------------------------
@@ -86,7 +86,7 @@
                                          :confirm {:action "maintain the node"}
                                          :steps (mapv (fn [step] (dissoc step ::apply)) steps)}
                                         "w-1" (or opts {}) nil))))]
-    {:result result :out (stdout/strip-colors (str out)) :asked @asked :applied @applied :world @world}))
+    {:result result :out (text/strip-escapes (str out)) :asked @asked :applied @applied :world @world}))
 
 ;; --- which steps are judged before the confirmation ----------------------------------
 

@@ -4,7 +4,7 @@
 {:advertised-meanwhile
  {:result false,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
    "refusing: BGP advertises 10.21.2.70 in VNI 4208 on upward-cobra.srv.g60.bastelgenosse.de, so the VTEP is live and the rows naming it are correct - nothing was deleted"
    "❌ the change was confirmed but its precondition no longer holds - aborting before any action"],
@@ -25,7 +25,7 @@
  :dry-run
  {:result true,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
    "────────────────────────────────────────────────────────────────────────────────"
    "  🔍 DRY RUN - nothing will be changed"
@@ -62,9 +62,9 @@
  :incident
  {:result true,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
-   "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+   "── ⚡ Action ───────────────────────────────────────────────────────────────────"
    "  secure-emu.srv.g60.bastelgenosse.de: clear the rows naming 10.21.2.70"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 dst 10.21.2.70 self"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 vlan 1 master"
@@ -86,7 +86,7 @@
    "  ▸ ssh upward-cobra.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:20 dev lo.4208 dst 10.21.2.70 self"
    "  ▸ ssh upward-cobra.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:20 dev lo.4208 vlan 1 master"
    "  ▸ ssh upward-cobra.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:20 dev lo.4208 master"
-   "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+   "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
    "  ✅ verified: no learned fdb row on secure-emu.srv.g60.bastelgenosse.de names 10.21.2.70, and evpn-orphan-fdb and evpn-fdb-conflict report none for it"
    "  ✅ verified: no learned fdb row on upward-cobra.srv.g60.bastelgenosse.de names 10.21.2.70, and evpn-orphan-fdb and evpn-fdb-conflict report none for it"],
   :banner "DONE - applied and verified",
@@ -286,7 +286,7 @@
  :live-vtep
  {:result false,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.71"
    "refusing: BGP advertises 10.21.2.71 in VNI 4208 on upward-cobra.srv.g60.bastelgenosse.de, so the VTEP is live and the rows naming it are correct - nothing was deleted"],
   :banner
@@ -297,7 +297,7 @@
  :no-hosts
  {:result false,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "❌ no fabric hosts - pass --hosts or set :evpn :hosts in env.edn"],
   :banner "FAILED - read the messages above; nothing was changed",
   :asked nil,
@@ -306,7 +306,7 @@
  :rows-changed-meanwhile
  {:result false,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
    "refusing: the rows naming 10.21.2.70 on upward-cobra.srv.g60.bastelgenosse.de are no longer the ones confirmed, or can no longer be judged - nothing was deleted; run the book again to see them as they are now"
    "❌ the change was confirmed but its precondition no longer holds - aborting before any action"],
@@ -327,9 +327,9 @@
  :single-host
  {:result true,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
-   "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+   "── ⚡ Action ───────────────────────────────────────────────────────────────────"
    "  secure-emu.srv.g60.bastelgenosse.de: clear the rows naming 10.21.2.70"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 dst 10.21.2.70 self"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 vlan 1 master"
@@ -342,7 +342,7 @@
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:02 dev lo.4208 master"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:0b dev lo.4208 dst 10.21.2.70 self"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:0b dev lo.4208 vlan 1 master"
-   "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+   "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
    "  ✅ verified: no learned fdb row on secure-emu.srv.g60.bastelgenosse.de names 10.21.2.70, and evpn-orphan-fdb and evpn-fdb-conflict report none for it"],
   :banner "DONE - applied and verified",
   :asked
@@ -463,9 +463,9 @@
  :unread-count
  {:result true,
   :out
-  ["── 🔌 Fabric ────────────────────────────────────────────────────────────────────"
+  ["── 🔌 Fabric ───────────────────────────────────────────────────────────────────"
    "▸ VTEP: 10.21.2.70"
-   "── ⚡ Action ────────────────────────────────────────────────────────────────────"
+   "── ⚡ Action ───────────────────────────────────────────────────────────────────"
    "  secure-emu.srv.g60.bastelgenosse.de: clear the rows naming 10.21.2.70"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 dst 10.21.2.70 self"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:15:09:01 dev lo.4201 vlan 1 master"
@@ -478,7 +478,7 @@
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:02 dev lo.4208 master"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:0b dev lo.4208 dst 10.21.2.70 self"
    "  ▸ ssh secure-emu.srv.g60.bastelgenosse.de -- sudo -n bridge fdb del 02:00:0a:18:00:0b dev lo.4208 vlan 1 master"
-   "── 🔎 Post-check ────────────────────────────────────────────────────────────────"
+   "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
    "  ✅ verified: no learned fdb row on secure-emu.srv.g60.bastelgenosse.de names 10.21.2.70, and evpn-orphan-fdb and evpn-fdb-conflict report none for it"],
   :banner "DONE - applied and verified",
   :asked
