@@ -37,6 +37,7 @@
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
             [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]
             [gumshoe.watch :as watch]))
 
@@ -246,8 +247,6 @@
     (with-redefs-fn
       {#'storage/resize-preflights (atom (if preflight [preflight] []))
        #'watch/resize-watcher-builders (atom [])
-       #'shell/execute (fn [& argv] (shell! nil argv))
-       #'shell/execute-with-stdin (fn [stdin & argv] (shell! stdin argv))
        ;; run-with-output streams what the command prints, where execute
        ;; captures it: the command inherits both streams
        #'shell/run-with-output (fn [& argv]
@@ -276,7 +275,9 @@
       (fn []
         (let [result (binding [*out* out *err* err
                                outcome/*record* record
-                               flow/*dry-run* (boolean dry-run?)]
+                               flow/*dry-run* (boolean dry-run?)
+                               shell/*runner* (commands/answering (fn [& argv] (shell! nil argv))
+                                                                  (fn [stdin & argv] (shell! stdin argv)))]
                        (attempt (fn [] ((:action config) opts {:announcement-data nil}))))
               {:keys [tone text]} (outcome/banner {:changes? true
                                                    :dry-run? (boolean dry-run?)

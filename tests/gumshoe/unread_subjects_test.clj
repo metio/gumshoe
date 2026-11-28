@@ -13,7 +13,8 @@
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
-            [gumshoe.subject :as subject]))
+            [gumshoe.subject :as subject]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private refused
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 192.0.2.1:6443: i/o timeout"})
@@ -31,9 +32,9 @@
   "investigate! from Node n1 against kubectl answering through execute,
    keeping the trail off the disk."
   [execute]
-  (with-redefs [shell/execute execute
-                investigation/save-trail! (fn [& _] nil)]
-    (captured #(investigation/investigate! "ctx" (subject/subject "Node" nil "n1")))))
+  (shell/with-runner (commands/answering execute)
+    (with-redefs [investigation/save-trail! (fn [& _] nil)]
+      (captured #(investigation/investigate! "ctx" (subject/subject "Node" nil "n1"))))))
 
 (deftest a-subject-whose-read-did-not-answer-is-unread-and-fails
   (let [{:keys [result out]} (investigate (fn [& _] refused))]
@@ -59,12 +60,12 @@
   (let [config (binding [runbook/*loading* true] (load-file "runbooks/etcd/get_value.clj"))
         commands (atom [])
         streamed (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv))
-                  shell/run-with-output (fn [& argv] (swap! streamed conj (vec argv)) 0)
-                  kubectl/current-context (constantly "ctx")
-                  select/pick (fn [& _] "kube-system/etcd-a")]
-      (merge (captured #((:action config) opts {}))
-             {:commands @commands :streamed @streamed}))))
+    (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv)))
+      (with-redefs [shell/run-with-output (fn [& argv] (swap! streamed conj (vec argv)) 0)
+                    kubectl/current-context (constantly "ctx")
+                    select/pick (fn [& _] "kube-system/etcd-a")]
+        (merge (captured #((:action config) opts {}))
+               {:commands @commands :streamed @streamed})))))
 
 (defn- listing? [argv] (some #{"--from-key"} argv))
 
@@ -94,7 +95,7 @@
     (is (str/includes? out "could not read the etcd key /registry/x"))))
 
 (deftest etcdctl-lines-tells-a-failed-read-from-an-empty-one
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out "a\n\nb\n" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "a\n\nb\n" :err ""}))
     (is (= {:lines ["a" "b"]} (etcd/etcdctl-lines "ctx" "ns" "pod" "get" "a"))))
-  (with-redefs [shell/execute (fn [& _] {:exit 2 :out "" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 2 :out "" :err ""}))
     (is (= {:unread "etcdctl exited with 2"} (etcd/etcdctl-lines "ctx" "ns" "pod" "get" "a")))))

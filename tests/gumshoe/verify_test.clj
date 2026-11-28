@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (deftest eventually-test
@@ -103,7 +104,7 @@
   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)] (f)))
 
 (deftest a-read-that-did-not-answer-never-verifies-a-check
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"}))
     (testing "a hard check fails at its timeout and names the read that did not answer"
       (let [err (java.io.StringWriter.)]
         (binding [*out* (java.io.StringWriter.) *err* err]
@@ -123,11 +124,11 @@
         (is (clojure.string/includes? (str err) "could not confirm"))))))
 
 (deftest a-read-that-answered-not-found-verifies-an-absence
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): nodes \"n1\" not found"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): nodes \"n1\" not found"}))
     (is (true? (quietly #(verify/eventually (node-absent-check)))))))
 
 (deftest a-check-reads-strictly-only-while-it-runs
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (testing "the watch and abort samplers read lax, as outside a check"
       (let [watched (atom [])]
         (quietly #(verify/eventually {:description "x" :timeout 1 :interval 0 :soft? true
@@ -154,7 +155,7 @@
   (is (false? (verify/object-holds? nil nil?))))
 
 (deftest attempt-judges-a-check-as-eventually-does
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (is (= "kubectl get did not answer: Unable to connect to the server"
            (verify/attempt #(nil? (kubectl/get-cluster-resource "ctx" "nodes" "n1"))))
         "a strict read that did not answer is named, not counted as nil"))

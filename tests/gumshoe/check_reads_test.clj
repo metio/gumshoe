@@ -19,6 +19,7 @@
             [gumshoe.steps.nodes :as nodes]
             [gumshoe.steps.objects :as objects]
             [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.jaas :as jaas]
             [gumshoe.velero.action-books :as velero-books]
             [gumshoe.verify :as verify]
@@ -45,7 +46,7 @@
   @(requiring-resolve sym))
 
 (deftest absence-checks-do-not-hold-on-an-unanswered-read
-  (with-redefs [shell/execute unanswered]
+  (shell/with-runner (commands/answering unanswered)
     (testing "uncordon: the node is schedulable"
       (is (false? (verified? (nodes/schedulable-check "ctx" "n1")))))
     (testing "remove-taint: the taint is gone"
@@ -71,10 +72,10 @@
                                                       "pg-1"))}))))))
 
 (deftest absence-checks-hold-on-not-found
-  (with-redefs [shell/execute (fn [& argv]
-                                (if (some #{"--ignore-not-found"} argv)
-                                  {:exit 0 :out "" :err ""}
-                                  {:exit 1 :out "" :err "Error from server (NotFound): orders.acme.cert-manager.io \"order-1\" not found"}))]
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (if (some #{"--ignore-not-found"} argv)
+                                             {:exit 0 :out "" :err ""}
+                                             {:exit 1 :out "" :err "Error from server (NotFound): orders.acme.cert-manager.io \"order-1\" not found"})))
     (testing "orders/recreate: an order that is gone is cleared"
       (is (true? (verified? (first ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks)
                                     "ctx" ["web/order-1"]))))))))
@@ -94,7 +95,7 @@
 
 (defn- holds-against
   [object check]
-  (with-redefs [shell/execute (answering object)]
+  (shell/with-runner (commands/answering (answering object))
     (verified? check)))
 
 (defn- load-spec
@@ -143,15 +144,15 @@
 (deftest a-deletion-holds-only-on-a-read-that-answered-not-found
   (testing "orders/recreate: an order the read did not find is confirmed gone even outside eventually"
     (let [[check] ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks) "ctx" ["web/order-1"])]
-      (with-redefs [shell/execute unanswered]
+      (shell/with-runner (commands/answering unanswered)
         (is (false? ((:check check))) "a lax read that did not answer"))
-      (with-redefs [shell/execute (answering nil)]
+      (shell/with-runner (commands/answering (answering nil))
         (is (true? ((:check check)))))))
   (testing "velero delete_backup: the Backup is gone"
     (let [[check] ((:verify velero-books/delete-backup)
                    {:context "ctx" :target "velero/daily-1" :uid "uid-1"
                     :ref {:type "backups.velero.io" :namespace "velero" :name "daily-1"}})]
-      (with-redefs [shell/execute unanswered]
+      (shell/with-runner (commands/answering unanswered)
         (is (false? ((:check check))) "a lax read that did not answer"))
       (is (false? (holds-against {:metadata {:name "daily-1"}} check)))
       (is (true? (holds-against nil check))))))
@@ -160,15 +161,15 @@
   (let [connection {:host "mgr-1"}
         check-of (fn [] (let [{:keys [ok? doc]} (ceph/ceph-json-result connection "crash" "ls-new")]
                           (and ok? (empty? doc))))]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (is (= ["ceph" "crash" "ls-new" "--format" "json"] (take-last 5 argv)))
-                                  {:exit 255 :out "" :err "ssh: connect to host mgr-1: Connection refused"})]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (is (= ["ceph" "crash" "ls-new" "--format" "json"] (take-last 5 argv)))
+                                             {:exit 255 :out "" :err "ssh: connect to host mgr-1: Connection refused"}))
       (is (= {:ok? false :doc nil} (ceph/ceph-json-result connection "crash" "ls-new")))
       (is (false? (check-of))))
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "[]" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "[]" :err ""}))
       (is (= {:ok? true :doc []} (ceph/ceph-json-result connection "crash" "ls-new")))
       (is (true? (check-of))))
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "[{\"crash_id\":\"c1\"}]" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "[{\"crash_id\":\"c1\"}]" :err ""}))
       (is (false? (check-of))))))
 
 (deftest every-library-post-check-fails-closed

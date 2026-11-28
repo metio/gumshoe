@@ -10,6 +10,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.prometheus :as prometheus]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private prometheus
@@ -49,7 +50,7 @@
 (defn- verdicts
   "Each non-soft post-check attempted once against the cluster."
   [state]
-  (with-redefs [shell/execute (cluster state)]
+  (shell/with-runner (commands/answering (cluster state))
     (mapv #(verify/attempt (:check %))
           (rest (prometheus/resize-checks "ctx" "cluster" "monitoring" "k8s" "20Gi" [{:pvc "prometheus-k8s-db-prometheus-k8s-0"}])))))
 
@@ -94,7 +95,7 @@
 
 (deftest the-statefulsets-are-read-in-the-namespace-by-the-operator-label
   (let [seen (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! seen conj (vec argv)) {:exit 0 :out "{\"items\":[]}" :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! seen conj (vec argv)) {:exit 0 :out "{\"items\":[]}" :err ""}))
       (prometheus/statefulsets-of "ctx" "monitoring" "k8s"))
     (is (some #{"--namespace=monitoring"} (first @seen)))
     (is (some #{"--selector=operator.prometheus.io/name=k8s"} (first @seen)))))

@@ -10,6 +10,7 @@
             [gumshoe.detectives.ceph :as detectives]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.ceph :as tools-ceph]))
 
 (defn- summaries
@@ -206,31 +207,31 @@
 
 (deftest unarchived-crashes-tell-an-empty-answer-from-none
   (testing "an answered list is the crashes"
-    (with-redefs [shell/execute (answering {:exit 0 :out "[{\"crash_id\":\"c1\",\"entity\":\"osd.3\"}]" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out "[{\"crash_id\":\"c1\",\"entity\":\"osd.3\"}]" :err ""}))
       (is (= {:crashes [{:crash_id "c1" :entity "osd.3"}]} (ceph/unarchived-crashes {:host "h"})))))
   (testing "an answered empty list is no crash"
-    (with-redefs [shell/execute (answering {:exit 0 :out "[]" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out "[]" :err ""}))
       (is (= {:crashes []} (ceph/unarchived-crashes {:host "h"})))))
   (testing "a command that failed is unread, with what it said"
-    (with-redefs [shell/execute (answering {:exit 1 :out "" :err "Error initializing cluster client\n"})]
+    (shell/with-runner (commands/answering (answering {:exit 1 :out "" :err "Error initializing cluster client\n"}))
       (is (= {:unread "ceph crash ls-new failed: Error initializing cluster client"}
              (ceph/unarchived-crashes {:host "h"})))))
   (testing "a failure that said nothing names its exit code"
-    (with-redefs [shell/execute (answering {:exit 255 :out "" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 255 :out "" :err ""}))
       (is (= {:unread "ceph crash ls-new failed: exit 255"} (ceph/unarchived-crashes {:host "h"})))))
   (testing "a clean exit without output is no answer"
-    (with-redefs [shell/execute (answering {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out "" :err ""}))
       (is (= {:unread "ceph crash ls-new answered nothing a crash list parses from"}
              (ceph/unarchived-crashes {:host "h"})))))
   (testing "output that does not parse is no answer"
-    (with-redefs [shell/execute (answering {:exit 0 :out "{not json" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out "{not json" :err ""}))
       (is (contains? (ceph/unarchived-crashes {:host "h"}) :unread))))
   (testing "a document that is not a list is no answer"
-    (with-redefs [shell/execute (answering {:exit 0 :out "{\"crash_id\":\"c1\"}" :err ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out "{\"crash_id\":\"c1\"}" :err ""}))
       (is (contains? (ceph/unarchived-crashes {:host "h"}) :unread))))
   (testing "the read runs ceph crash ls-new as JSON in the connection's mode"
     (let [seen (atom nil)]
-      (with-redefs [shell/execute (fn [& argv] (reset! seen (vec argv)) {:exit 0 :out "[]" :err ""})]
+      (shell/with-runner (commands/answering (fn [& argv] (reset! seen (vec argv)) {:exit 0 :out "[]" :err ""}))
         (binding [ssh/*user-config* nil]
           (ceph/unarchived-crashes {:host "h" :cephadm-shell? true})))
       (is (= ["sudo" "cephadm" "shell" "--" "ceph" "crash" "ls-new" "--format" "json"]
@@ -267,14 +268,14 @@
   (fn [& _] (merge {:exit 0 :out "" :err ""} result)))
 
 (deftest health-result-test
-  (with-redefs [shell/execute (answering {:out "{\"health\":{\"status\":\"HEALTH_WARN\"}}"})]
+  (shell/with-runner (commands/answering (answering {:out "{\"health\":{\"status\":\"HEALTH_WARN\"}}"}))
     (is (= {:ok? true :status "HEALTH_WARN"} (ceph/health-result {:host "ceph-1"}))))
   (testing "a command that did not answer is not ok?"
-    (with-redefs [shell/execute (answering {:exit 255 :out ""})]
+    (shell/with-runner (commands/answering (answering {:exit 255 :out ""}))
       (is (not (:ok? (ceph/health-result {:host "ceph-1"})))))
-    (with-redefs [shell/execute (answering {:out "mgr restarting"})]
+    (shell/with-runner (commands/answering (answering {:out "mgr restarting"}))
       (is (not (:ok? (ceph/health-result {:host "ceph-1"})))))
-    (with-redefs [shell/execute (answering {:out "{\"fsid\":\"x\"}"})]
+    (shell/with-runner (commands/answering (answering {:out "{\"fsid\":\"x\"}"}))
       (is (not (:ok? (ceph/health-result {:host "ceph-1"}))) "a status without health"))))
 
 (deftest healthy-enough-test
@@ -313,18 +314,18 @@
   (let [streamed (atom [])
         asked (atom 0)
         health-read? (fn [args] (and (some #{"status"} args) (some #{"json"} args)))]
-    (with-redefs [ssh/check-connection? (constantly true)
-                  shell/execute (fn [& args]
-                                  (if (health-read? args)
-                                    ((answering status-result))
-                                    ((answering {:out "dump"}))))
-                  shell/run-with-output (fn [& args] (swap! streamed conj (vec args)) 0)
-                  gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)
-                  babashka.fs/create-dirs (fn [& _] nil)
-                  spit (fn [& _] nil)]
-      (let [result (with-out-str-and-err
-                     #((:action upgrade-book) {:host "ceph-1.example.org" :target-version "17.2.9"} {}))]
-        {:result result :streamed @streamed :asked @asked}))))
+    (shell/with-runner (commands/answering (fn [& args]
+                                             (if (health-read? args)
+                                               ((answering status-result))
+                                               ((answering {:out "dump"})))))
+      (with-redefs [ssh/check-connection? (constantly true)
+                    shell/run-with-output (fn [& args] (swap! streamed conj (vec args)) 0)
+                    gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)
+                    babashka.fs/create-dirs (fn [& _] nil)
+                    spit (fn [& _] nil)]
+        (let [result (with-out-str-and-err
+                       #((:action upgrade-book) {:host "ceph-1.example.org" :target-version "17.2.9"} {}))]
+          {:result result :streamed @streamed :asked @asked})))))
 
 (deftest upgrade-refuses-a-cluster-whose-health-was-not-read-test
   (doseq [[label result] [["ssh failed" {:exit 255 :out ""}]
@@ -354,16 +355,16 @@
         asked (atom 0)
         health-read? (fn [args] (and (some #{"status"} args) (some #{"json"} args)))
         other {:out (str "{\"osds\":[{\"osd\":1,\"in\":1,\"up\":1},{\"osd\":2,\"in\":1,\"up\":1}]}")}]
-    (with-redefs [ssh/check-connection? (constantly true)
-                  ceph/daemons (constantly [{:daemon_name "osd.1" :status_desc "running"}])
-                  ceph/daemon-list (constantly {:daemons [{:daemon_name "osd.1" :status_desc "running"}]})
-                  shell/execute (fn [& args]
-                                  (if (health-read? args) ((answering status-result)) ((answering other))))
-                  shell/run-with-output (fn [& _] 0)
-                  gumshoe.interact/choose-one (fn [_ _ provided] provided)
-                  gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)]
-      {:result (with-out-str-and-err #((:action book) opts {}))
-       :asked @asked})))
+    (shell/with-runner (commands/answering (fn [& args]
+                                             (if (health-read? args) ((answering status-result)) ((answering other)))))
+      (with-redefs [ssh/check-connection? (constantly true)
+                    ceph/daemons (constantly [{:daemon_name "osd.1" :status_desc "running"}])
+                    ceph/daemon-list (constantly {:daemons [{:daemon_name "osd.1" :status_desc "running"}]})
+                    shell/run-with-output (fn [& _] 0)
+                    gumshoe.interact/choose-one (fn [_ _ provided] provided)
+                    gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)]
+        {:result (with-out-str-and-err #((:action book) opts {}))
+         :asked @asked}))))
 
 (deftest single-changes-refuse-an-unread-health-status-test
   (doseq [[path opts] [["tools/ceph/runbooks/restart_daemon.clj" {:host "ceph-1" :daemon "osd.1"}]

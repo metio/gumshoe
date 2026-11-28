@@ -17,7 +17,8 @@
             [gumshoe.dns :as dns]
             [gumshoe.mail :as mail]
             [gumshoe.reads.result :as result]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- answered
   "A DNS read that answered with these records; none is :absent."
@@ -44,31 +45,31 @@
 ;; --- status ---------------------------------------------------------------------
 
 (deftest a-noerror-response-answers-its-records
-  (with-redefs [shell/execute (answering {:exit 0 :out (response "NOERROR"
-                                                                 "example.org.\t300\tIN\tA\t203.0.113.1"
-                                                                 "example.org.\t300\tIN\tA\t203.0.113.2")})]
+  (shell/with-runner (commands/answering (answering {:exit 0 :out (response "NOERROR"
+                                                                            "example.org.\t300\tIN\tA\t203.0.113.1"
+                                                                            "example.org.\t300\tIN\tA\t203.0.113.2")}))
     (is (= ["203.0.113.1" "203.0.113.2"] (dns/query {:server "ns"} "A" "example.org")))))
 
 (deftest a-noerror-response-without-records-answers-empty
-  (with-redefs [shell/execute (answering {:exit 0 :out (response "NOERROR")})]
+  (shell/with-runner (commands/answering (answering {:exit 0 :out (response "NOERROR")}))
     (is (= [] (dns/query {:server "ns"} "TXT" "example.org")))))
 
 (deftest an-nxdomain-response-answers-empty
-  (with-redefs [shell/execute (answering {:exit 0 :out (response "NXDOMAIN")})]
+  (shell/with-runner (commands/answering (answering {:exit 0 :out (response "NXDOMAIN")}))
     (is (= [] (dns/query {:server "ns"} "TXT" "_dmarc.example.org")))))
 
 (deftest a-failing-server-does-not-answer
   (doseq [status ["SERVFAIL" "REFUSED" "FORMERR" "NOTIMP" "NOTAUTH"]]
     (testing status
-      (with-redefs [shell/execute (answering {:exit 0 :out (response status)})]
+      (shell/with-runner (commands/answering (answering {:exit 0 :out (response status)}))
         (is (nil? (dns/query {:server "ns"} "NS" "example.org")))))))
 
 (deftest a-run-without-a-response-header-does-not-answer
   (testing "dig exits 0 yet prints no header: nothing tells what the server said"
-    (with-redefs [shell/execute (answering {:exit 0 :out ""})]
+    (shell/with-runner (commands/answering (answering {:exit 0 :out ""}))
       (is (nil? (dns/query {:server "ns"} "A" "example.org")))))
   (testing "dig failed"
-    (with-redefs [shell/execute (answering {:exit 9 :out ";; communications error to 192.0.2.1#53: timed out\n"})]
+    (shell/with-runner (commands/answering (answering {:exit 9 :out ";; communications error to 192.0.2.1#53: timed out\n"}))
       (is (nil? (dns/query {:server "ns"} "A" "example.org"))))))
 
 (deftest the-last-header-is-the-answer-kept
@@ -97,7 +98,7 @@
     (testing (pr-str name)
       (is (nil? (dns/dig-args {:server "ns"} "A" name)))
       (let [calls (atom 0)]
-        (with-redefs [shell/execute (fn [& _] (swap! calls inc) {:exit 0 :out (response "NOERROR")})]
+        (shell/with-runner (commands/answering (fn [& _] (swap! calls inc) {:exit 0 :out (response "NOERROR")}))
           (is (nil? (dns/query {:server "ns"} "A" name)) "no answer was obtained")
           (is (zero? @calls) "dig never ran"))))))
 
@@ -116,7 +117,7 @@
 ;; --- the collected evidence -----------------------------------------------------
 
 (deftest an-unanswered-ns-query-leaves-every-nameserver-read-unanswered
-  (with-redefs [shell/execute (answering {:exit 9 :out ""})]
+  (shell/with-runner (commands/answering (answering {:exit 9 :out ""}))
     (let [evidence (binding [*err* (java.io.StringWriter.)]
                      (dns/collect-evidence! {:server "192.0.2.53" :zone "example.org" :probes ["www.example.org"]}))]
       (is (result/unread? (get evidence "nameservers")))
@@ -134,7 +135,7 @@
                               (detective/run-detectives checks evidence))))))))))
 
 (deftest a-servfail-on-the-ns-query-is-no-zone-without-nameservers
-  (with-redefs [shell/execute (answering {:exit 0 :out (response "SERVFAIL")})]
+  (shell/with-runner (commands/answering (answering {:exit 0 :out (response "SERVFAIL")}))
     (let [evidence (binding [*err* (java.io.StringWriter.)]
                      (dns/collect-evidence! {:server "192.0.2.53" :zone "example.org" :probes []}))]
       (is (result/unread? (get evidence "nameservers")))

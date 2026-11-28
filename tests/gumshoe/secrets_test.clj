@@ -6,7 +6,9 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.config :as config]
             [gumshoe.promql]
-            [gumshoe.secrets :as secrets]))
+            [gumshoe.secrets :as secrets]
+            [gumshoe.shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- with-secrets
   "Runs f with the :secrets config fixed to the given map."
@@ -154,6 +156,6 @@
       (is (nil? (:find-path provider)) "no provider picks a path by substring itself"))))
 
 (deftest pasejo-picks-the-host-segment-from-its-listing
-  (with-redefs [gumshoe.shell/stdout-of (fn [& _] "api/data.example.com\napi/a.example.com\n")]
+  (gumshoe.shell/with-runner (commands/answering (fn [& _] {:out "api/data.example.com\napi/a.example.com\n"}))
     (is (= "api/a.example.com" (secrets/choose-path secrets/pasejo "a.example.com")))
     (is (nil? (secrets/choose-path secrets/pasejo "ta.example.com")))))

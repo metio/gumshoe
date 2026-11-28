@@ -21,7 +21,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.phpstack :as phpstack]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- fixture
   [file]
@@ -73,10 +74,10 @@
 
 (defn- collect
   [containers execs]
-  (with-redefs [shell/execute (fake-cluster containers execs)
-                stdout/print-section (fn [& _])
-                stdout/err-println (fn [& _])]
-    (phpstack/collect-evidence! "ctx" "moodle")))
+  (shell/with-runner (commands/answering (fake-cluster containers execs))
+    (with-redefs [stdout/print-section (fn [& _])
+                  stdout/err-println (fn [& _])]
+      (phpstack/collect-evidence! "ctx" "moodle"))))
 
 (defn- judge
   "The upload-limits check as a report shows it: whether it counts as unread,
@@ -190,9 +191,9 @@
           "a chain judged on one side only must not read as a pass"))))
 
 (deftest an-exec-is-only-an-answer-when-it-exited-cleanly
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "partial" :err "boom"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "partial" :err "boom"}))
     (is (nil? (kubectl/exec-answer "ctx" "ns" "pod" "c" ["nginx" "-T"]))))
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out "  dump\n" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "  dump\n" :err ""}))
     (is (= "dump" (kubectl/exec-answer "ctx" "ns" "pod" "c" ["nginx" "-T"])))))
 
 (deftest an-nginx-dump-is-recognised-by-its-file-headers

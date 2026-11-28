@@ -23,7 +23,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.ssh :as ssh]))
+            [gumshoe.ssh :as ssh]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private emu "secure-emu.srv.example")
 (def ^:private cobra "upward-cobra.srv.example")
@@ -127,13 +128,12 @@
   [hosts vnis opts]
   (let [seen (atom [])]
     {:evidence (binding [ssh/*user-config* nil]
-                 (with-redefs [shell/execute
-                               (fn [& args]
-                                 (let [argv (vec (flatten args))
-                                       [host & command] (rest (drop-while #(not= "--" %) argv))
-                                       command (mapv unquoted command)]
-                                   (swap! seen conj [host command])
-                                   (answer (get hosts host) command)))]
+                 (shell/with-runner (commands/answering (fn [& args]
+                                                          (let [argv (vec (flatten args))
+                                                                [host & command] (rest (drop-while #(not= "--" %) argv))
+                                                                command (mapv unquoted command)]
+                                                            (swap! seen conj [host command])
+                                                            (answer (get hosts host) command))))
                    (evpn/collect-evidence! (evpn/connections (keys hosts) {}) vnis opts)))
      :seen @seen}))
 

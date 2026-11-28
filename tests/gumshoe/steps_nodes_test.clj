@@ -7,7 +7,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.shell :as shell]
-            [gumshoe.steps.nodes :as nodes]))
+            [gumshoe.steps.nodes :as nodes]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest the-maintenance-recovery-names-the-state-the-node-is-left-in
   (doseq [[why state expected]
@@ -60,7 +61,7 @@
            ["a node read that does not answer" nil pods
             {:unread "the read of node n1 did not answer"}]]]
     (testing why
-      (with-redefs [shell/execute (answering node pod-list)]
+      (shell/with-runner (commands/answering (answering node pod-list))
         (binding [kubectl/*strict-reads* true]
           (is (= expected (nodes/node-state "ctx" "n1"))))))))
 

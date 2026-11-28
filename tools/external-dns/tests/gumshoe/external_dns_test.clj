@@ -8,7 +8,8 @@
             [gumshoe.detectives.external-dns :as external-dns-detectives]
             [gumshoe.dns :as dns]
             [gumshoe.external-dns :as external-dns]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- summaries
   [findings]
@@ -63,12 +64,12 @@
   "The evidence collected against a cluster that answers each kubectl get
    with (answer type), every DNS query answering one address."
   [answer]
-  (with-redefs [shell/execute (fn [& argv]
-                                (let [type (second (drop-while #(not= "get" %) argv))]
-                                  (answer type)))
-                dns/query (fn [& _] ["192.0.2.1"])]
-    (binding [*err* (java.io.StringWriter.)]
-      (external-dns/collect-evidence! "ctx" "dns.example.org"))))
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (let [type (second (drop-while #(not= "get" %) argv))]
+                                             (answer type))))
+    (with-redefs [dns/query (fn [& _] ["192.0.2.1"])]
+      (binding [*err* (java.io.StringWriter.)]
+        (external-dns/collect-evidence! "ctx" "dns.example.org")))))
 
 (def ^:private unanswered
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})

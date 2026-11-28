@@ -19,7 +19,8 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private clj-book "runbooks/kubernetes/cronjobs/suspend.clj")
 (def ^:private edn-book "tests/edn-books/runbooks/kubernetes/cronjobs/suspend.edn")
@@ -109,9 +110,9 @@
                                                     (mutation/book spec)))
                                        argv))
         result (binding [*out* out *err* err]
-                 (with-redefs [shell/execute (fn [& argv]
-                                               (swap! commands conj (vec argv))
-                                               (answer presence (vec argv)))]
+                 (shell/with-runner (commands/answering (fn [& argv]
+                                                          (swap! commands conj (vec argv))
+                                                          (answer presence (vec argv))))
                    (mutation/run! spec opts nil)))]
     {:result result :printed (str out err) :commands @commands}))
 
@@ -129,13 +130,13 @@
                                                     (mutation/book spec)))
                                        argv))
         result (binding [*out* out *err* err]
-                 (with-redefs [shell/execute (fn [& argv]
-                                               (swap! commands conj (vec argv))
-                                               (answer-with-others nightly (vec argv)))
-                               fuzzy/select-single (fn [& args] (swap! pickers conj (vec args)) nil)
-                               fuzzy/select-multi (fn [& args] (swap! pickers conj (vec args)) nil)
-                               interact/confirm! (fn [request] (swap! confirmations conj request) false)]
-                   (mutation/run! spec opts nil)))]
+                 (shell/with-runner (commands/answering (fn [& argv]
+                                                          (swap! commands conj (vec argv))
+                                                          (answer-with-others nightly (vec argv))))
+                   (with-redefs [fuzzy/select-single (fn [& args] (swap! pickers conj (vec args)) nil)
+                                 fuzzy/select-multi (fn [& args] (swap! pickers conj (vec args)) nil)
+                                 interact/confirm! (fn [request] (swap! confirmations conj request) false)]
+                     (mutation/run! spec opts nil))))]
     {:result result :printed (str out err) :commands @commands
      :pickers @pickers :confirmations @confirmations}))
 
@@ -320,13 +321,13 @@
                                                               {:gumshoe.kubectl/unread true})))}])}
         out (java.io.StringWriter.)
         picked (binding [*out* out *err* out]
-                 (with-redefs [shell/execute (fn [& argv]
-                                               (let [argv (vec (filter string? argv))]
-                                                 (cond
-                                                   (some #{"--ignore-not-found"} argv) {:exit 0 :out "thing/t1\n" :err ""}
-                                                   (some #{"get"} argv)
-                                                   {:exit 0 :out "{\"kind\":\"Thing\",\"metadata\":{\"name\":\"t1\",\"uid\":\"u1\",\"resourceVersion\":\"1\"}}" :err ""}
-                                                   :else {:exit 1 :out "" :err "unexpected"})))]
+                 (shell/with-runner (commands/answering (fn [& argv]
+                                                          (let [argv (vec (filter string? argv))]
+                                                            (cond
+                                                              (some #{"--ignore-not-found"} argv) {:exit 0 :out "thing/t1\n" :err ""}
+                                                              (some #{"get"} argv)
+                                                              {:exit 0 :out "{\"kind\":\"Thing\",\"metadata\":{\"name\":\"t1\",\"uid\":\"u1\",\"resourceVersion\":\"1\"}}" :err ""}
+                                                              :else {:exit 1 :out "" :err "unexpected"}))))
                    (mutation/pick! spec {:thing "t1"} "ctx")))
         printed (str out)]
     (is (= {:result false} picked) printed)

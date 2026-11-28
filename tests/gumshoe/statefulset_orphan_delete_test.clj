@@ -9,14 +9,15 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
-            [gumshoe.storage :as storage]))
+            [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- state-when
   "statefulset-state against a kubectl that answers a get of the
    StatefulSet with get-answer and the presence read with presence-answer."
   [get-answer presence-answer]
-  (with-redefs [shell/execute (fn [& argv]
-                                (if (some #{"--output=name"} argv) presence-answer get-answer))]
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (if (some #{"--output=name"} argv) presence-answer get-answer)))
     (storage/statefulset-state "ctx" "shop" "web")))
 
 (def ^:private unanswered {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"})

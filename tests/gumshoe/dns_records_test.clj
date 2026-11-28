@@ -13,7 +13,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.dns :as dns]
             [gumshoe.reads.result :as result]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- fixture [name] (slurp (str "tests/fixtures/dns/" name ".txt")))
 
@@ -117,13 +118,13 @@
     (is (result/unread-exception? (try (dns/records! nil) nil (catch clojure.lang.ExceptionInfo e e))))))
 
 (deftest lookup-answers-with-records
-  (with-redefs [shell/execute (fn [& _] (answered-run "cname-txt-multi-string"))]
+  (shell/with-runner (commands/answering (fn [& _] (answered-run "cname-txt-multi-string")))
     (let [r (dns/lookup {:server "1.1.1.1"} "TXT" "s1._domainkey.github.com")]
       (is (= [{:name "s1.domainkey.u51742174.wl175.sendgrid.net." :ttl 1800 :type "TXT" :data dkim-key}]
              (filter #(= "TXT" (:type %)) (dns/records! r)))))))
 
 (deftest the-older-entry-points-answer-as-they-did
-  (with-redefs [shell/execute (fn [& _] (answered-run "cname-chain-long"))]
+  (shell/with-runner (commands/answering (fn [& _] (answered-run "cname-chain-long")))
     (is (= ["www.microsoft.com-c-3.edgekey.net." "e13678.dscb.akamaiedge.net." "23.209.214.100"]
            (dns/query {:server "1.1.1.1"} "A" "www.microsoft.com"))))
   (is (= [] (dns/answer (answered-run "nxdomain"))))

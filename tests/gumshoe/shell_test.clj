@@ -3,8 +3,56 @@
 
 (ns gumshoe.shell-test
   (:require [babashka.process :as process]
+            [briko.process.fake :as fake]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [gumshoe.offline :as offline]
             [gumshoe.shell :as shell]))
+
+(deftest a-bound-runner-answers-every-captured-command
+  (let [runner (fake/runner [[["kubectl" "get" "pods"] {:out "pod/a\n" :err "Warning: deprecated\n"}]
+                             [["false"] {:exit 1}]
+                             [["sleepy"] (fake/timed-out)]
+                             [["missing"] (fake/not-launched "could not run the program: not found")]
+                             [["chatty"] {:out "x" :out-truncated? true}]])]
+    (shell/with-runner runner
+      (is (= {:exit 0 :out "pod/a\n" :err "Warning: deprecated\n"} (shell/execute "kubectl" "get" "pods")))
+      (is (= "pod/a" (shell/stdout-of "kubectl" ["get" "pods"])) "args are flattened before the runner sees them")
+      (is (= 1 (shell/exit-code-of "false")))
+      (testing "the runner's results go through the same failure mapping as real ones"
+        (is (= 124 (:exit (shell/execute "sleepy"))))
+        (let [{:keys [exit err]} (shell/execute "missing")]
+          (is (= 127 exit))
+          (is (= "could not run 'missing': not found" err)))
+        (is (= 125 (:exit (shell/execute "chatty"))))))
+    (is (= [["kubectl" "get" "pods"] ["kubectl" "get" "pods"] ["false"] ["sleepy"] ["missing"] ["chatty"]]
+           (mapv :argv (fake/calls runner))))
+    (testing "every capture is stopped by briko's shutdown hook and carries child-env"
+      (is (every? (comp :stop-on-exit? :opts) (fake/calls runner)))
+      (is (every? #(= "off" (get-in % [:opts :extra-env "KUBERC"])) (fake/calls runner))))))
+
+(deftest a-runner-sees-the-stdin-and-the-environment-of-the-call
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (shell/execute-with-stdin "{}" "kubectl" "apply" "-f" "-")
+      (shell/execute-env {"PGPASSWORD" "pw"} "psql"))
+    (let [[apply-call psql-call] (fake/calls runner)]
+      (is (= "{}" (get-in apply-call [:opts :in])))
+      (is (= {"KUBERC" "off" "PGPASSWORD" "pw"} (get-in psql-call [:opts :extra-env]))))))
+
+(deftest a-bound-runner-stays-behind-the-offline-guard-and-the-recording
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (is (offline/forbidden? (try (offline/forbidding "a pure phase" #(shell/execute "kubectl" "get" "pods"))
+                                   (catch clojure.lang.ExceptionInfo e e))))
+      (is (empty? (fake/calls runner)) "a refused command never reaches the runner")
+      (shell/execute "echo" "recorded-by-the-runner-test"))
+    (is (some #(str/includes? % "recorded-by-the-runner-test") (shell/recording)))))
+
+(deftest an-unscripted-command-fails-loudly
+  (shell/with-runner (fake/runner [])
+    (is (thrown? clojure.lang.ExceptionInfo (shell/execute "kubectl" "version"))
+        "a command the script forgot is not turned into an exit 127")))
 
 (deftest capture-basics-test
   (testing "a normal command returns its output and a zero exit"

@@ -19,6 +19,7 @@
             [gumshoe.reads :as reads]
             [gumshoe.shell :as shell]
             [gumshoe.steps.helm-ownership :as steps]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.testing.refusal :as refusal]
             [gumshoe.verify :as verify]))
@@ -246,7 +247,7 @@
 (deftest stamped-and-no-stamp-read-the-cluster-through-gumshoe-reads
   (let [state (cluster-of tls (object tls :labels stamp-labels :annotations stamp-annotations)
                           settings (object settings))]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (is (true? (own/stamped? "ctx" release release-ns [tls])))
       (is (false? (own/stamped? "ctx" release release-ns [tls settings])))
       (is (false? (own/stamped? "ctx" release release-ns [tls gone])) "an object that does not exist is not stamped")
@@ -306,19 +307,19 @@
    cluster and attempts each post-check once."
   [spec state target opts & {:keys [between]}]
   (let [seen (atom nil)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fake-cluster state)
-                  flow/change! (fn [{:keys [precondition effect post-checks] :as config}]
-                                 (reset! seen config)
-                                 (when between (between state))
-                                 (and (if precondition (precondition) true)
-                                      (every? #(apply-effect! state %) effect)
-                                      (every? #(true? (verify/attempt (:check %))) post-checks)))]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out]
-                     (mutation/run-on! spec target opts nil))]
-        {:result result :out (str out) :config @seen}))))
+    (shell/with-runner (commands/answering (fake-cluster state))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    flow/change! (fn [{:keys [precondition effect post-checks] :as config}]
+                                   (reset! seen config)
+                                   (when between (between state))
+                                   (and (if precondition (precondition) true)
+                                        (every? #(apply-effect! state %) effect)
+                                        (every? #(true? (verify/attempt (:check %))) post-checks)))]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out]
+                       (mutation/run-on! spec target opts nil))]
+          {:result result :out (str out) :config @seen})))))
 
 (def ^:private stamp-opts
   {:release "wiki"
@@ -438,7 +439,7 @@
 
 (defn- with-cluster
   [state f]
-  (with-redefs [shell/execute (fake-cluster state)] (f)))
+  (shell/with-runner (commands/answering (fake-cluster state)) (f)))
 
 (deftest the-dry-run-plan-lists-every-object-the-effect-touches
   (with-cluster (estate)

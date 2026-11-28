@@ -10,6 +10,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.playbook-books-test :as harness]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux-storage :as storage]))
 
 (def ^:private resourceset-owner
@@ -25,12 +26,12 @@
 
 (deftest the-rights-are-asked-for-that-one-object
   (let [argv (atom nil)]
-    (with-redefs [shell/execute (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv (vec args)) {:exit 0 :out "" :err ""}))
       (is (true? (storage/can-patch-owner? "ctx" resourceset-owner))))
     (is (= ["kubectl" "--context=ctx" "auth" "can-i" "patch" "resourcesets.fluxcd.controlplane.io/apps"
             "--namespace=flux-system" "--quiet"]
            @argv)))
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err ""}))
     (is (false? (storage/can-patch-owner? "ctx" resourceset-owner)))))
 
 (defn- run

@@ -39,6 +39,7 @@
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def golden-path "tests/golden/change_books.edn")
@@ -119,32 +120,31 @@
         state (atom (merge {:answering? true} state))
         seen (atom nil)]
     (binding [ssh/*user-config* nil]
-      (with-redefs [shell/execute (fn [& argv] (answer @state (vec argv)))
-                    shell/exit-code-of (fn [& argv] (:exit (answer @state (vec argv))))
-                    kubectl/current-context (constantly "ctx")
-                    kubectl/current-cluster (constantly "cluster")
-                    fuzzy/select-single (constantly nil)
-                    announce/announce! (fn [system _ message] [system message])
-                    flow/change! (fn [config] (reset! seen config) true)]
-        (let [{:keys [result out stdout]} (capture #(attempt (fn [] ((:action config) opts {:announcement-data nil}))))
-              {:keys [confirmation precondition announce! effect post-checks]} @seen
-              _ (swap! state merge between)
-              decided (when precondition (capture precondition))
-              judged (fn [answering?]
-                       (swap! state merge after {:answering? answering?})
-                       (vec (for [{:keys [description check]} post-checks]
-                              [description (attempt check)])))]
-          (cond-> {:result result :out out}
-            stdout (assoc :stdout stdout)
-            @seen (assoc :change (cond-> {:action (:action confirmation)
-                                          :target (:target confirmation)
-                                          :destructive? (boolean (:destructive? confirmation))
-                                          :items (vec (:items confirmation))
-                                          :plan (vec effect)}
-                                   decided (assoc :precondition decided)
-                                   announce! (assoc :announce (announce!))
-                                   post-checks (assoc :checks {:after (judged true)
-                                                               :unanswered (judged false)})))))))))
+      (shell/with-runner (commands/answering (fn [& argv] (answer @state (vec argv))))
+        (with-redefs [kubectl/current-context (constantly "ctx")
+                      kubectl/current-cluster (constantly "cluster")
+                      fuzzy/select-single (constantly nil)
+                      announce/announce! (fn [system _ message] [system message])
+                      flow/change! (fn [config] (reset! seen config) true)]
+          (let [{:keys [result out stdout]} (capture #(attempt (fn [] ((:action config) opts {:announcement-data nil}))))
+                {:keys [confirmation precondition announce! effect post-checks]} @seen
+                _ (swap! state merge between)
+                decided (when precondition (capture precondition))
+                judged (fn [answering?]
+                         (swap! state merge after {:answering? answering?})
+                         (vec (for [{:keys [description check]} post-checks]
+                                [description (attempt check)])))]
+            (cond-> {:result result :out out}
+              stdout (assoc :stdout stdout)
+              @seen (assoc :change (cond-> {:action (:action confirmation)
+                                            :target (:target confirmation)
+                                            :destructive? (boolean (:destructive? confirmation))
+                                            :items (vec (:items confirmation))
+                                            :plan (vec effect)}
+                                     decided (assoc :precondition decided)
+                                     announce! (assoc :announce (announce!))
+                                     post-checks (assoc :checks {:after (judged true)
+                                                                 :unanswered (judged false)}))))))))))
 
 (defn failed-transcript
   "What the book prints when it runs for real against state with every
@@ -156,23 +156,22 @@
         record (outcome/fresh)
         eventually verify/eventually]
     (binding [ssh/*user-config* nil]
-      (with-redefs [shell/execute (fn [& argv] (answer state (vec argv)))
-                    shell/exit-code-of (fn [& argv] (:exit (answer state (vec argv))))
-                    shell/run-with-output (constantly 0)
-                    shell/run-attributed (constantly 0)
-                    kubectl/current-context (constantly "ctx")
-                    kubectl/current-cluster (constantly "cluster")
-                    interact/confirm! (constantly true)
-                    announce/announce! (fn [_ _ _] nil)
-                    verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-        (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record]
-                                                      (attempt (fn [] ((:action config) opts {:announcement-data nil})))))
-              {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
-          (cond-> {:result result
-                   :out (str/split-lines (stdout/strip-colors out))
-                   :banner text
-                   :recovery (vec (outcome/recovery-lines tone @record))}
-            stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout)))))))))
+      (shell/with-runner (commands/answering (fn [& argv] (answer state (vec argv))))
+        (with-redefs [shell/run-with-output (constantly 0)
+                      shell/run-attributed (constantly 0)
+                      kubectl/current-context (constantly "ctx")
+                      kubectl/current-cluster (constantly "cluster")
+                      interact/confirm! (constantly true)
+                      announce/announce! (fn [_ _ _] nil)
+                      verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
+          (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record]
+                                                        (attempt (fn [] ((:action config) opts {:announcement-data nil})))))
+                {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
+            (cond-> {:result result
+                     :out (str/split-lines (stdout/strip-colors out))
+                     :banner text
+                     :recovery (vec (outcome/recovery-lines tone @record))}
+              stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout))))))))))
 
 (defn surface
   "What the book declares outside a run, and the opts its options parse argv

@@ -15,6 +15,7 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.reads :as reads]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private pod-ref {:type "pods" :namespace "web" :name "api-0"})
@@ -189,7 +190,7 @@
                  :check #(empty? (reads/items! (reads/listing ctx {:type "pods" :namespace "web"})))}]]
     (is (= [] (verify/fail-closed-findings checks))))
   (testing "verify/attempt reports an extractor on an unanswered read as unread"
-    (with-redefs [shell/execute (fn [& _] timeout)]
+    (shell/with-runner (commands/answering (fn [& _] timeout))
       (is (string? (verify/attempt #(some? (reads/object! (reads/cluster-object "ctx" "nodes" "n1")))))))))
 
 ;; --- collection against a stubbed shell ---------------------------------------------
@@ -208,7 +209,7 @@
 (defn- run
   [answers raw f]
   (let [seen (atom [])]
-    {:value (with-redefs [shell/execute (stub seen answers raw)] (f))
+    {:value (shell/with-runner (commands/answering (stub seen answers raw)) (f))
      :seen @seen}))
 
 (defn- get? [argv] (some #{"get"} argv))
@@ -299,7 +300,7 @@
         (is (reads/absent? value))))
     (testing "another context is refused before anything is read"
       (let [seen (atom [])]
-        (with-redefs [shell/execute (stub seen [] {})]
+        (shell/with-runner (commands/answering (stub seen [] {}))
           (is (thrown-with-msg? clojure.lang.ExceptionInfo #"pinned to \"staging\""
                                 (reads/cluster-object "production" "nodes" "n1"))))
         (is (= [] @seen))))))

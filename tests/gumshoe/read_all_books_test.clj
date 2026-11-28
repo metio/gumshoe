@@ -13,7 +13,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- answering
   [items]
@@ -36,12 +37,12 @@
    action with opts, against kubectl answering through execute."
   [config execute opts]
   (let [out (java.io.StringWriter.)]
-    (with-redefs [shell/execute execute
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")]
-      (let [result (binding [*out* out *err* out]
-                     ((:action config) opts {}))]
-        {:result result :out (stdout/strip-colors (str out))}))))
+    (shell/with-runner (commands/answering execute)
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")]
+        (let [result (binding [*out* out *err* out]
+                       ((:action config) opts {}))]
+          {:result result :out (stdout/strip-colors (str out))})))))
 
 (def ^:private pod-pulling
   {:metadata {:namespace "shop" :name "web-1"}
@@ -118,15 +119,15 @@
 
 (deftest read-all-test
   (testing "an answered list"
-    (with-redefs [shell/execute (answering [{:metadata {:name "n1"}}])]
+    (shell/with-runner (commands/answering (answering [{:metadata {:name "n1"}}]))
       (is (= {:doc {:items [{:metadata {:name "n1"}}]}} (kubectl/read-all "ctx" "nodes")))))
   (testing "a read that did not answer names kubectl's reason"
-    (with-redefs [shell/execute unanswered]
+    (shell/with-runner (commands/answering unanswered)
       (is (str/includes? (:unread (kubectl/read-all "ctx" "nodes")) "unable to handle the request"))))
   (testing "a resource type the server lacks"
-    (with-redefs [shell/execute no-such-type]
+    (shell/with-runner (commands/answering no-such-type)
       (is (= {:unread "the server has no horizontalpodautoscalers resource"}
              (kubectl/read-all "ctx" "horizontalpodautoscalers")))))
   (testing "output that does not parse did not answer"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "not json" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "not json" :err ""}))
       (is (some? (:unread (kubectl/read-all "ctx" "nodes")))))))

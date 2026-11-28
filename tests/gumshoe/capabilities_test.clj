@@ -5,7 +5,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gumshoe.capabilities :as capabilities]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest detect-present-is-best-effort-test
   (testing "a detector that throws counts as absent, never breaks detection"
@@ -54,7 +55,7 @@
 (deftest a-crd-detector-with-no-api-server-is-unanswered-test
   (with-detectors {:crd-tool #(kubectl/serves-crd? "tools.example.com")}
     (fn []
-      (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}))
         (is (= {:present [] :absent [] :unanswered [:crd-tool]} (capabilities/detect-answers))))
-      (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io \"tools.example.com\" not found"})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io \"tools.example.com\" not found"}))
         (is (= {:present [] :absent [:crd-tool] :unanswered []} (capabilities/detect-answers)))))))

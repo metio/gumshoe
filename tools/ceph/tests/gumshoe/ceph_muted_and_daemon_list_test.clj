@@ -12,7 +12,8 @@
             [gumshoe.interact :as interact]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.ssh :as ssh]))
+            [gumshoe.ssh :as ssh]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- status
   [checks]
@@ -39,19 +40,19 @@
   (fn [& _] (merge {:exit 0 :out "" :err ""} result)))
 
 (deftest the-daemon-list-tells-an-unanswered-command-from-an-empty-list
-  (with-redefs [shell/execute (answering {:out "[{\"daemon_name\":\"osd.3\"}]"})]
+  (shell/with-runner (commands/answering (answering {:out "[{\"daemon_name\":\"osd.3\"}]"}))
     (is (= {:daemons [{:daemon_name "osd.3"}]} (ceph/daemon-list {:host "h"}))))
-  (with-redefs [shell/execute (answering {:out "[]"})]
+  (shell/with-runner (commands/answering (answering {:out "[]"}))
     (is (= {:daemons []} (ceph/daemon-list {:host "h"}))))
-  (with-redefs [shell/execute (answering {:exit 2 :err "Error ENOENT: No orchestrator configured"})]
+  (shell/with-runner (commands/answering (answering {:exit 2 :err "Error ENOENT: No orchestrator configured"}))
     (is (= {:unread "ceph orch ps failed: Error ENOENT: No orchestrator configured"} (ceph/daemon-list {:host "h"}))))
-  (with-redefs [shell/execute (answering {:out "not json"})]
+  (shell/with-runner (commands/answering (answering {:out "not json"}))
     (is (= {:unread "ceph orch ps answered nothing a daemon list parses from"} (ceph/daemon-list {:host "h"}))))
-  (with-redefs [shell/execute (answering {:out "{\"x\":1}"})]
+  (shell/with-runner (commands/answering (answering {:out "{\"x\":1}"}))
     (is (= {:unread "ceph orch ps answered a document that is no list of daemons"} (ceph/daemon-list {:host "h"})))))
 
 (deftest the-crash-read-keeps-its-reasons
-  (with-redefs [shell/execute (answering {:out "{\"x\":1}"})]
+  (shell/with-runner (commands/answering (answering {:out "{\"x\":1}"}))
     (is (= {:unread "ceph crash ls-new answered a document that is no list of crash reports"}
            (ceph/unarchived-crashes {:host "h"})))))
 
@@ -65,17 +66,17 @@
         asked (atom 0)
         err (java.io.StringWriter.)
         out (java.io.StringWriter.)]
-    (with-redefs [ssh/check-connection? (constantly true)
-                  shell/execute (fn [& argv]
-                                  (cond
-                                    (some #{"orch"} argv) (merge {:exit 0 :out "" :err ""} orch-ps)
-                                    (some #{"status"} argv) {:exit 0 :out "{\"health\":{\"status\":\"HEALTH_OK\"}}" :err ""}
-                                    :else {:exit 1 :out "" :err "unexpected"}))
-                  shell/run-with-output (fn [& _] 0)
-                  interact/choose-one (fn [_ candidates provided] (swap! picked inc) (some #{provided} candidates))
-                  interact/confirm! (fn [& _] (swap! asked inc) false)]
-      (let [result (binding [*out* out *err* err] ((:action book) {:host "ceph-1" :daemon "osd.3"} {}))]
-        {:result result :printed (str out err) :picked @picked :asked @asked}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (cond
+                                               (some #{"orch"} argv) (merge {:exit 0 :out "" :err ""} orch-ps)
+                                               (some #{"status"} argv) {:exit 0 :out "{\"health\":{\"status\":\"HEALTH_OK\"}}" :err ""}
+                                               :else {:exit 1 :out "" :err "unexpected"})))
+      (with-redefs [ssh/check-connection? (constantly true)
+                    shell/run-with-output (fn [& _] 0)
+                    interact/choose-one (fn [_ candidates provided] (swap! picked inc) (some #{provided} candidates))
+                    interact/confirm! (fn [& _] (swap! asked inc) false)]
+        (let [result (binding [*out* out *err* err] ((:action book) {:host "ceph-1" :daemon "osd.3"} {}))]
+          {:result result :printed (str out err) :picked @picked :asked @asked})))))
 
 (deftest restart-names-a-failed-daemon-list
   (let [{:keys [result printed picked asked]} (restart {:exit 2 :err "Error EINVAL: mgr failing over"})]

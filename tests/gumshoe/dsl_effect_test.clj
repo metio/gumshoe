@@ -26,6 +26,7 @@
             [gumshoe.reads]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.verify :as verify]))
 
@@ -215,8 +216,7 @@
                    (respond objects argv)))
         streamed (fn [& argv] (:exit (apply shell! argv)))]
     (with-redefs-fn
-      {#'shell/execute shell!
-       #'shell/run-attributed streamed
+      {#'shell/run-attributed streamed
        #'shell/run-with-output streamed
        #'interact/confirm! (fn [request] (swap! confirmations conj request) true)
        #'announce/announce! (constantly nil)
@@ -227,7 +227,8 @@
         (let [result (binding [*out* out *err* err
                                outcome/*record* (outcome/fresh)
                                flow/*dry-run* (boolean dry-run?)
-                               kube-context/*pinned* {:context "ctx" :cluster "cluster"}]
+                               kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+                               shell/*runner* (commands/answering shell!)]
                        (mutation/run-on! spec "shop" {} nil))]
           {:result result
            :printed (stdout/strip-colors (str out err))
@@ -279,15 +280,14 @@
     (fn []
       (is (= "write a.txt in /d" (effect/describe [:dsl-effect-test/write-file "/d" "a.txt" "x"])))
       (let [called (atom false)]
-        (with-redefs-fn {#'shell/execute (fn [& argv] (offline/check! argv) (reset! called true) {:exit 0 :out "me" :err ""})}
-          (fn []
-            (let [e (try (effect/describe [:dsl-effect-test/reading-describe "a.txt"]) nil
-                         (catch clojure.lang.ExceptionInfo e e))]
-              (is (offline/forbidden? e) "a :describe that starts a command throws")
-              (is (false? @called) "before the command starts")))))
+        (shell/with-runner (commands/answering (fn [& _] (reset! called true) {:exit 0 :out "me" :err ""}))
+          (let [e (try (effect/describe [:dsl-effect-test/reading-describe "a.txt"]) nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (is (offline/forbidden? e) "a :describe that starts a command throws")
+            (is (false? @called) "before the command starts"))))
       (testing "control: the same :describe outside describe reads"
-        (with-redefs-fn {#'shell/execute (fn [& argv] (offline/check! argv) {:exit 0 :out "me" :err ""})}
-          #(is (= "write a.txt for me" ((:describe (effect/effect-type :dsl-effect-test/reading-describe)) ["a.txt"]))))))))
+        (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "me" :err ""}))
+          (is (= "write a.txt for me" ((:describe (effect/effect-type :dsl-effect-test/reading-describe)) ["a.txt"]))))))))
 
 ;; --- what compile refuses ------------------------------------------------------------
 
@@ -478,9 +478,9 @@
 
 (defn- covered
   [dsl objects]
-  (with-redefs-fn {#'shell/execute (fn [& argv] (respond objects (vec argv)))}
-    #(binding [kube-context/*pinned* {:context "ctx" :cluster "cluster"}]
-       (plan/check (dsl/compile dsl) {:target "shop"}))))
+  (binding [kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+            shell/*runner* (commands/answering (fn [& argv] (respond objects (vec argv))))]
+    (plan/check (dsl/compile dsl) {:target "shop"})))
 
 (deftest the-dry-run-plan-is-held-to-what-a-registered-effect-touches
   (with-types

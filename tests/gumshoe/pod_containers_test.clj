@@ -12,6 +12,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.workloads :as workloads]))
 
 ;; --- rollouts that never complete -------------------------------------------------
@@ -88,11 +89,11 @@
   (let [config (binding [runbook/*loading* true] (load-file path))
         commands (atom [])
         out (java.io.StringWriter.)]
-    (with-redefs [shell/execute (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv))
-                  shell/run-with-output (fn [& argv] (swap! commands conj (vec argv)) 0)
-                  kubectl/current-context (constantly "ctx")]
-      (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
-        {:result result :out (stdout/strip-colors (str out)) :commands @commands}))))
+    (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv)))
+      (with-redefs [shell/run-with-output (fn [& argv] (swap! commands conj (vec argv)) 0)
+                    kubectl/current-context (constantly "ctx")]
+        (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
+          {:result result :out (stdout/strip-colors (str out)) :commands @commands})))))
 
 (defn- answering [& _] {:exit 0 :out (json/generate-string {:items [pod]}) :err ""})
 

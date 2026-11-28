@@ -32,6 +32,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.testing.refusal :as refusal]
             [gumshoe.verify :as verify]))
@@ -247,8 +248,7 @@
         shell! (fn [& argv] (offline/check! (vec argv)) (respond! state log (vec argv)))
         streamed (fn [& argv] (:exit (apply shell! argv)))]
     (with-redefs-fn
-      {#'shell/execute shell!
-       #'shell/run-attributed streamed
+      {#'shell/run-attributed streamed
        #'shell/run-with-output streamed
        #'interact/confirm! (fn [request] (swap! confirmations conj request) answer)
        #'announce/announce! (constantly nil)
@@ -258,6 +258,7 @@
         (binding [*out* out *err* out
                   outcome/*record* (outcome/fresh)
                   kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+                  shell/*runner* (commands/answering shell!)
                   flow/*dry-run* (boolean dry-run?)]
           (let [result (playbook/run-on! spec "shop" opts nil)]
             {:result result
@@ -626,9 +627,9 @@
     (fn [dir]
       (doseq [step (:steps (dsl/compile-procedure (procedure dir)))]
         (let [state (atom {:objects (shop)})]
-          (with-redefs-fn {#'shell/execute (fn [& argv] (respond! state (atom []) (vec argv)))}
-            #(binding [kube-context/*pinned* {:context "ctx" :cluster "cluster"}]
-               (plan/covers! step {:target "shop"}))))))))
+          (binding [kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+                    shell/*runner* (commands/answering (fn [& argv] (respond! state (atom []) (vec argv))))]
+            (plan/covers! step {:target "shop"})))))))
 
 ;; --- equivalence with a playbook built by hand ---------------------------------------
 

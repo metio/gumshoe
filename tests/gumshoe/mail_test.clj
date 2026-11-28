@@ -5,7 +5,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.mail :as detectives]
             [gumshoe.mail :as mail]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- summaries
   [findings]
@@ -158,43 +159,38 @@
     ;; The certificate is the success signal for the handshake; the enddate is
     ;; read from that same PEM. Guards against keying success off a marker (e.g.
     ;; 'CONNECTION ESTABLISHED') that openssl only prints in another mode.
-    (with-redefs [shell/execute-with-stdin
-                  (fn [_ & args]
-                    (if (= "s_client" (second args))
-                      {:exit 0 :out sample-pem :err "depth=0 CN=mail\n"}
-                      {:exit 0 :out "notAfter=Dec 31 00:00:00 2026 GMT\n" :err ""}))]
+    (shell/with-runner (commands/answering-input (fn [_ & args]
+                                                   (if (= "s_client" (second args))
+                                                     {:exit 0 :out sample-pem :err "depth=0 CN=mail\n"}
+                                                     {:exit 0 :out "notAfter=Dec 31 00:00:00 2026 GMT\n" :err ""})))
       (let [probe (mail/probe-service "mail.example.org" (first (filter #(= "smtp" (:name %)) mail/services)))]
         (is (true? (:reachable probe)))
         (is (true? (:starttls-ok probe)))
         (is (= "notAfter=Dec 31 00:00:00 2026 GMT" (:not-after probe))))))
   (testing "an implicit-TLS port that presents a certificate is reachable AND tls-ok"
-    (with-redefs [shell/execute-with-stdin
-                  (fn [_ & args]
-                    (if (= "s_client" (second args))
-                      {:exit 0 :out sample-pem :err ""}
-                      {:exit 0 :out "notAfter=Dec 31 00:00:00 2026 GMT\n" :err ""}))]
+    (shell/with-runner (commands/answering-input (fn [_ & args]
+                                                   (if (= "s_client" (second args))
+                                                     {:exit 0 :out sample-pem :err ""}
+                                                     {:exit 0 :out "notAfter=Dec 31 00:00:00 2026 GMT\n" :err ""})))
       (let [probe (mail/probe-service "mail.example.org" (first (filter #(= "smtps" (:name %)) mail/services)))]
         (is (true? (:tls-ok probe))))))
   (testing "a reachable port whose TLS negotiation fails is reachable but not ok"
-    (with-redefs [shell/execute-with-stdin
-                  (fn [_ & _] {:exit 1 :out "" :err "wrong version number\n"})]
+    (shell/with-runner (commands/answering-input (fn [_ & _] {:exit 1 :out "" :err "wrong version number\n"}))
       (let [probe (mail/probe-service "mail.example.org" (first (filter #(= "smtp" (:name %)) mail/services)))]
         (is (true? (:reachable probe)))
         (is (false? (:starttls-ok probe)))
         (is (nil? (:not-after probe))))))
   (testing "a refused/timed-out port is not reachable"
-    (with-redefs [shell/execute-with-stdin
-                  (fn [_ & _] {:exit 124 :out "" :err "'openssl ...' did not finish within 5000ms and was stopped"})]
+    (shell/with-runner (commands/answering-input (fn [_ & _] {:exit 124 :out "" :err "'openssl ...' did not finish within 5000ms and was stopped"}))
       (let [probe (mail/probe-service "mail.example.org" (first (filter #(= "smtp" (:name %)) mail/services)))]
         (is (false? (:reachable probe)))))))
 
 (deftest probes-are-bounded-by-their-own-deadline
   (let [smtp (first (filter #(= "smtp" (:name %)) mail/services))
         seen (atom [])]
-    (with-redefs [shell/execute-with-stdin
-                  (fn [_ & args]
-                    (when (= "s_client" (second args)) (swap! seen conj shell/*timeout-ms*))
-                    {:exit 124 :out "" :err ""})]
+    (shell/with-runner (commands/answering-input (fn [_ & args]
+                                                   (when (= "s_client" (second args)) (swap! seen conj shell/*timeout-ms*))
+                                                   {:exit 124 :out "" :err ""}))
       (testing "a probe binds the short default, not the generic shell bound"
         (mail/probe-service "mail.example.org" smtp)
         (is (= [mail/default-probe-timeout-ms] @seen))

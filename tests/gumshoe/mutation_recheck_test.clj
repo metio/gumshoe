@@ -12,7 +12,8 @@
             [gumshoe.flow :as flow]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- configmap
   [name secret]
@@ -33,28 +34,28 @@
    mutation/*phase*]."
   [spec answer]
   (let [reads (atom []) seen (atom nil) phase (atom :before)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv]
-                                  (let [name (nth argv (+ 2 (.indexOf ^java.util.List (vec argv) "get")))
-                                        _ (swap! reads conj [name @phase mutation/*phase*])
-                                        answer (answer name @phase)]
-                                    (cond
-                                      (= :unread answer) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-                                      (nil? answer) {:exit 1 :out "" :err (str "Error from server (NotFound): configmaps \"" name "\" not found")}
-                                      :else {:exit 0 :out (json/generate-string answer) :err ""})))
-                  flow/change! (fn [config]
-                                 (reset! seen config)
-                                 (reset! phase :after)
-                                 (if-let [p (:precondition config)] (p) true))]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out]
-                     (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
-                                               :confirm {:action "stamp hedgedoc"}
-                                               :effect (fn [_] (effect/plan (effect/note "go")))}
-                                              spec)
-                                       "hedgedoc" {} nil))]
-        {:result result :out (str out) :config @seen :reads @reads}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [name (nth argv (+ 2 (.indexOf ^java.util.List (vec argv) "get")))
+                                                   _ (swap! reads conj [name @phase mutation/*phase*])
+                                                   answer (answer name @phase)]
+                                               (cond
+                                                 (= :unread answer) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
+                                                 (nil? answer) {:exit 1 :out "" :err (str "Error from server (NotFound): configmaps \"" name "\" not found")}
+                                                 :else {:exit 0 :out (json/generate-string answer) :err ""}))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    flow/change! (fn [config]
+                                   (reset! seen config)
+                                   (reset! phase :after)
+                                   (if-let [p (:precondition config)] (p) true))]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out]
+                       (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
+                                                 :confirm {:action "stamp hedgedoc"}
+                                                 :effect (fn [_] (effect/plan (effect/note "go")))}
+                                                spec)
+                                         "hedgedoc" {} nil))]
+          {:result result :out (str out) :config @seen :reads @reads})))))
 
 (def ^:private moving
   "The secretName of the ConfigMap database moves from old to new between

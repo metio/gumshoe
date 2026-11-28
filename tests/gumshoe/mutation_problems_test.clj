@@ -26,6 +26,7 @@
             [gumshoe.playbook :as playbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]))
 
 ;; --- the recorded cluster -------------------------------------------------------------
@@ -83,30 +84,30 @@
         asked (atom 0)
         ran (atom [])
         record (outcome/fresh)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv] (answer @cluster (key-of argv)))
-                  interact/confirm! (fn [_]
-                                      (swap! asked inc)
-                                      (when confirming
-                                        (swap! cluster assoc settings-key (settings confirming)))
-                                      true)
-                  effect/run! (fn [plan] (swap! ran conj plan) true)]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out
-                             flow/*dry-run* (boolean dry-run?)
-                             outcome/*record* record]
-                     (mutation/run-on! spec "batch/nightly" {} nil))
-            printed (stdout/strip-colors (str out))]
-        {:result result
-         :out printed
-         :refusing (mapv second (re-seq #"(?m)^refusing: (.*)$" printed))
-         :asked @asked
-         :ran @ran
-         :record @record
-         :banner (:text (outcome/banner {:dry-run? (boolean dry-run?) :changes? true
-                                         :outcome (if result :ok :failed)}
-                                        @record))}))))
+    (shell/with-runner (commands/answering (fn [& argv] (answer @cluster (key-of argv))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (fn [_]
+                                        (swap! asked inc)
+                                        (when confirming
+                                          (swap! cluster assoc settings-key (settings confirming)))
+                                        true)
+                    effect/run! (fn [plan] (swap! ran conj plan) true)]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out
+                               flow/*dry-run* (boolean dry-run?)
+                               outcome/*record* record]
+                       (mutation/run-on! spec "batch/nightly" {} nil))
+              printed (stdout/strip-colors (str out))]
+          {:result result
+           :out printed
+           :refusing (mapv second (re-seq #"(?m)^refusing: (.*)$" printed))
+           :asked @asked
+           :ran @ran
+           :record @record
+           :banner (:text (outcome/banner {:dry-run? (boolean dry-run?) :changes? true
+                                           :outcome (if result :ok :failed)}
+                                          @record))})))))
 
 ;; --- what a :problems function may return ---------------------------------------------
 

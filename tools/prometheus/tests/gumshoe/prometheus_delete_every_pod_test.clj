@@ -16,6 +16,7 @@
             [gumshoe.prometheus :as prometheus]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (def ^:private service
@@ -113,25 +114,25 @@
         record (outcome/fresh)
         err (java.io.StringWriter.)
         eventually verify/eventually
-        result (with-redefs [kubectl/current-context (constantly "ctx")
-                             kubectl/current-cluster (constantly "cluster")
-                             shell/execute (fn [& argv] (answer (vec argv)))
-                             interact/confirm! (constantly true)
-                             kubectl/with-port-forward (fn [{:keys [pod service remote-port]} f]
-                                                         (swap! forwards conj [(or pod (str "service/" service)) remote-port])
-                                                         (reset! current pod)
-                                                         (if (= unreachable pod) false (f)))
-                             kubectl/port-forward-alive? (constantly true)
-                             http/request (fn [method _ _]
-                                            (if (= :post method)
-                                              {:reachable true :status (if (= failing @current) 500 204) :body ""}
-                                              {:reachable true :status 200 :json {:status "success" :data []}}))
-                             verify/eventually (fn [check] (eventually (assoc check :timeout 0 :watch nil)))]
-                 (binding [*err* err
-                           outcome/*record* record]
-                   (action {:metric "up" :namespace "monitoring" :service "prometheus-operated"
-                            :selector prometheus/governing-service-selector :port-name "web" :delete-timeout 5}
-                           {:announcement-data nil})))]
+        result (shell/with-runner (commands/answering (fn [& argv] (answer (vec argv))))
+                 (with-redefs [kubectl/current-context (constantly "ctx")
+                               kubectl/current-cluster (constantly "cluster")
+                               interact/confirm! (constantly true)
+                               kubectl/with-port-forward (fn [{:keys [pod service remote-port]} f]
+                                                           (swap! forwards conj [(or pod (str "service/" service)) remote-port])
+                                                           (reset! current pod)
+                                                           (if (= unreachable pod) false (f)))
+                               kubectl/port-forward-alive? (constantly true)
+                               http/request (fn [method _ _]
+                                              (if (= :post method)
+                                                {:reachable true :status (if (= failing @current) 500 204) :body ""}
+                                                {:reachable true :status 200 :json {:status "success" :data []}}))
+                               verify/eventually (fn [check] (eventually (assoc check :timeout 0 :watch nil)))]
+                   (binding [*err* err
+                             outcome/*record* record]
+                     (action {:metric "up" :namespace "monitoring" :service "prometheus-operated"
+                              :selector prometheus/governing-service-selector :port-name "web" :delete-timeout 5}
+                             {:announcement-data nil}))))]
     {:forwards @forwards :result result :record @record :err (str err)}))
 
 (defn- delete-metric-report-lines
@@ -196,9 +197,9 @@
   (binding [runbook/*loading* true] (load-file "tools/prometheus/runbooks/set_capacity.clj"))
   (let [planned (ns-resolve 'runbooks.prometheus.set-capacity 'planned)
         reads (atom [])]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (swap! reads conj (vec argv))
-                                  {:exit 0 :out (json/generate-string {:items []}) :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! reads conj (vec argv))
+                                             {:exit 0 :out (json/generate-string {:items []}) :err ""}))
       (binding [*err* (java.io.StringWriter.)]
         (planned "ctx" "cluster" "mon" "k8s" "50Gi")))
     (let [claim-reads (filter #(some #{"persistentvolumeclaims"} %) @reads)]

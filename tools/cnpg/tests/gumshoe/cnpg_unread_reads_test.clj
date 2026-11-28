@@ -12,7 +12,8 @@
             [gumshoe.detectives.cnpg-pooler-logs :as cnpg-pooler-logs]
             [gumshoe.detectives.cnpg-volumes :as cnpg-volumes]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 ;; --- verifier churn ---------------------------------------------------------------
 
@@ -54,7 +55,7 @@
     (is (not (detective/unread? volume-check {volumes/evidence-key stats})))))
 
 (deftest the-volume-collector-reads-the-pod-list-strictly-test
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "the server is currently unable to handle the request"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "the server is currently unable to handle the request"}))
     (is (nil? (volumes/collector "ctx" volumes/evidence-key)))))
 
 ;; --- cnpg-pooler-logins -----------------------------------------------------------
@@ -68,9 +69,9 @@
 
 (deftest the-pooler-collector-reads-the-pod-list-strictly-test
   (testing "a list that did not answer"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unauthorized"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unauthorized"}))
       (is (nil? (pooler-logs/collector "ctx" pooler-logs/evidence-key)))))
   (testing "a list that answered with no pooler pods"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})
-                  kubectl/container-logs (fn [& _] (throw (ex-info "not called" {})))]
-      (is (= [] (pooler-logs/collector "ctx" pooler-logs/evidence-key))))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
+      (with-redefs [kubectl/container-logs (fn [& _] (throw (ex-info "not called" {})))]
+        (is (= [] (pooler-logs/collector "ctx" pooler-logs/evidence-key)))))))

@@ -18,7 +18,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]))
 
 ;; --- the recorded cluster -------------------------------------------------------------
 
@@ -55,25 +56,25 @@
         reads (atom [])
         asked (atom 0)
         ran (atom [])]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv]
-                                  (let [k (key-of argv)]
-                                    (swap! reads conj {:object k :phase mutation/*phase*})
-                                    (answer @cluster k)))
-                  interact/confirm! (fn [_]
-                                      (swap! asked inc)
-                                      (when confirming (swap! cluster confirming))
-                                      true)
-                  effect/run! (fn [plan] (swap! ran conj plan) true)]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
-                     (mutation/run-on! (merge {:select {:mode :namespaced :label "CronJob"}
-                                               :confirm {:action "suspend a CronJob"}
-                                               :effect (fn [_] (effect/plan (effect/note "go")))}
-                                              spec)
-                                       target {} nil))]
-        {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :reads @reads}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [k (key-of argv)]
+                                               (swap! reads conj {:object k :phase mutation/*phase*})
+                                               (answer @cluster k))))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (fn [_]
+                                        (swap! asked inc)
+                                        (when confirming (swap! cluster confirming))
+                                        true)
+                    effect/run! (fn [plan] (swap! ran conj plan) true)]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
+                       (mutation/run-on! (merge {:select {:mode :namespaced :label "CronJob"}
+                                                 :confirm {:action "suspend a CronJob"}
+                                                 :effect (fn [_] (effect/plan (effect/note "go")))}
+                                                spec)
+                                         target {} nil))]
+          {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :reads @reads})))))
 
 (defn- fetches
   [reads phase]
@@ -322,20 +323,20 @@
         (is (= => (mutation/gone-before-confirmation pinned refs objects)))))))
 
 (deftest prejudge-answers-what-a-playbook-needs
-  (with-redefs [kubectl/current-context (constantly "ctx")
-                kubectl/current-cluster (constantly "cluster")
-                shell/execute (fn [& argv] (answer (into {} [(cronjob "true") settings]) (key-of argv)))]
-    (let [base {:select {:mode :namespaced :label "CronJob"} :confirm {:action "x"}
-                :effect (fn [_] (effect/plan (effect/note "go")))}]
-      (testing "a refusal"
-        (is (= {:refusal "it is suspended already" :printed []}
-               (mutation/prejudge (merge base subject-spec) "batch/nightly" {} nil))))
-      (testing "a pick that does not parse"
-        (is (= {:refusal "the pick \"nightly\" does not name a CronJob"}
-               (mutation/prejudge (merge base subject-spec) "nightly" {} nil))))
-      (testing "an unanswered read of :derive"
-        (is (contains? (mutation/prejudge (merge base {:derive (fn [_] (throw (ex-info "kubectl get did not answer" {::kubectl/unread true})))})
-                                          "batch/nightly" {} nil)
-                       :unread)))
-      (testing "a change that may be asked carries the cache of its :derive phase"
-        (is (some? (:cache (mutation/prejudge (merge base {:subject {:type "configmaps"}}) "batch/settings" {} nil))))))))
+  (shell/with-runner (commands/answering (fn [& argv] (answer (into {} [(cronjob "true") settings]) (key-of argv))))
+    (with-redefs [kubectl/current-context (constantly "ctx")
+                  kubectl/current-cluster (constantly "cluster")]
+      (let [base {:select {:mode :namespaced :label "CronJob"} :confirm {:action "x"}
+                  :effect (fn [_] (effect/plan (effect/note "go")))}]
+        (testing "a refusal"
+          (is (= {:refusal "it is suspended already" :printed []}
+                 (mutation/prejudge (merge base subject-spec) "batch/nightly" {} nil))))
+        (testing "a pick that does not parse"
+          (is (= {:refusal "the pick \"nightly\" does not name a CronJob"}
+                 (mutation/prejudge (merge base subject-spec) "nightly" {} nil))))
+        (testing "an unanswered read of :derive"
+          (is (contains? (mutation/prejudge (merge base {:derive (fn [_] (throw (ex-info "kubectl get did not answer" {::kubectl/unread true})))})
+                                            "batch/nightly" {} nil)
+                         :unread)))
+        (testing "a change that may be asked carries the cache of its :derive phase"
+          (is (some? (:cache (mutation/prejudge (merge base {:subject {:type "configmaps"}}) "batch/settings" {} nil)))))))))

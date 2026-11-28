@@ -12,7 +12,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
             [gumshoe.detectives.evpn :as evpn]
-            [gumshoe.evpn :as collect]))
+            [gumshoe.evpn :as collect]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private gateway "10.0.0.1")
 (def ^:private host-a-vtep "10.0.2.70")
@@ -558,7 +559,7 @@
                  ["'show bgp l2vpn evpn route vni 4208 mac 02:00:0a:18:00:16'" bgp-absent]
                  ["bridge fdb show" fdb]]
         evidence (binding [gumshoe.ssh/*user-config* nil]
-                   (with-redefs [gumshoe.shell/execute (stub-ssh seen answers)]
+                   (gumshoe.shell/with-runner (commands/answering (stub-ssh seen answers))
                      (collect/collect-evidence! [{:host "upward-cobra" :needs-sudo? true}]
                                                 [4208])))
         context (get-in evidence ["evpn-fdb-context" ["upward-cobra" 4208 "02:00:0a:18:00:16"]])]
@@ -578,7 +579,7 @@
                  ["'show evpn mac vni 4208'" "02:00:0a:18:00:13 local one-278-0 1/0\n"]
                  ["bridge fdb show" "02:00:0a:18:00:13 dev one-278-0 master onebr8\n"]]
         evidence (binding [gumshoe.ssh/*user-config* nil]
-                   (with-redefs [gumshoe.shell/execute (stub-ssh seen answers)]
+                   (gumshoe.shell/with-runner (commands/answering (stub-ssh seen answers))
                      (collect/collect-evidence! [{:host "secure-emu" :needs-sudo? true}]
                                                 [4208])))]
     (is (= {} (get evidence "evpn-fdb-context")))

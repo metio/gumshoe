@@ -21,7 +21,8 @@
             [gumshoe.detectives.template-drift :as drift]
             [gumshoe.evpn :as evpn]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 ;; --- evpn: an owner whose own VTEP was not read ------------------------------------
 
@@ -275,22 +276,22 @@
 (defn- raw-read? [argv] (some #{"--raw"} argv))
 
 (deftest an-optional-type-answers-empty-where-it-is-not-served
-  (with-redefs [shell/execute (fn [& argv]
-                                (if (raw-read? argv)
-                                  group-not-found
-                                  {:exit 1 :out "" :err "error: the server doesn't have a resource type \"networkpolicies\""}))]
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (if (raw-read? argv)
+                                             group-not-found
+                                             {:exit 1 :out "" :err "error: the server doesn't have a resource type \"networkpolicies\""})))
     (is (= {:items []} (kubectl/get-all-optional "ctx" network/calico-policy-type))))
-  (with-redefs [shell/execute (answering {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"})]
+  (shell/with-runner (commands/answering (answering {:exit 1 :out "" :err "Unable to connect to the server: dial tcp: i/o timeout"}))
     (is (nil? (kubectl/get-all-optional "ctx" network/calico-policy-type))))
-  (with-redefs [shell/execute (answering {:exit 0 :out "{\"items\":[{\"metadata\":{\"name\":\"p\"}}]}" :err ""})]
+  (shell/with-runner (commands/answering (answering {:exit 0 :out "{\"items\":[{\"metadata\":{\"name\":\"p\"}}]}" :err ""}))
     (is (= {:items [{:metadata {:name "p"}}]} (kubectl/get-all-optional "ctx" network/calico-policy-type)))))
 
 (deftest the-calico-types-read-through-the-optional-collector
   (let [seen (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! seen conj (vec argv))
-                                  (if (raw-read? argv)
-                                    group-not-found
-                                    {:exit 1 :out "" :err "error: the server doesn't have a resource type"}))]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! seen conj (vec argv))
+                                             (if (raw-read? argv)
+                                               group-not-found
+                                               {:exit 1 :out "" :err "error: the server doesn't have a resource type"})))
       (doseq [type network/calico-policy-types]
         (is (= {:items []} ((registry/collector-for type) "ctx" type)) type)))
     (is (every? #(some #{"get"} %) @seen))

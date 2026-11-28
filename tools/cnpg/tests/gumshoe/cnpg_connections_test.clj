@@ -21,6 +21,7 @@
             [gumshoe.postgres :as postgres]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.cnpg]))
 
 ;; --- fixtures ---------------------------------------------------------------------
@@ -216,22 +217,22 @@
         {:keys [action prerequisites]}
         (with-redefs [kubectl/current-cluster (constantly nil)]
           (binding [runbook/*loading* true] (load-file path)))]
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "no cluster in tests"})
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly nil)
-                  kubectl/get-all (fn [_ type] (when (= cluster-type type) {:items [pg]}))
-                  kubectl/get-selected (constantly nil)
-                  registry/collector-for (fn [key]
-                                           (if (= connections/evidence-key key)
-                                             (collector-for key)
-                                             (constantly nil)))
-                  detective/collect-evidence! (fn [context detectives]
-                                                (reset! collected (mapv :name detectives))
-                                                (collect-evidence! context detectives))
-                  detective/run-detectives (constantly [])
-                  postgres/connection-reading (fn [& args] (on-exec args) nil)]
-      (binding [*err* (java.io.StringWriter.)]
-        (with-out-str (action {:output "edn"} nil))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "no cluster in tests"}))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly nil)
+                    kubectl/get-all (fn [_ type] (when (= cluster-type type) {:items [pg]}))
+                    kubectl/get-selected (constantly nil)
+                    registry/collector-for (fn [key]
+                                             (if (= connections/evidence-key key)
+                                               (collector-for key)
+                                               (constantly nil)))
+                    detective/collect-evidence! (fn [context detectives]
+                                                  (reset! collected (mapv :name detectives))
+                                                  (collect-evidence! context detectives))
+                    detective/run-detectives (constantly [])
+                    postgres/connection-reading (fn [& args] (on-exec args) nil)]
+        (binding [*err* (java.io.StringWriter.)]
+          (with-out-str (action {:output "edn"} nil)))))
     {:names (set @collected) :prerequisites prerequisites}))
 
 (def ^:private exec-free-books
@@ -327,12 +328,12 @@
 
 (deftest the-collector-execs-psql-in-the-postgres-container
   (let [argvs (atom [])]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (swap! argvs conj (vec argv))
-                                  (cond
-                                    (some #{"get"} argv)
-                                    {:exit 0 :out (json/generate-string {:items [pg]}) :err ""}
-                                    :else {:exit 1 :out "" :err "Forbidden"}))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! argvs conj (vec argv))
+                                             (cond
+                                               (some #{"get"} argv)
+                                               {:exit 0 :out (json/generate-string {:items [pg]}) :err ""}
+                                               :else {:exit 1 :out "" :err "Forbidden"})))
       (binding [kubectl/*read-cache* nil]
         (let [result (connections/collector "ctx" connections/evidence-key)]
           (is (= [{:namespace "db" :cluster "pg" :pod "pg-1" :reason :no-answer}] (:unread result))))))

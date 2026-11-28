@@ -18,7 +18,8 @@
             [gumshoe.edn-book :as edn-book]
             [gumshoe.edn-reader :as reader]
             [gumshoe.main :as main]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private suspend-edn "tests/edn-books/runbooks/kubernetes/cronjobs/suspend.edn")
 (def ^:private suspend-clj "runbooks/kubernetes/cronjobs/suspend.clj")
@@ -202,7 +203,7 @@
           commands (atom [])
           err (java.io.StringWriter.)
           property (System/getProperty "babashka.file")]
-      (with-redefs [shell/execute (fn [& args] (swap! commands conj args) {:exit 0 :out "" :err ""})]
+      (shell/with-runner (commands/answering (fn [& args] (swap! commands conj args) {:exit 0 :out "" :err ""}))
         (is (= 1 (binding [*err* err] (edn-book/run file ["--dry-run"])))))
       (is (= [] @commands) "no command ran")
       (is (= property (System/getProperty "babashka.file")) "the run left the book property alone")

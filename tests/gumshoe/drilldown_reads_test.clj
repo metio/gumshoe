@@ -14,7 +14,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
-            [gumshoe.subject :as subject]))
+            [gumshoe.subject :as subject]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private forbidden
   {:exit 1 :out ""
@@ -59,7 +60,7 @@
 
 (deftest focusing-an-unreadable-kind-asks-the-cluster-nothing
   (let [commands (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! commands conj (vec argv)) forbidden)]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) forbidden))
       (is (= {:subject (subject/subject "AcmeDatabaseCluster" "db" "pg") :unsupported? true}
              (investigation/focus! "ctx" (subject/subject "AcmeDatabaseCluster" "db" "pg")))))
     (is (empty? @commands))))
@@ -85,15 +86,15 @@
         picks (atom ["· owned by: AcmeScheduler batch/nightly  · unsupported kind AcmeScheduler"
                      "✓ done - end the investigation"])
         {:keys [result out]}
-        (with-redefs [shell/execute (job-cluster commands)
-                      shell/run-with-output (fn [& _] 0)
-                      investigation/save-trail! (fn [& _] nil)
-                      fuzzy/select-single (fn [_ labels]
-                                            (let [pick (first @picks)]
-                                              (swap! picks rest)
-                                              (is (some #{pick} (map stdout/strip-colors labels)) pick)
-                                              pick))]
-          (captured #(investigation/investigate! "ctx" (subject/subject "Job" "batch" "nightly-123"))))]
+        (shell/with-runner (commands/answering (job-cluster commands))
+          (with-redefs [shell/run-with-output (fn [& _] 0)
+                        investigation/save-trail! (fn [& _] nil)
+                        fuzzy/select-single (fn [_ labels]
+                                              (let [pick (first @picks)]
+                                                (swap! picks rest)
+                                                (is (some #{pick} (map stdout/strip-colors labels)) pick)
+                                                pick))]
+            (captured #(investigation/investigate! "ctx" (subject/subject "Job" "batch" "nightly-123")))))]
     (is (true? result) "nothing went unread: the unsupported owner was never asked for")
     (is (str/includes? out "AcmeScheduler batch/nightly is of an unsupported kind AcmeScheduler"))
     (is (not (str/includes? out "could not read AcmeScheduler")))
@@ -103,9 +104,9 @@
 (deftest a-trail-resumed-on-an-unsupported-kind-is-named-not-failed
   (let [commands (atom [])
         {:keys [result out]}
-        (with-redefs [shell/execute (fn [& argv] (swap! commands conj (vec argv)) forbidden)
-                      investigation/save-trail! (fn [& _] nil)]
-          (captured #(investigation/investigate! "ctx" (subject/subject "AcmeScheduler" "batch" "nightly"))))]
+        (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) forbidden))
+          (with-redefs [investigation/save-trail! (fn [& _] nil)]
+            (captured #(investigation/investigate! "ctx" (subject/subject "AcmeScheduler" "batch" "nightly")))))]
     (is (true? result))
     (is (str/includes? out "unsupported kind AcmeScheduler"))
     (is (not (str/includes? out "could not read")))
@@ -182,7 +183,7 @@
 (deftest a-refused-lookup-is-unread-never-nothing-related
   (doseq [{:keys [case subject object unread]} cases]
     (testing case
-      (with-redefs [shell/execute (fn [& _] forbidden)]
+      (shell/with-runner (commands/answering (fn [& _] forbidden))
         (let [result (investigation/fetched-edges "ctx" subject object)]
           (is (empty? (:edges result)))
           (is (= unread (mapv :what (:unread result))))
@@ -191,14 +192,14 @@
 (deftest an-answered-empty-lookup-is-nothing-related
   (doseq [{:keys [case subject object]} cases]
     (testing case
-      (with-redefs [shell/execute (fn [& _] empty-list)]
+      (shell/with-runner (commands/answering (fn [& _] empty-list))
         (is (= {:edges [] :unread []} (investigation/fetched-edges "ctx" subject object)))))))
 
 (deftest an-unserved-route-type-answers-with-nothing
-  (with-redefs [shell/execute (fn [& argv]
-                                (if (some #(str/starts-with? (str %) "httproutes") argv)
-                                  {:exit 1 :out "" :err "error: the server doesn't have a resource type \"httproutes\""}
-                                  empty-list))]
+  (shell/with-runner (commands/answering (fn [& argv]
+                                           (if (some #(str/starts-with? (str %) "httproutes") argv)
+                                             {:exit 1 :out "" :err "error: the server doesn't have a resource type \"httproutes\""}
+                                             empty-list)))
     (is (= {:edges [] :unread []}
            (investigation/fetched-edges "ctx" (subject/subject "Service" "shop" "web")
                                         {:metadata {:namespace "shop" :name "web"} :spec {:selector {:app "web"}}})))))
@@ -209,7 +210,7 @@
    (fn [context _ _]
      (for [item (:items (kubectl/get-all context "widgets.example.org"))]
        {:relation "widget" :subject (subject/subject "Pod" "a" (-> item :metadata :name))})))
-  (with-redefs [shell/execute (fn [& _] forbidden)]
+  (shell/with-runner (commands/answering (fn [& _] forbidden))
     (let [result (investigation/plugin-fetched-edges-result
                   "ctx" (subject/subject "DrilldownReadsKind" "a" "x") {})]
       (is (= [] (:edges result)))
@@ -221,16 +222,16 @@
 
 (deftest a-drill-down-with-a-refused-lookup-ends-red
   (let [{:keys [result out]}
-        (with-redefs [shell/execute (fn [& argv]
-                                      (cond
-                                        (and (= "nodes" (get-type argv)) (some #{"worker-1"} argv))
-                                        (answered {:metadata {:name "worker-1"}
-                                                   :status {:conditions [{:type "Ready" :status "True"}]}})
-                                        (= "pods" (get-type argv)) forbidden
-                                        :else empty-list))
-                      investigation/save-trail! (fn [& _] nil)
-                      fuzzy/select-single (fn [_ _] "✓ done - end the investigation")]
-          (captured #(investigation/investigate! "ctx" (subject/subject "Node" nil "worker-1"))))]
+        (shell/with-runner (commands/answering (fn [& argv]
+                                                 (cond
+                                                   (and (= "nodes" (get-type argv)) (some #{"worker-1"} argv))
+                                                   (answered {:metadata {:name "worker-1"}
+                                                              :status {:conditions [{:type "Ready" :status "True"}]}})
+                                                   (= "pods" (get-type argv)) forbidden
+                                                   :else empty-list)))
+          (with-redefs [investigation/save-trail! (fn [& _] nil)
+                        fuzzy/select-single (fn [_ _] "✓ done - end the investigation")]
+            (captured #(investigation/investigate! "ctx" (subject/subject "Node" nil "worker-1")))))]
     (is (false? result))
     (is (str/includes? out "could not read the pods on this node"))))
 
@@ -260,7 +261,7 @@
 
 (deftest a-workloads-pods-are-read-in-its-namespace
   (let [commands (atom [])
-        result (with-redefs [shell/execute (namespace-scoped-cluster commands)]
+        result (shell/with-runner (commands/answering (namespace-scoped-cluster commands))
                  (investigation/fetched-edges "ctx" (subject/subject "StatefulSet" "shop" "web")
                                               {:metadata {:namespace "shop" :name "web"}
                                                :spec {:selector {:matchLabels {:app "web"}}}}))]
@@ -270,7 +271,7 @@
     (is (some #(some #{"--selector=app=web"} %) @commands))))
 
 (deftest a-services-pods-and-ingresses-are-read-in-its-namespace
-  (with-redefs [shell/execute (namespace-scoped-cluster (atom []))]
+  (shell/with-runner (commands/answering (namespace-scoped-cluster (atom [])))
     (let [result (investigation/fetched-edges "ctx" (subject/subject "Service" "shop" "web")
                                               {:metadata {:namespace "shop" :name "web"}
                                                :spec {:selector {:app "web"}}})]
@@ -284,11 +285,11 @@
 (deftest a-refused-ingress-list-keeps-the-route-edges
   (let [route {:metadata {:namespace "edge" :name "web"}
                :spec {:rules [{:backendRefs [{:name "web" :namespace "shop"}]}]}}]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (cond
-                                    (= "ingresses" (get-type argv)) forbidden
-                                    (str/starts-with? (str (get-type argv)) "httproutes") (answered {:items [route]})
-                                    :else empty-list))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (cond
+                                               (= "ingresses" (get-type argv)) forbidden
+                                               (str/starts-with? (str (get-type argv)) "httproutes") (answered {:items [route]})
+                                               :else empty-list)))
       (let [result (investigation/fetched-edges "ctx" (subject/subject "Service" "shop" "web")
                                                 {:metadata {:namespace "shop" :name "web"} :spec {}})]
         (is (= [{:relation "exposed by" :subject (subject/subject "HTTPRoute" "edge" "web")}] (:edges result)))
@@ -296,17 +297,17 @@
 
 (deftest a-workload-drill-down-of-a-namespace-scoped-user-ends-green
   (let [{:keys [result out]}
-        (with-redefs [shell/execute (let [inner (namespace-scoped-cluster (atom []))]
-                                      (fn [& argv]
-                                        (if (and (= "statefulsets" (get-type argv)) (some #{"web"} argv))
-                                          (answered {:kind "StatefulSet"
-                                                     :metadata {:namespace "shop" :name "web" :generation 1}
-                                                     :spec {:replicas 1 :selector {:matchLabels {:app "web"}}}
-                                                     :status {:observedGeneration 1 :replicas 1 :readyReplicas 1
-                                                              :updatedReplicas 1 :currentReplicas 1}})
-                                          (apply inner argv))))
-                      investigation/save-trail! (fn [& _] nil)
-                      fuzzy/select-single (fn [_ _] "✓ done - end the investigation")]
-          (captured #(investigation/investigate! "ctx" (subject/subject "StatefulSet" "shop" "web"))))]
+        (shell/with-runner (commands/answering (let [inner (namespace-scoped-cluster (atom []))]
+                                                 (fn [& argv]
+                                                   (if (and (= "statefulsets" (get-type argv)) (some #{"web"} argv))
+                                                     (answered {:kind "StatefulSet"
+                                                                :metadata {:namespace "shop" :name "web" :generation 1}
+                                                                :spec {:replicas 1 :selector {:matchLabels {:app "web"}}}
+                                                                :status {:observedGeneration 1 :replicas 1 :readyReplicas 1
+                                                                         :updatedReplicas 1 :currentReplicas 1}})
+                                                     (apply inner argv)))))
+          (with-redefs [investigation/save-trail! (fn [& _] nil)
+                        fuzzy/select-single (fn [_ _] "✓ done - end the investigation")]
+            (captured #(investigation/investigate! "ctx" (subject/subject "StatefulSet" "shop" "web")))))]
     (is (true? result) out)
     (is (not (str/includes? out "could not read")) out)))

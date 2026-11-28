@@ -90,6 +90,28 @@
       (when-let [found (seq (:warnings (child-output/split-stderr err)))]
         (swap! collected into found)))))
 
+(def ^:dynamic *runner*
+  "The briko.process/Runner every captured command runs through: nil, the
+   default, is briko.process/local-runner, which starts real programs. A
+   test binds a scripted runner (briko.process.fake, or
+   gumshoe.testing.commands/answering) with with-runner, so the commands
+   of the code under test - every kubectl read included - are answered by
+   the script, and futures started inside convey the binding to concurrent
+   reads. The runner sits behind gumshoe.offline and the interrupt check,
+   and its results go through the same recording, warning collection and
+   failure mapping as real ones.
+
+   It is a binding rather than an argument because kubectl, ssh and the
+   other readers are called by books and casebooks without any context to
+   carry it in; the binding is the scope of one run or one test."
+  nil)
+
+(defmacro with-runner
+  "Evaluates body with every captured command of gumshoe.shell running
+   through runner, a briko.process/Runner (see *runner*)."
+  [runner & body]
+  `(binding [*runner* ~runner] ~@body))
+
 (def ^:dynamic *timeout-ms*
   "Upper bound in milliseconds on any single captured command. The default is
    generous so ordinary queries never cancel early; it exists to guarantee a
@@ -98,8 +120,10 @@
    a genuinely long captured command unbounded."
   180000)
 
-;; 127 is the shell's own convention for 'command not found'.
 (defn- launch-failure
+  "The result of a command that could not be launched: exit 127, the
+   shell's own convention for 'command not found', with the command and
+   the exception's reason in :err."
   [args exception]
   {:exit 127
    :out ""
@@ -107,8 +131,9 @@
                 (str/join " " (map str (flatten args)))
                 (or (ex-message exception) (.getName (class exception))))})
 
-;; 124 is coreutils timeout's convention for 'killed on deadline'.
 (defn- timeout-failure
+  "The result of a command stopped at its deadline of ms milliseconds:
+   exit 124, coreutils timeout's convention for 'killed on deadline'."
   [args ms]
   {:exit 124
    :out ""
@@ -157,12 +182,11 @@
 (defonce ^:private live-children (atom #{}))
 
 (defn- destroy-quietly
-  "Tears down a tracked child: a babashka.process process with its
-   descendants, or a captured command through the :stop function of its
-   briko.process handle, which also kills every process holding its output."
+  "Tears down a tracked child, a babashka.process process, with its
+   descendants, swallowing any failure."
   [child]
   (try
-    (if (fn? child) (child) (process/destroy-tree child))
+    (process/destroy-tree child)
     (catch Throwable _ nil)))
 
 (defonce ^:private reaper
@@ -187,19 +211,6 @@
   [proc]
   (swap! live-children disj proc)
   nil)
-
-(defn- run-tracked
-  "briko.process/run with the command's :stop tracked like a child while it
-   runs, so the shutdown hook stops a captured command in flight, its tree
-   and every holder of its output with it."
-  [argv opts]
-  (let [stop (volatile! nil)]
-    (try
-      (briko/run argv (assoc opts :on-start (fn [{f :stop}]
-                                              (vreset! stop f)
-                                              (track-child! f))))
-      (finally
-        (when-let [f @stop] (untrack-child! f))))))
 
 (defn live-children-count
   "How many children are tracked right now."
@@ -231,12 +242,16 @@
 
 (defn- briko-options
   "briko.process/run's options for a capture with babashka.process-style opts
-   (:in, :extra-env), bounded by *timeout-ms*, or by nothing when it is nil."
+   (:in, :extra-env), bounded by *timeout-ms*, or by nothing when it is nil,
+   run through *runner* and stopped by briko's shutdown hook should the JVM
+   end on SIGTERM or SIGHUP while it runs."
   [opts]
   (cond-> {:timeout-ms (or *timeout-ms* :none)
            :extra-env (:extra-env (child-opts opts))
            :max-out-bytes max-out-bytes
-           :max-err-bytes max-err-bytes}
+           :max-err-bytes max-err-bytes
+           :stop-on-exit? true
+           :runner *runner*}
     (some? (:in opts)) (assoc :in (:in opts))))
 
 (defn- capture
@@ -251,8 +266,9 @@
    deadline cancelled it - destroys the process tree and rethrows the
    InterruptedException with the interrupt flag set, so the cancelled work
    stops instead of reading the interrupt as a failed launch and running its
-   next command. While it runs the command is tracked like a child of
-   track-child!, so a JVM ended by SIGTERM or SIGHUP stops it too.
+   next command. While it runs the command is registered with
+   briko.process's shutdown hook (:stop-on-exit?), so a JVM ended by
+   SIGTERM or SIGHUP stops it too.
 
    Only a command that started is recorded: one refused on a cancelled
    thread, or one that could not be launched, contributed nothing to what the
@@ -267,7 +283,7 @@
   (let [argv (mapv str (flatten args))
         {:keys [exit out err launched? timed-out? out-truncated?]}
         (try
-          (run-tracked argv (briko-options opts))
+          (briko/run argv (briko-options opts))
           (catch clojure.lang.ExceptionInfo e
             (if (briko/refusal? e)
               {:exit 127 :launched? false :err (ex-message e)}
@@ -334,10 +350,14 @@
   (capture {:out :string :err :string :continue true :extra-env env} args))
 
 (defn stdout-of
+  "The trimmed stdout of the captured command args, \"\" when it wrote
+   nothing or could not run."
   [& args]
   (-> (apply execute args) :out str str/trim))
 
 (defn exit-code-of
+  "The exit of the captured command args (127 when it could not run, 124
+   at the deadline)."
   [& args]
   (:exit (apply execute args)))
 
@@ -376,7 +396,9 @@
 
 ;; --- streaming with attributed warnings ------------------------------------
 
-(defn- line-break? [c] (or (= c \newline) (= c \return)))
+(defn- line-break?
+  "Whether the char c ends a line."
+  [c] (or (= c \newline) (= c \return)))
 
 (defn relay-stderr
   "Copies a child's stderr from reader to out as it arrives, holding back the

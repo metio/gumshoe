@@ -10,6 +10,7 @@
             [gumshoe.detectives.scrape-targets :as scrape]
             [gumshoe.prometheus.targets :as targets]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.prometheus]))
 
 ;; --- fixtures: Prometheus objects, operator pods, /api/v1/targets answers ---
@@ -290,15 +291,15 @@
 (deftest the-collector-lists-with-kubectl-and-reads-each-shard-through-the-pod-proxy
   (let [argvs (atom [])
         listing (fn [items] {:exit 0 :err "" :out (json/generate-string {:apiVersion "v1" :kind "List" :items items})})]
-    (with-redefs [shell/execute (fn [& argv]
-                                  (let [argv (vec argv)]
-                                    (swap! argvs conj argv)
-                                    (cond
-                                      (some #{targets/prometheus-type} argv) (listing [general])
-                                      (some #{"pods"} argv) (listing general-pods)
-                                      (some #(str/includes? (str %) "prometheus-general-0:") argv) (answer shard-0-targets)
-                                      (some #(str/includes? (str %) "prometheus-general-shard-1-0:") argv) (answer shard-1-targets)
-                                      :else unavailable)))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [argv (vec argv)]
+                                               (swap! argvs conj argv)
+                                               (cond
+                                                 (some #{targets/prometheus-type} argv) (listing [general])
+                                                 (some #{"pods"} argv) (listing general-pods)
+                                                 (some #(str/includes? (str %) "prometheus-general-0:") argv) (answer shard-0-targets)
+                                                 (some #(str/includes? (str %) "prometheus-general-shard-1-0:") argv) (answer shard-1-targets)
+                                                 :else unavailable))))
       (let [evidence (targets/collector "kind-test" targets/evidence-key)
             raw (filter #(some #{"--raw"} %) @argvs)]
         (is (= [:read :read] (mapv :state (:shards evidence))))

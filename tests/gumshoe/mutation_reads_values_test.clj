@@ -18,6 +18,7 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]
             [gumshoe.velero.action-books :as velero-books]
             [gumshoe.velero.actions :as velero-actions])
@@ -54,26 +55,26 @@
         reads (atom [])
         ran (atom nil)
         eventually verify/eventually]
-    (with-redefs [verify/eventually (fn [check] (eventually (assoc check :timeout 0)))
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  shell/execute (fn [& argv]
-                                  (let [k (key-of argv)]
-                                    (swap! reads conj {:object k :phase mutation/*phase*})
-                                    (when meet (meet k))
-                                    (answer @cluster k)))
-                  interact/confirm! (fn [_]
-                                      (when confirming (swap! cluster confirming))
-                                      true)
-                  effect/run! (fn [plan] (reset! ran plan) true)]
-      (let [out (java.io.StringWriter.)
-            result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
-                     (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
-                                               :confirm {:action "stamp hedgedoc" :destructive? false}
-                                               :effect (fn [_] (effect/plan (effect/note "go")))}
-                                              spec)
-                                       target {} nil))]
-        {:result result :out (str out) :reads @reads :plan @ran}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (let [k (key-of argv)]
+                                               (swap! reads conj {:object k :phase mutation/*phase*})
+                                               (when meet (meet k))
+                                               (answer @cluster k))))
+      (with-redefs [verify/eventually (fn [check] (eventually (assoc check :timeout 0)))
+                    kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    interact/confirm! (fn [_]
+                                        (when confirming (swap! cluster confirming))
+                                        true)
+                    effect/run! (fn [plan] (reset! ran plan) true)]
+        (let [out (java.io.StringWriter.)
+              result (binding [*out* out *err* out flow/*dry-run* (boolean dry-run?)]
+                       (mutation/run-on! (merge {:select {:mode :one :label "Namespace"}
+                                                 :confirm {:action "stamp hedgedoc" :destructive? false}
+                                                 :effect (fn [_] (effect/plan (effect/note "go")))}
+                                                spec)
+                                         target {} nil))]
+          {:result result :out (str out) :reads @reads :plan @ran})))))
 
 (defn- configmap
   [name mode]

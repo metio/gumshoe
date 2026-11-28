@@ -17,7 +17,8 @@
             [clojure.test.check.properties :as prop]
             [edamame.core :as edamame]
             [gumshoe.postgres :as postgres]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private at-ceiling (slurp "tests/fixtures/postgres/pg-connections-at-ceiling.csv"))
 (def ^:private idle (slurp "tests/fixtures/postgres/pg-connections-idle.csv"))
@@ -158,7 +159,7 @@
 
 (deftest the-command-is-the-same-for-every-target
   (let [seen (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! seen conj (vec argv)) {:exit 1 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! seen conj (vec argv)) {:exit 1 :out "" :err ""}))
       (postgres/connection-reading "ctx" "ns-a" "pod-a" "postgres")
       (postgres/connection-reading "ctx" "x'; DROP TABLE t; --" "pod-b" "postgres"))
     (let [tails (map #(vec (drop-while (complement #{"--"}) %)) @seen)]
@@ -188,17 +189,17 @@
 
 (deftest the-reading-is-taken-only-on-exit-0
   (testing "an answer"
-    (with-redefs [shell/execute (answering 0 at-ceiling)]
+    (shell/with-runner (commands/answering (answering 0 at-ceiling))
       (is (= 10 (postgres/client-backends (postgres/connection-reading "ctx" "db" "db-1" "postgres"))))))
   (testing "exec denied"
-    (with-redefs [shell/execute (answering 1 "")]
+    (shell/with-runner (commands/answering (answering 1 ""))
       (is (nil? (postgres/connection-reading "ctx" "db" "db-1" "postgres")))))
   (testing "psql failed after printing part of its answer"
-    (with-redefs [shell/execute (answering 2 at-ceiling)]
+    (shell/with-runner (commands/answering (answering 2 at-ceiling))
       (is (nil? (postgres/connection-reading "ctx" "db" "db-1" "postgres")))))
   (testing "a timeout"
-    (with-redefs [shell/execute (answering 124 "")]
+    (shell/with-runner (commands/answering (answering 124 ""))
       (is (nil? (postgres/connection-reading "ctx" "db" "db-1" "postgres")))))
   (testing "exit 0 with something other than the answer"
-    (with-redefs [shell/execute (answering 0 "psql: error: connection to server failed")]
+    (shell/with-runner (commands/answering (answering 0 "psql: error: connection to server failed"))
       (is (nil? (postgres/connection-reading "ctx" "db" "db-1" "postgres"))))))

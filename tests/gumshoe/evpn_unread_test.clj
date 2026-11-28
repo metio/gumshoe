@@ -8,7 +8,8 @@
             [gumshoe.detective :as detective]
             [gumshoe.detectives.evpn :as evpn]
             [gumshoe.evpn :as collect]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- unread-names
   [evidence]
@@ -40,7 +41,7 @@
     (is (every? (unread-names evidence) table-checks))))
 
 (deftest a-collection-over-unreachable-hosts-is-unread-test
-  (let [evidence (with-redefs [shell/execute (fn [& _] {:exit 255 :out "" :err "ssh: connect to host h1 port 22: No route to host"})]
+  (let [evidence (shell/with-runner (commands/answering (fn [& _] {:exit 255 :out "" :err "ssh: connect to host h1 port 22: No route to host"}))
                    (collect/collect-evidence! [{:host "h1" :needs-sudo? true}] [1]))]
     (is (nil? (get evidence "evpn-macs")))
     (is (nil? (get evidence "evpn-fdb")))

@@ -7,7 +7,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.terminating :as terminating]
             [gumshoe.finalizers :as finalizers]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest kubernetes-own-finalizers-are-protected
   (doseq [finalizer ["kubernetes.io/pvc-protection" "kubernetes.io/pv-protection" "foregroundDeletion" "orphan"
@@ -93,14 +94,14 @@
                                    object {:exit 0 :out (json/encode object) :err ""}
                                    :else {:exit 1 :out "" :err "Error from server (NotFound): certificates \"tls\" not found"})))]
     (testing "the finalizer is gone from the object"
-      (with-redefs [shell/execute (answering {:metadata {:name "tls" :finalizers ["other"]}})]
+      (shell/with-runner (commands/answering (answering {:metadata {:name "tls" :finalizers ["other"]}}))
         (is (true? (finalizers/released? "ctx" pick)))))
     (testing "the object still carries it"
-      (with-redefs [shell/execute (answering {:metadata {:name "tls" :finalizers ["example.com/cleanup"]}})]
+      (shell/with-runner (commands/answering (answering {:metadata {:name "tls" :finalizers ["example.com/cleanup"]}}))
         (is (false? (finalizers/released? "ctx" pick)))))
     (testing "the object is gone"
-      (with-redefs [shell/execute (answering nil)]
+      (shell/with-runner (commands/answering (answering nil))
         (is (true? (finalizers/released? "ctx" pick)))))
     (testing "a read that did not answer proves nothing"
-      (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
         (is (false? (finalizers/released? "ctx" pick)))))))

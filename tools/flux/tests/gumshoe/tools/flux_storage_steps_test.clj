@@ -12,6 +12,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux :as flux]
             [gumshoe.tools.flux-storage :as storage]))
 
@@ -214,29 +215,29 @@
 
 (deftest every-post-check-reads-what-it-did-before
   (testing "everything done"
-    (with-redefs [shell/execute (cluster {kustomization {"apps" {:spec {:suspend true}}}
-                                          helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
-                                         (revision "deployed" 3) #{})]
+    (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {:suspend true}}}
+                                                     helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
+                                                    (revision "deployed" 3) #{}))
       (is (= [[] [true] [true] [true true] [true] [false] [false] [false]] (checks full))
           "suspended and gone; the storage still holds a revision and nothing is Ready"))
-    (with-redefs [shell/execute (cluster {kustomization {"apps" {:spec {:suspend false} :status ready}}
-                                          helmrelease {"podinfo" (assoc release :status ready)}}
-                                         "" #{})]
+    (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {:suspend false} :status ready}}
+                                                     helmrelease {"podinfo" (assoc release :status ready)}}
+                                                    "" #{}))
       (is (= [[] [false] [false] [true true] [true] [true] [false] [true]] (checks full))
           "the storage is empty, the owner resumed and Ready; no revision 1 yet"))
-    (with-redefs [shell/execute (cluster {helmrelease {"podinfo" (assoc release :status ready)}}
-                                         (revision "deployed" 1) #{})]
+    (shell/with-runner (commands/answering (cluster {helmrelease {"podinfo" (assoc release :status ready)}}
+                                                    (revision "deployed" 1) #{}))
       (is (true? (first (nth (checks full) 6))) "Ready on revision 1, deployed"))
-    (with-redefs [shell/execute (cluster {kustomization {"apps" {:spec {:suspend false} :status ready-before}}
-                                          helmrelease {"podinfo" (assoc release :status ready-before)}}
-                                         (revision "deployed" 1) #{})]
+    (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {:suspend false} :status ready-before}}
+                                                     helmrelease {"podinfo" (assoc release :status ready-before)}}
+                                                    (revision "deployed" 1) #{}))
       (is (= [false false] [(first (nth (checks full) 6)) (first (nth (checks full) 7))])
           "the Ready condition kept while suspended resumes neither the HelmRelease nor the owner")))
   (testing "nothing done"
-    (with-redefs [shell/execute (cluster {kustomization {"apps" {:spec {}}}
-                                          helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
-                                         (revision "pending-upgrade" 4)
-                                         #{["deployments" "web"] ["statefulsets" "db"] ["persistentvolumeclaims" "data-db-0"]})]
+    (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {}}}
+                                                     helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
+                                                    (revision "pending-upgrade" 4)
+                                                    #{["deployments" "web"] ["statefulsets" "db"] ["persistentvolumeclaims" "data-db-0"]}))
       (is (= [[] [false] [false] [false false] [false] [false] [false] [false]] (checks full))
           "the HelmRelease is suspended, but a pending revision without a time is an action still running"))))
 

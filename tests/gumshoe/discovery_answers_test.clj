@@ -18,7 +18,8 @@
             [gumshoe.detectives.expectations :as expectations]
             [gumshoe.detectives.registry :as registry]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private discovery
   (str "pods          po    v1                       true    Pod\n"
@@ -38,7 +39,7 @@
                    :err "error: unable to retrieve the complete list of server APIs: metrics.k8s.io/v1beta1: the server is currently unable to handle the request"}]]
     (testing (:err result)
       (is (nil? (apiversions/discovery-answer result)))
-      (with-redefs [shell/execute (fn [& _] result)]
+      (shell/with-runner (commands/answering (fn [& _] result))
         (is (nil? (apiversions/advertised-versions "ctx")))))))
 
 (deftest an-answered-discovery-parses
@@ -47,7 +48,7 @@
 
 (deftest discovery-is-bounded-and-names-the-context
   (let [argv (atom nil)]
-    (with-redefs [shell/execute (fn [& args] (reset! argv args) {:exit 0 :out discovery})]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv args) {:exit 0 :out discovery}))
       (apiversions/advertised-versions "staging"))
     (is (some #{"--context=staging"} @argv))
     (is (some #(str/starts-with? % "--request-timeout=") @argv))))
@@ -56,12 +57,12 @@
   (let [check (first (filter #(= "version-drift" (:name %)) apiversions-detectives/detectives))
         crds {:items [{:spec {:group "example.org" :names {:plural "widgets"}
                               :versions [{:name "v1" :served true}]}}]}]
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "timeout"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "timeout"}))
       (is (= {:unread? true :findings []}
              (judged check {"customresourcedefinitions" crds
                             "api-resources" (apiversions/advertised-versions "ctx")}))))
     (testing "the same CRD against an answered discovery is judged"
-      (with-redefs [shell/execute (fn [& _] {:exit 0 :out discovery})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out discovery}))
         (is (= {:unread? false
                 :findings [[:critical "example.org/widgets" "discovery advertises v1beta1 but the CRD serves only v1"]]}
                (judged check {"customresourcedefinitions" crds
@@ -76,50 +77,50 @@
     (try (f) (finally (reset! cache before)))))
 
 (defn- answering
-  "A shell/execute that counts its calls and answers each from results in
+  "A runner that counts its commands and answers each from results in
    turn, the last one again once they run out."
   [calls results]
   (let [left (atom results)]
-    (fn [& _]
-      (swap! calls inc)
-      (let [r (first @left)]
-        (when (next @left) (swap! left rest))
-        r))))
+    (commands/answering
+     (fn [& _]
+       (swap! calls inc)
+       (let [r (first @left)]
+         (when (next @left) (swap! left rest))
+         r)))))
 
 (deftest a-failed-discovery-stands-for-a-while-then-is-asked-again
   (with-empty-kind-cache
     (fn []
       (let [calls (atom 0)
             clock (atom 0)]
-        (with-redefs-fn {#'shell/execute (answering calls [{:exit 1 :out "" :err "timeout"}
-                                                           {:exit 0 :out discovery}])
-                         #'kubectl/now-ms (fn [] @clock)}
-          (fn []
-            (is (nil? (kubectl/resource-kind "pods")) "the failed discovery names no Kind")
-            (is (nil? (kubectl/resource-kind "nodes")))
-            (is (nil? (kubectl/resource-kind "widgets.example.org")))
-            (is (= 1 @calls) "labels built together trigger one call against an unreachable API")
-            (swap! clock + 60001)
-            (is (= "Pod" (kubectl/resource-kind "pods")) "a later call asks again and gets the answer")
-            (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
-            (swap! clock + 600000)
-            (is (= "Pod" (kubectl/resource-kind "pods")))
-            (is (= 2 @calls) "a complete discovery is cached for the run")))))))
+        (shell/with-runner (answering calls [{:exit 1 :out "" :err "timeout"} {:exit 0 :out discovery}])
+          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
+            (fn []
+              (is (nil? (kubectl/resource-kind "pods")) "the failed discovery names no Kind")
+              (is (nil? (kubectl/resource-kind "nodes")))
+              (is (nil? (kubectl/resource-kind "widgets.example.org")))
+              (is (= 1 @calls) "labels built together trigger one call against an unreachable API")
+              (swap! clock + 60001)
+              (is (= "Pod" (kubectl/resource-kind "pods")) "a later call asks again and gets the answer")
+              (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
+              (swap! clock + 600000)
+              (is (= "Pod" (kubectl/resource-kind "pods")))
+              (is (= 2 @calls) "a complete discovery is cached for the run"))))))))
 
 (deftest a-discovery-that-exits-0-with-nothing-is-asked-again-after-a-while
   (with-empty-kind-cache
     (fn []
       (let [calls (atom 0)
             clock (atom 0)]
-        (with-redefs-fn {#'shell/execute (answering calls [{:exit 0 :out ""}])
-                         #'kubectl/now-ms (fn [] @clock)}
-          (fn []
-            (is (= {} (kubectl/resource-kinds)))
-            (is (= {} (kubectl/resource-kinds)))
-            (is (= 1 @calls))
-            (swap! clock + 60001)
-            (is (= {} (kubectl/resource-kinds)))
-            (is (= 2 @calls))))))))
+        (shell/with-runner (answering calls [{:exit 0 :out ""}])
+          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
+            (fn []
+              (is (= {} (kubectl/resource-kinds)))
+              (is (= {} (kubectl/resource-kinds)))
+              (is (= 1 @calls))
+              (swap! clock + 60001)
+              (is (= {} (kubectl/resource-kinds)))
+              (is (= 2 @calls)))))))))
 
 (deftest a-partial-discovery-names-the-kinds-it-read
   (with-empty-kind-cache
@@ -128,16 +129,16 @@
             clock (atom 0)
             half {:exit 1 :out discovery
                      :err "error: unable to retrieve the complete list of server APIs: metrics.k8s.io/v1beta1: the server is currently unable to handle the request"}]
-        (with-redefs-fn {#'shell/execute (answering calls [half])
-                         #'kubectl/now-ms (fn [] @clock)}
-          (fn []
-            (is (= "Pod" (kubectl/resource-kind "pods")) "one unavailable aggregated API does not hide the rest")
-            (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
-            (is (nil? (kubectl/resource-kind "nodes.metrics.k8s.io")))
-            (is (= 1 @calls) "every label of one prerequisite list shares the call")
-            (swap! clock + 60001)
-            (kubectl/resource-kind "pods")
-            (is (= 2 @calls) "an incomplete answer is not kept for the whole run")))))))
+        (shell/with-runner (answering calls [half])
+          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
+            (fn []
+              (is (= "Pod" (kubectl/resource-kind "pods")) "one unavailable aggregated API does not hide the rest")
+              (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
+              (is (nil? (kubectl/resource-kind "nodes.metrics.k8s.io")))
+              (is (= 1 @calls) "every label of one prerequisite list shares the call")
+              (swap! clock + 60001)
+              (kubectl/resource-kind "pods")
+              (is (= 2 @calls) "an incomplete answer is not kept for the whole run"))))))))
 
 ;; --- custom resources -------------------------------------------------------------
 
@@ -162,10 +163,10 @@
    :status {:conditions [{:type "Ready" :status "False" :reason "Broken" :lastTransitionTime "2026-11-25T10:00:00Z"}]}})
 
 (deftest a-custom-resource-type-whose-read-failed-is-named-unread
-  (with-redefs [shell/execute (kubectl-answering {"customresourcedefinitions" crds
-                                                  "widgets.example.org" {:items [failing-widget]}
-                                                  "gadgets.example.org" {:items []}
-                                                  "gizmos.example.org" :fail})]
+  (shell/with-runner (commands/answering (kubectl-answering {"customresourcedefinitions" crds
+                                                             "widgets.example.org" {:items [failing-widget]}
+                                                             "gadgets.example.org" {:items []}
+                                                             "gizmos.example.org" :fail}))
     (let [read (kubectl/custom-resources "ctx" #{})]
       (is (= ["gizmos.example.org"] (:unread read)))
       (is (= ["w"] (map kubectl/name-of (:items read))))
@@ -177,16 +178,16 @@
                      {:now (java.time.Instant/parse "2026-11-25T12:00:00Z") "custom-resources" read}))))))))
 
 (deftest every-custom-resource-type-answering-names-none-unread
-  (with-redefs [shell/execute (kubectl-answering {"customresourcedefinitions" crds
-                                                  "widgets.example.org" {:items []}
-                                                  "gadgets.example.org" {:items []}
-                                                  "gizmos.example.org" {:items []}})]
+  (shell/with-runner (commands/answering (kubectl-answering {"customresourcedefinitions" crds
+                                                             "widgets.example.org" {:items []}
+                                                             "gadgets.example.org" {:items []}
+                                                             "gizmos.example.org" {:items []}}))
     (is (= {:items [] :unread []} (kubectl/custom-resources "ctx" #{})))
     (is (empty? (custom-resources/detect-custom-resource-conditions
                  {:now (java.time.Instant/now) "custom-resources" (kubectl/custom-resources "ctx" #{})})))))
 
 (deftest unlistable-crds-leave-the-custom-resources-unanswered
-  (with-redefs [shell/execute (kubectl-answering {"customresourcedefinitions" :fail})]
+  (shell/with-runner (commands/answering (kubectl-answering {"customresourcedefinitions" :fail}))
     (is (nil? (kubectl/custom-resources "ctx" #{})))))
 
 (deftest a-plain-list-of-custom-resources-still-reads

@@ -9,7 +9,8 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.playbook :as playbook]
             [gumshoe.shell :as shell]
-            [gumshoe.steps.objects :as objects]))
+            [gumshoe.steps.objects :as objects]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private targets
   [{:type "deployments" :namespace "apps" :name "web"}
@@ -43,11 +44,11 @@
 
 (deftest an-object-is-gone-only-when-a-read-answered-without-it
   (let [check (:check (first ((:verify step) {:context "ctx" :targets targets :wait 60})))]
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "" :err ""}))
       (is (true? (check))))
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "deployment.apps/web" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "deployment.apps/web" :err ""}))
       (is (false? (check)) "still there"))
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
       (is (false? (check)) "a read that did not answer is no proof of a deletion"))))
 
 ;; --- a delete is destructive, however a caller combines it -------------------------

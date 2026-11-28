@@ -10,6 +10,7 @@
             [gumshoe.investigation :as investigation]
             [gumshoe.shell :as shell]
             [gumshoe.subject :as subject]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.stageset]))
 
 (def ^:private forbidden
@@ -17,7 +18,7 @@
    :err "Error from server (Forbidden): stageinventories.stages.metio.wtf is forbidden: User \"viewer\" cannot list resource \"stageinventories\" at the cluster scope"})
 
 (deftest a-refused-inventory-list-is-unread-never-no-inventories
-  (with-redefs [shell/execute (fn [& _] forbidden)]
+  (shell/with-runner (commands/answering (fn [& _] forbidden))
     (let [{:keys [edges unread]} (investigation/plugin-fetched-edges-result
                                   "ctx" (subject/subject "StageSet" "apps" "web") {})]
       (is (empty? edges))
@@ -25,7 +26,7 @@
       (is (str/includes? (:why (first unread)) "Forbidden")))))
 
 (deftest an-answered-empty-inventory-list-has-no-inventories
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
     (is (= {:edges [] :unread []}
            (investigation/plugin-fetched-edges-result
             "ctx" (subject/subject "StageSet" "apps" "web") {})))))

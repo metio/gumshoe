@@ -5,13 +5,14 @@
   (:require [clojure.test :refer [deftest is]]
             [gumshoe.ceph :as ceph]
             [gumshoe.shell :as shell]
-            [gumshoe.ssh :as ssh]))
+            [gumshoe.ssh :as ssh]
+            [gumshoe.testing.commands :as commands]))
 
 (defn- answering
   [out f]
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out out :err ""})
-                ssh/stdout-of (fn [& _] out)]
-    (f)))
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out out :err ""}))
+    (with-redefs [ssh/stdout-of (fn [& _] out)]
+      (f))))
 
 (deftest a-truncated-array-is-no-answer
   (answering "[{\"crash_id\":\"a\"},{\"crash_id\""

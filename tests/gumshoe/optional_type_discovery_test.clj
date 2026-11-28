@@ -13,7 +13,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.network :as network]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private group-doc
   "{\"kind\":\"APIGroup\",\"name\":\"projectcalico.org\",\"versions\":[{\"groupVersion\":\"projectcalico.org/v3\",\"version\":\"v3\"}]}")
@@ -74,7 +75,7 @@
 (defn- optional-read
   [list answers]
   (let [seen (atom [])]
-    {:value (with-redefs [shell/execute (by-path seen list answers)]
+    {:value (shell/with-runner (commands/answering (by-path seen list answers))
               (kubectl/get-all-optional "ctx" network/global-policy-type))
      :seen @seen}))
 
@@ -140,10 +141,8 @@
   [discovery-lines raw]
   (let [dir (fs/create-temp-dir {:prefix "gumshoe-fake-kubectl"})]
     (try
-      (let [kubectl (fake-kubectl! dir discovery-lines raw)
-            execute shell/execute]
-        (with-redefs [shell/execute (fn [command & args]
-                                      (apply execute (if (= "kubectl" command) kubectl command) args))]
+      (let [kubectl (fake-kubectl! dir discovery-lines raw)]
+        (shell/with-runner (commands/substituting (fn [argv] (if (= "kubectl" (first argv)) (assoc argv 0 kubectl) argv)))
           (kubectl/get-all-optional "ctx" network/global-policy-type)))
       (finally (fs/delete-tree dir)))))
 

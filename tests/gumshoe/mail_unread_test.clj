@@ -21,7 +21,8 @@
             [gumshoe.mail :as mail]
             [gumshoe.reads.result :as result]
             [gumshoe.runbook :as runbook]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 ;; --- answers ---------------------------------------------------------------------
 
@@ -48,19 +49,19 @@
   [opts answer]
   (let [probed (atom [])
         looked-up (atom [])]
-    [(with-redefs [shell/execute no-network
-                   dns/lookup (fn [connection type name]
-                                (swap! looked-up conj [type name])
-                                (answer connection type name))
-                   shell/execute-with-stdin (fn [_ & args]
-                                              (swap! probed conj (vec args))
-                                              {:exit 1 :out "" :err "connect: Connection refused"})]
-       (let [evidence (atom nil)]
-         (binding [*err* (java.io.StringWriter.)]
-           (with-out-str (reset! evidence (mail/collect-evidence! opts))))
-         @evidence))
-     @probed
-     @looked-up]))
+    (shell/with-runner (commands/answering no-network
+                                           (fn [_ & args]
+                                             (swap! probed conj (vec args))
+                                             {:exit 1 :out "" :err "connect: Connection refused"}))
+      [(with-redefs [dns/lookup (fn [connection type name]
+                                  (swap! looked-up conj [type name])
+                                  (answer connection type name))]
+         (let [evidence (atom nil)]
+           (binding [*err* (java.io.StringWriter.)]
+             (with-out-str (reset! evidence (mail/collect-evidence! opts))))
+           @evidence))
+       @probed
+       @looked-up])))
 
 (defn- empty-answers [connection type name] (records connection type name))
 
@@ -249,10 +250,9 @@
                            kubectl/current-cluster (constantly nil)
                            kubectl/current-context (constantly "ctx")
                            config/env-value (fn [& _] nil)
-                           shell/execute no-network
-                           dns/lookup answer
-                           shell/execute-with-stdin (fn [& _] {:exit 1 :out "" :err "refused"})]
-               (binding [*err* (java.io.StringWriter.)]
+                           dns/lookup answer]
+               (binding [*err* (java.io.StringWriter.)
+                         shell/*runner* (commands/answering no-network (fn [& _] {:exit 1 :out "" :err "refused"}))]
                  (with-out-str (reset! result (action (merge {:dkim-selectors ["default" "mail"] :output output} opts)
                                                       nil)))))]
      [@result (if (= "edn" output) (edn/read-string out) out)])))

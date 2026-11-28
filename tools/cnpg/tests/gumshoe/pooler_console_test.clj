@@ -8,7 +8,8 @@
             [gumshoe.kubectl :as kubectl]
             [gumshoe.pooler-console :as console]
             [gumshoe.runbook :as runbook]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private health-check
   "C-0x1: pgbouncer/pgbouncer@unix(1):5432 closing because: client close request (age=0s)")
@@ -154,19 +155,19 @@
   (let [pooler {:metadata {:namespace "db" :name "pg-rw"} :spec {:cluster {:name "pg"}}}
         pod {:metadata {:namespace "db" :name "pg-rw-0"}}
         printed (java.io.StringWriter.)]
-    (with-redefs [kubectl/current-context (constantly "ctx")
-                  shell/execute (fn [& argv]
-                                  (cond
-                                    (some #{"exec"} argv) exec
-                                    (some #{"logs"} argv) logs
-                                    (some #(= "poolers.postgresql.cnpg.io" %) argv)
-                                    {:exit 0 :out (json/generate-string {:items [pooler]}) :err ""}
-                                    (some #{"pods"} argv)
-                                    {:exit 0 :out (json/generate-string {:items [pod]}) :err ""}
-                                    :else {:exit 1 :out "" :err "unexpected"}))]
-      (let [result (binding [*out* printed *err* printed]
-                     ((:action pooler-book) {:namespace "db" :pooler "pg-rw" :lines 200} {}))]
-        {:result result :out (str printed)}))))
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (cond
+                                               (some #{"exec"} argv) exec
+                                               (some #{"logs"} argv) logs
+                                               (some #(= "poolers.postgresql.cnpg.io" %) argv)
+                                               {:exit 0 :out (json/generate-string {:items [pooler]}) :err ""}
+                                               (some #{"pods"} argv)
+                                               {:exit 0 :out (json/generate-string {:items [pod]}) :err ""}
+                                               :else {:exit 1 :out "" :err "unexpected"})))
+      (with-redefs [kubectl/current-context (constantly "ctx")]
+        (let [result (binding [*out* printed *err* printed]
+                       ((:action pooler-book) {:namespace "db" :pooler "pg-rw" :lines 200} {}))]
+          {:result result :out (str printed)})))))
 
 (deftest an-unread-log-gives-no-verdict-test
   (let [{:keys [result out]} (run-pooler-console {:exit 0 :out "database list" :err ""}

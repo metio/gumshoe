@@ -5,7 +5,8 @@
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [gumshoe.postgres :as postgres]))
+            [gumshoe.postgres :as postgres]
+            [gumshoe.testing.commands :as commands]))
 
 (deftest credentials-name-test
   (testing "deduplicates the db-db overlap like db-operator does"
@@ -90,7 +91,7 @@
 
 (deftest a-dump-runs-without-the-probe-timeout
   (let [bound (atom :unset)]
-    (with-redefs [gumshoe.shell/execute-env (fn [& _] (reset! bound gumshoe.shell/*timeout-ms*) {:exit 0})
-                  gumshoe.stdout/print-command (fn [& _])]
-      (is (true? (postgres/pg-dump! {:user "u" :database "d" :password "p"} 5432 "/dev/null")))
-      (is (nil? @bound) "a dump may take as long as the database needs"))))
+    (gumshoe.shell/with-runner (commands/answering-env (fn [& _] (reset! bound gumshoe.shell/*timeout-ms*) {:exit 0}))
+      (with-redefs [gumshoe.stdout/print-command (fn [& _])]
+        (is (true? (postgres/pg-dump! {:user "u" :database "d" :password "p"} 5432 "/dev/null")))
+        (is (nil? @bound) "a dump may take as long as the database needs")))))

@@ -23,6 +23,7 @@
             [gumshoe.playbook :as playbook]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 ;; --- the fake kubeconfig and cluster ----------------------------------------------
@@ -103,14 +104,13 @@
          run (fn [& argv] (swap! effects conj (vec argv)) 0)
          out (java.io.StringWriter.)
          eventually verify/eventually
-         result (with-redefs [shell/execute execute
-                              shell/execute-with-stdin (fn [_stdin & argv] (swap! effects conj (vec argv)) {:exit 0 :out "" :err ""})
-                              shell/run-attributed run
+         runner (commands/answering execute (fn [_stdin & argv] (swap! effects conj (vec argv)) {:exit 0 :out "" :err ""}))
+         result (with-redefs [shell/run-attributed run
                               shell/run-with-output run
                               interact/confirm! (fn [confirmation] (swap! confirmations conj confirmation) true)
                               announce/announce! (fn [system data message] (swap! announced conj [system data message]))
                               verify/eventually #(eventually (assoc % :timeout 0))]
-                  (binding [*out* out *err* out]
+                  (binding [*out* out *err* out shell/*runner* runner]
                     (f)))]
      {:result result
       :calls @calls
@@ -311,9 +311,9 @@
 
 (deftest the-current-context-and-its-cluster-come-from-one-reading
   (let [calls (atom 0)]
-    (with-redefs [shell/execute (fn [& _]
-                                  (swap! calls inc)
-                                  {:exit 0 :out (json/generate-string (minified kubeconfig)) :err ""})]
+    (shell/with-runner (commands/answering (fn [& _]
+                                             (swap! calls inc)
+                                             {:exit 0 :out (json/generate-string (minified kubeconfig)) :err ""}))
       (is (= {:context "laptop" :cluster "kind-laptop"} (kubectl/kube-connection)))
       (is (= 1 @calls)))))
 
@@ -331,21 +331,21 @@
         (is (str/includes? (:out run) "refusing: "))))))
 
 (deftest resolve-names-why-it-refuses
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out (json/generate-string kubeconfig) :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string kubeconfig) :err ""}))
     (is (= {:connection {:context "prod" :cluster "kube.prod.example" :announce-as "kube.prod.example"}}
            (kube-context/resolve "prod")))
     (is (= {:refusal "the kubeconfig has no kube context named nope"} (kube-context/resolve "nope")))
     (is (= {:refusal "the kubeconfig has no kube context named Prod"} (kube-context/resolve "Prod")))
     (is (= {:refusal "the kube context must be a non-blank name, not \"\""} (kube-context/resolve "")))
     (is (= {:refusal "the kube context must be a non-blank name, not :prod"} (kube-context/resolve :prod))))
-  (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "error: open /nope: no such file"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "error: open /nope: no such file"}))
     (is (= {:refusal "could not read the kubeconfig to find the kube context prod"}
            (kube-context/resolve "prod")))))
 
 (deftest a-throwing-kube-context-function-stops-the-run-before-any-read
   (let [spec (assoc (:subject subject-kinds) :kube-context (fn [_] (throw (ex-info "boom" {}))))
         calls (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! calls conj argv) {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! calls conj argv) {:exit 0 :out "" :err ""}))
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
                             (mutation/run! spec {:namespace "web"} nil))))
     (is (empty? @calls))))
@@ -435,8 +435,7 @@
 (deftest the-prerequisites-ask-about-the-pinned-context
   (let [pinned {:context "prod" :cluster "kube.prod.example" :announce-as "kube.prod.example"}
         calls (atom [])]
-    (with-redefs [shell/execute (fn [& argv] (swap! calls conj (vec argv)) {:exit 0 :out "" :err ""})
-                  shell/exit-code-of (fn [& argv] (swap! calls conj (vec argv)) 0)]
+    (shell/with-runner (commands/answering (fn [& argv] (swap! calls conj (vec argv)) {:exit 0 :out "" :err ""}))
       (let [items (binding [kube-context/*pinned* pinned]
                     (doall (#'runbook/prerequisite-items {:kubectl-can-get ["pods"]
                                                           :kubectl-can-exec ["pods"]
@@ -451,7 +450,7 @@
     (is (empty? (config-reads @calls)) "the pinned cluster is not read again")))
 
 (deftest the-announcement-data-names-the-pinned-cluster
-  (with-redefs [shell/stdout-of (fn [& argv] (if (= ["kubectl"] (take 1 argv)) (throw (ex-info "no" {})) "x"))]
+  (shell/with-runner (commands/answering (fn [& argv] (if (= ["kubectl"] (take 1 argv)) (throw (ex-info "no" {})) {:out "x"})))
     (binding [kube-context/*pinned* {:context "prod" :cluster "kube.prod.example"}]
       (is (= "kube.prod.example" (:cluster (#'runbook/announcement-data)))))))
 

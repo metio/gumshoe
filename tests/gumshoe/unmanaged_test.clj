@@ -15,6 +15,7 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.reads :as reads]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.unmanaged :as collect]))
 
 (def ^:private fixture-dir "tests/fixtures/unmanaged/")
@@ -69,7 +70,7 @@
   ([cluster] (inventory-of cluster {}))
   ([cluster opts]
    (let [{:keys [execute calls]} (fake-cluster cluster)]
-     (with-redefs [shell/execute execute]
+     (shell/with-runner (commands/answering execute)
        {:inventory (collect/inventory "ctx" "shop" opts) :calls @calls}))))
 
 (defn- by-name
@@ -438,12 +439,12 @@
   [cluster opts]
   (let [{:keys [execute]} (fake-cluster cluster)
         record (outcome/fresh)
-        out (with-redefs [shell/execute execute
-                          kubectl/current-context (constantly "ctx")]
-              (binding [outcome/*record* record]
-                (with-out-str
-                  (binding [*err* (java.io.StringWriter.)]
-                    (detective/scan! {:collect collect/collect} u/detectives (merge {:output "json"} opts))))))]
+        out (shell/with-runner (commands/answering execute)
+              (with-redefs [kubectl/current-context (constantly "ctx")]
+                (binding [outcome/*record* record]
+                  (with-out-str
+                    (binding [*err* (java.io.StringWriter.)]
+                      (detective/scan! {:collect collect/collect} u/detectives (merge {:output "json"} opts)))))))]
     {:report (json/parse-string out true) :record @record}))
 
 (deftest a-scan-reports-the-unowned-and-fails
@@ -471,7 +472,7 @@
 
 (deftest a-scan-without-a-namespace-collects-nothing
   (let [{:keys [execute calls]} (fake-cluster shop-cluster)]
-    (with-redefs [shell/execute execute]
+    (shell/with-runner (commands/answering execute)
       (binding [*err* (java.io.StringWriter.)]
         (is (false? (detective/scan! {:collect collect/collect} u/detectives {:output "json"})))))
     (is (empty? @calls))))

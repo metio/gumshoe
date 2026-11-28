@@ -31,6 +31,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]))
 
 (def ^:private cordoned-edn "tests/edn-books/runbooks/kubernetes/nodes/cordoned.edn")
@@ -172,18 +173,17 @@
   [compiled {:keys [objects silent opts] :or {opts {}}}]
   (reset! shelled [])
   (let [out (java.io.StringWriter.)
-        err (java.io.StringWriter.)]
-    (with-redefs-fn {#'shell/execute (cluster objects (set silent))}
-      (fn []
-        (let [result (binding [*out* out *err* err
-                               outcome/*record* (outcome/fresh)
-                               kube-context/*pinned* {:context "ctx" :cluster "cluster"}]
-                       (detective/scan! {:collect (:collect compiled) :extra (:extra compiled) :context (delay "ctx")}
-                                        (:detectives compiled) (merge {:output "json"} opts)))]
-          {:result result
-           :out (stdout/strip-colors (str out))
-           :err (stdout/strip-colors (str err))
-           :commands @shelled})))))
+        err (java.io.StringWriter.)
+        result (binding [*out* out *err* err
+                         outcome/*record* (outcome/fresh)
+                         kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+                         shell/*runner* (commands/answering (cluster objects (set silent)))]
+                 (detective/scan! {:collect (:collect compiled) :extra (:extra compiled) :context (delay "ctx")}
+                                  (:detectives compiled) (merge {:output "json"} opts)))]
+    {:result result
+     :out (stdout/strip-colors (str out))
+     :err (stdout/strip-colors (str err))
+     :commands @shelled}))
 
 (defn- report
   [r]
@@ -471,16 +471,16 @@
   (let [names (dsl/register-detective! ::scope (dsl/compile-detective (source)))
         registered (detectives/for-scope ::scope)]
     (is (= ["cordoned-nodes"] names (mapv :name registered)))
-    (with-redefs-fn {#'shell/execute (cluster {"nodes" node-evidence} #{})}
-      (fn [] (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-         (let [evidence (detective/collect-evidence! "ctx" registered)
-               checked (detective/mark-unread registered evidence)]
-           (is (= ["w1" "w5"] (map :component (detective/run-detectives checked evidence))))))))
+    (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)
+              shell/*runner* (commands/answering (cluster {"nodes" node-evidence} #{}))]
+      (let [evidence (detective/collect-evidence! "ctx" registered)
+            checked (detective/mark-unread registered evidence)]
+        (is (= ["w1" "w5"] (map :component (detective/run-detectives checked evidence))))))
     (testing "a read that does not answer leaves the scope's check unread"
-      (with-redefs-fn {#'shell/execute (cluster {} #{"nodes"})}
-        (fn [] (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-           (let [evidence (detective/collect-evidence! "ctx" registered)]
-             (is (every? :unread (detective/mark-unread registered evidence))))))))
+      (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)
+                shell/*runner* (commands/answering (cluster {} #{"nodes"}))]
+        (let [evidence (detective/collect-evidence! "ctx" registered)]
+          (is (every? :unread (detective/mark-unread registered evidence))))))
     (testing "a detective that reads a flag is refused, since the scanning book's flags are not its own"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"reads a flag"
                             (dsl/register-detective! ::scope (dsl/compile-detective audit)))))))

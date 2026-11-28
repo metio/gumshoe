@@ -13,7 +13,8 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
-            [gumshoe.taints :as taints]))
+            [gumshoe.taints :as taints]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private cordoned
   {:metadata {:name "n1"}
@@ -49,12 +50,12 @@
   (let [config (binding [runbook/*loading* true] (load-file "runbooks/kubernetes/nodes/remove_taint.clj"))
         seen (atom nil)
         out (java.io.StringWriter.)]
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out (json/generate-string {:items nodes}) :err ""})
-                  kubectl/current-context (constantly "ctx")
-                  kubectl/current-cluster (constantly "cluster")
-                  flow/change! (fn [config] (reset! seen config) true)]
-      (let [result (binding [*out* out *err* out] ((:action config) opts {}))]
-        {:result result :change @seen :out (stdout/strip-colors (str out))}))))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string {:items nodes}) :err ""}))
+      (with-redefs [kubectl/current-context (constantly "ctx")
+                    kubectl/current-cluster (constantly "cluster")
+                    flow/change! (fn [config] (reset! seen config) true)]
+        (let [result (binding [*out* out *err* out] ((:action config) opts {}))]
+          {:result result :change @seen :out (stdout/strip-colors (str out))})))))
 
 (deftest a-named-controller-taint-is-refused-with-the-remedy
   (let [{:keys [result change out]} (run-book [cordoned] {:node "n1" :taint "node.kubernetes.io/unschedulable:NoSchedule"})]

@@ -8,6 +8,7 @@
             [gumshoe.effect :as effect]
             [gumshoe.shell :as shell]
             [gumshoe.steps.flux :as flux-steps]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux :as flux]))
 
 (def ^:private kustomization
@@ -61,27 +62,27 @@
            (dissoc suspended :check)))
     (is (= {:description "Kustomization flux-system/apps is resumed and Ready" :timeout 90 :interval 15}
            (dissoc resumed :check)))
-    (with-redefs [shell/execute (serving {:spec {:suspend true}})]
+    (shell/with-runner (commands/answering (serving {:spec {:suspend true}}))
       (is (true? (boolean ((:check suspended)))))
       (is (false? (boolean ((:check resumed))))))
-    (with-redefs [shell/execute (serving {:spec {} :status {:lastHandledReconcileAt "T"
-                                                            :conditions [{:type "Ready" :status "True"}]}})]
+    (shell/with-runner (commands/answering (serving {:spec {} :status {:lastHandledReconcileAt "T"
+                                                                       :conditions [{:type "Ready" :status "True"}]}}))
       (is (false? (boolean ((:check suspended)))))
       (is (true? (boolean ((:check resumed))))))
-    (with-redefs [shell/execute (serving {:spec {} :status {:lastHandledReconcileAt "T"
-                                                            :conditions [{:type "Ready" :status "False"}]}})]
+    (shell/with-runner (commands/answering (serving {:spec {} :status {:lastHandledReconcileAt "T"
+                                                                       :conditions [{:type "Ready" :status "False"}]}}))
       (is (false? (boolean ((:check resumed)))) "resumed but not Ready"))))
 
 (deftest a-resume-waits-for-its-own-request-to-be-handled
   (doseq [object [kustomization resourceset]]
     (let [[resumed] ((:verify resume) (assoc (ctx object) :wait 90))]
       (testing (:kind object)
-        (with-redefs [shell/execute (serving {:spec {} :status {:lastHandledReconcileAt "2026-11-20T08:00:00Z"
-                                                                :conditions [{:type "Ready" :status "True"}]}})]
+        (shell/with-runner (commands/answering (serving {:spec {} :status {:lastHandledReconcileAt "2026-11-20T08:00:00Z"
+                                                                           :conditions [{:type "Ready" :status "True"}]}}))
           (is (false? (boolean ((:check resumed))))
               "the Ready condition kept while suspended is not a resume"))
-        (with-redefs [shell/execute (serving {:spec {} :status {:lastHandledReconcileAt "T"
-                                                                :conditions [{:type "Ready" :status "True"}]}})]
+        (shell/with-runner (commands/answering (serving {:spec {} :status {:lastHandledReconcileAt "T"
+                                                                           :conditions [{:type "Ready" :status "True"}]}}))
           (is (true? (boolean ((:check resumed))))))))))
 
 (deftest resumed-needs-the-switch-the-token-and-ready
@@ -97,7 +98,7 @@
                                   :description "suspended and quiet"
                                   :also (fn [c live] (reset! seen [(:extra c) live]) (:quiet? c))})
         verify-in #(first ((:verify step) (merge (ctx kustomization) %)))]
-    (with-redefs [shell/execute (serving {:spec {:suspend true}})]
+    (shell/with-runner (commands/answering (serving {:spec {:suspend true}}))
       (is (= "suspended and quiet" (:description (verify-in {}))))
       (is (true? (boolean ((:check (verify-in {:quiet? true :extra 1}))))))
       (is (= [1 {:spec {:suspend true}}] @seen) "the condition sees the step's context and the object as read")
@@ -114,12 +115,12 @@
            (effect/collect ((:effect step) c))))
     (is (= {:description "Kustomization flux-system/apps handled the reconcile request" :timeout 120 :interval 5}
            (dissoc handled :check)))
-    (with-redefs [shell/execute (serving {:status {:lastHandledReconcileAt token
-                                                   :conditions [{:type "Ready" :status "True"}]}})]
+    (shell/with-runner (commands/answering (serving {:status {:lastHandledReconcileAt token
+                                                              :conditions [{:type "Ready" :status "True"}]}}))
       (is (true? ((:check handled)))))
     (testing "an object Ready before the request has not handled it"
-      (with-redefs [shell/execute (serving {:status {:lastHandledReconcileAt "earlier"
-                                                     :conditions [{:type "Ready" :status "True"}]}})]
+      (shell/with-runner (commands/answering (serving {:status {:lastHandledReconcileAt "earlier"
+                                                                :conditions [{:type "Ready" :status "True"}]}}))
         (is (false? ((:check handled))))))
     (is (= [[:note "nothing to reconcile"]] (effect/collect ((:effect step) (ctx nil)))))))
 

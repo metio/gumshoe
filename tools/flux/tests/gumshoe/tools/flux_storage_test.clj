@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux :as flux]
             [gumshoe.tools.flux-storage :as storage]))
 
@@ -220,7 +221,7 @@
 (deftest the-volumes-step-keeps-the-template-claims-of-statefulsets-the-workloads-step-deleted
   (let [state (atom (cluster-state))
         steps (storage/steps)]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (is (= ["statefulsets/db"] (map #(str (:type %) "/" (:name %))
                                       (:workloads (:observed (derive-in (step-titled steps #"workloads")))))))
       (swap! state assoc "statefulsets" [])
@@ -242,7 +243,7 @@
                            "secrets" []))
         steps (storage/steps)
         suspend (step-titled steps #"Suspend the owner")]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (is (false? (quietly #((:check (first steps)) {:context "ctx" :target "apps/podinfo"})))
           "the report refuses to go on")
       (is (false? (quietly #((precondition-of suspend) (step-ctx suspend))))
@@ -257,7 +258,7 @@
                            storage/resourceset-type :no-type))
         steps (storage/steps)
         suspend (step-titled steps #"Suspend the owner")]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (let [ctx (step-ctx suspend)]
         (is (= "apps" (-> ctx :observed :owner :name)))
         (is (true? ((precondition-of suspend) ctx)))))))
@@ -269,7 +270,7 @@
         steps (storage/steps)
         suspend (step-titled steps #"Suspend the owner")
         resume (step-titled steps #"Resume the owner")]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (step-ctx suspend)
       (swap! state assoc flux/kustomization-type :fail)
       (let [ctx (step-ctx resume)
@@ -286,7 +287,7 @@
                              "secrets" []
                              type :fail))
           steps (storage/steps)]
-      (with-redefs [shell/execute (fake-cluster state)]
+      (shell/with-runner (commands/answering (fake-cluster state))
         (is (false? (quietly #((:check (first steps)) {:context "ctx" :target "apps/podinfo"})))
             (str "the report refuses when " type " cannot be listed"))
         (doseq [step (filter :effect steps)
@@ -391,7 +392,7 @@
 
 (defn- recovery-text [state]
   (let [recovery (:recovery (step-titled (storage/steps) #"Delete the release's workloads"))]
-    (with-redefs [shell/execute (fake-cluster state)]
+    (shell/with-runner (commands/answering (fake-cluster state))
       (recovery {:context "ctx" :target "apps/podinfo" :applied 2}))))
 
 (deftest the-recovery-names-what-is-still-suspended-and-how-to-resume-it
@@ -461,7 +462,7 @@
   (let [reads (atom [])
         steps (storage/steps)
         storage-step (step-titled steps #"Delete the Helm storage")]
-    (with-redefs [shell/execute (recording-cluster (atom (storage-state)) reads deployed-revision)]
+    (shell/with-runner (commands/answering (recording-cluster (atom (storage-state)) reads deployed-revision))
       (is (true? (quietly #((:check (first steps)) {:context "ctx" :target "apps/podinfo"})))
           "the report reads one deployed revision and goes on")
       (let [report-reads @reads]
@@ -477,7 +478,7 @@
 
 (deftest an-unanswered-namespaced-storage-read-refuses
   (let [steps (storage/steps)]
-    (with-redefs [shell/execute (recording-cluster (atom (storage-state)) (atom []) :fail)]
+    (shell/with-runner (commands/answering (recording-cluster (atom (storage-state)) (atom []) :fail))
       (is (false? (quietly #((:check (first steps)) {:context "ctx" :target "apps/podinfo"})))
           "the report refuses when the storage cannot be read")
       (doseq [step (filter :effect steps)
@@ -491,7 +492,7 @@
         listing (str/join "\n" [(str/join "\t" ["helm-storage" "other" "pending-upgrade" "2"
                                                (str (quot (System/currentTimeMillis) 1000)) "" ""])
                                 deployed-revision])]
-    (with-redefs [shell/execute (recording-cluster (atom (storage-state)) (atom []) listing)]
+    (shell/with-runner (commands/answering (recording-cluster (atom (storage-state)) (atom []) listing))
       (is (true? (quietly #((precondition-of storage-step) (step-ctx storage-step))))
           "a running action on another release in the same namespace does not block this one"))))
 

@@ -22,6 +22,7 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.refusal :as refusal]
             [gumshoe.verify :as verify]))
 
@@ -257,8 +258,7 @@
         shell! (fn [& argv] (respond! state log clock (vec argv)))
         streamed (fn [& argv] (:exit (apply shell! argv)))]
     (with-redefs-fn
-      {#'shell/execute shell!
-       #'shell/run-attributed streamed
+      {#'shell/run-attributed streamed
        #'shell/run-with-output streamed
        #'interact/confirm! (constantly true)
        #'announce/announce! (constantly nil)
@@ -271,7 +271,8 @@
         (let [result (binding [*out* out *err* err
                                outcome/*record* record
                                verify/*clock* {:now (fn [] @clock) :sleep (fn [ms] (swap! clock + (long ms)))}
-                               kube-context/*pinned* {:context "ctx" :cluster "cluster"}]
+                               kube-context/*pinned* {:context "ctx" :cluster "cluster"}
+                               shell/*runner* (commands/answering shell!)]
                        (mutation/run-on! spec target {} nil))]
           {:result result
            :printed (stdout/strip-colors (str out err))

@@ -13,6 +13,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
             [gumshoe.storage :as storage]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 (defn- claim
@@ -173,7 +174,7 @@
                      (some #{"events"} argv) {:exit 0 :out (json/generate-string {:items [old-event]}) :err ""}
                      (some #{"data-web-3"} argv) {:exit 0 :out (json/generate-string untouched) :err ""}
                      :else {:exit 1 :out "" :err "Error from server (NotFound): persistentvolumeclaims \"data-web-9\" not found"})))
-        recorded (with-redefs [shell/execute answer]
+        recorded (shell/with-runner (commands/answering answer)
                    (storage/kept-claims-baseline "ctx" "db" ["data-web-3" "data-web-9"]))]
     (is (= {"data-web-3" untouched "data-web-9" nil} (:claims recorded)))
     (is (= #{(#'storage/event-key old-event)} (:events recorded)))
@@ -223,9 +224,9 @@
                                            (atom (or before kept-before)))
         eventually verify/eventually
         result (binding [*out* out *err* out]
-                 (with-redefs [shell/execute (answer claims events)
-                               verify/eventually #(eventually (assoc % :timeout 0))]
-                   (verify/all (mapv #(dissoc % :watch) checks))))]
+                 (shell/with-runner (commands/answering (answer claims events))
+                   (with-redefs [verify/eventually #(eventually (assoc % :timeout 0))]
+                     (verify/all (mapv #(dissoc % :watch) checks)))))]
     {:result result :printed (str out) :checks checks}))
 
 (def ^:private running-grown
@@ -294,12 +295,12 @@
         eventually verify/eventually
         checks (storage/statefulset-checks "ctx" "cluster" "db" "web" "data" "20Gi" plan retained)
         result (binding [*out* out *err* out]
-                 (with-redefs [shell/execute (answer (assoc running-grown
-                                                            "data-web-2" (claim "data-web-2" :conditions [fs-pending-new])
-                                                            "data-web-3" (claim "data-web-3" :reported "20Gi"))
-                                                     [])
-                               verify/eventually #(eventually (assoc % :timeout 0))]
-                   (verify/all (mapv #(dissoc % :watch) checks))))]
+                 (shell/with-runner (commands/answering (answer (assoc running-grown
+                                                                       "data-web-2" (claim "data-web-2" :conditions [fs-pending-new])
+                                                                       "data-web-3" (claim "data-web-3" :reported "20Gi"))
+                                                                []))
+                   (with-redefs [verify/eventually #(eventually (assoc % :timeout 0))]
+                     (verify/all (mapv #(dissoc % :watch) checks)))))]
     (is (false? result) (str out))
     (is (str/includes? (str out) "kept claim data-web-2: requests 20Gi, the cluster has not taken the resize up (capacity 10Gi), the state before the change was not recorded") (str out))))
 
@@ -331,7 +332,7 @@
 
 (deftest running-claims-compare-capacities-as-quantities
   (let [check (storage/claims-capacity-check "ctx" "cluster" "db" [{:pvc "data-web-0"}] "1024Gi")]
-    (with-redefs [shell/execute (answer {"data-web-0" (claim "data-web-0" :requested "1Ti" :reported "1Ti")} [])]
+    (shell/with-runner (commands/answering (answer {"data-web-0" (claim "data-web-0" :requested "1Ti" :reported "1Ti")} []))
       (is (true? (verify/attempt (:check check)))))
-    (with-redefs [shell/execute (answer {"data-web-0" (claim "data-web-0" :requested "1Ti" :reported "1000Gi")} [])]
+    (shell/with-runner (commands/answering (answer {"data-web-0" (claim "data-web-0" :requested "1Ti" :reported "1000Gi")} []))
       (is (false? (verify/attempt (:check check)))))))

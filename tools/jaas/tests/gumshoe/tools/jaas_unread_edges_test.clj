@@ -10,6 +10,7 @@
             [gumshoe.investigation :as investigation]
             [gumshoe.shell :as shell]
             [gumshoe.subject :as subject]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.tools.jaas]))
 
 (def ^:private forbidden
@@ -17,7 +18,7 @@
    :err "Error from server (Forbidden): jsonnetsnippets.jaas.metio.wtf is forbidden: User \"viewer\" cannot list resource \"jsonnetsnippets\" at the cluster scope"})
 
 (deftest a-refused-snippet-list-is-unread-never-no-consumers
-  (with-redefs [shell/execute (fn [& _] forbidden)]
+  (shell/with-runner (commands/answering (fn [& _] forbidden))
     (let [{:keys [edges unread]} (investigation/plugin-fetched-edges-result
                                   "ctx" (subject/subject "JsonnetLibrary" "apps" "grafonnet") {})]
       (is (empty? edges))
@@ -25,7 +26,7 @@
       (is (str/includes? (:why (first unread)) "Forbidden")))))
 
 (deftest an-answered-empty-snippet-list-has-no-consumers
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
     (is (= {:edges [] :unread []}
            (investigation/plugin-fetched-edges-result
             "ctx" (subject/subject "JsonnetLibrary" "apps" "grafonnet") {})))))

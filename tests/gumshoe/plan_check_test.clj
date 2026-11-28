@@ -18,6 +18,7 @@
             [gumshoe.interact :as interact]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]))
@@ -185,7 +186,7 @@
 (defn- check
   [spec answers & [scenario]]
   (let [reads (atom 0)]
-    (with-redefs [shell/execute (recorded answers reads)]
+    (shell/with-runner (commands/answering (recorded answers reads))
       (assoc (plan/check spec (merge {:target "shop"} scenario)) :reads @reads))))
 
 (deftest a-plan-computed-from-the-derived-context-passes
@@ -268,7 +269,7 @@
   (let [reports (atom [])
         spec (assoc consistent :items (constantly ["delete Secret shop/a"]))]
     (binding [test/report (fn [m] (swap! reports conj m))]
-      (with-redefs [shell/execute (recorded [["a" "b"]] (atom 0))]
+      (shell/with-runner (commands/answering (recorded [["a" "b"]] (atom 0)))
         (plan/covers! spec {:target "shop"})
         (plan/covers! consistent {:target "shop"})))
     (let [[failed passed] @reports]

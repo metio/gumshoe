@@ -5,7 +5,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
             [gumshoe.kubectl :as kubectl]
-            [gumshoe.select :as select]))
+            [gumshoe.select :as select]
+            [gumshoe.testing.commands :as commands]))
 
 (def nodes
   {:items [{:metadata {:name "worker-1"}
@@ -161,13 +162,13 @@
 
 (deftest any-matching?-test
   (testing "a non-empty name list means at least one resource matches the selector"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "deployment.apps/loki\nstatefulset.apps/loki-backend" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "deployment.apps/loki\nstatefulset.apps/loki-backend" :err ""}))
       (is (true? (kubectl/any-matching? "deployment,statefulset" "app.kubernetes.io/name=loki")))))
   (testing "an answered empty list is false"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "" :err ""}))
       (is (false? (kubectl/any-matching? "deployment" "app.kubernetes.io/name=loki")))))
   (testing "an unreachable API server is nil, never an absence"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}))
       (is (nil? (kubectl/any-matching? "deployment" "app.kubernetes.io/name=loki"))))))
 
 (deftest existence-of-test
@@ -183,16 +184,15 @@
 
 (deftest serves-crd?-test
   (testing "serves-crd? checks the named CRD via resource-exists?"
-    (with-redefs [shell/execute
-                  (fn [& args]
-                    (if (= (vec args) ["kubectl" "get" "customresourcedefinition"
-                                       "certificates.cert-manager.io" "--output=name" "--request-timeout=5s"])
-                      {:exit 0 :out "customresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io" :err ""}
-                      {:exit 1 :out "" :err "Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io \"absent.example.com\" not found"}))]
+    (shell/with-runner (commands/answering (fn [& args]
+                                             (if (= (vec args) ["kubectl" "get" "customresourcedefinition"
+                                                                "certificates.cert-manager.io" "--output=name" "--request-timeout=5s"])
+                                               {:exit 0 :out "customresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io" :err ""}
+                                               {:exit 1 :out "" :err "Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io \"absent.example.com\" not found"})))
       (is (true? (kubectl/serves-crd? "certificates.cert-manager.io")))
       (is (false? (kubectl/serves-crd? "absent.example.com")))))
   (testing "an API server that did not answer leaves the question open"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: EOF"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: EOF"}))
       (is (nil? (kubectl/serves-crd? "certificates.cert-manager.io")))
       (is (nil? (kubectl/resource-exists? "csidriver" "rbd.csi.ceph.com"))))))
 
@@ -200,28 +200,28 @@
 
 (deftest get-namespaced-result-distinguishes-empty-from-failed-test
   (testing "a successful read is ok? with its parsed items"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"name\":\"a\"}}]}"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"name\":\"a\"}}]}"}))
       (let [r (kubectl/get-namespaced-result "ctx" "ns" "secrets")]
         (is (true? (:ok? r)))
         (is (= ["a"] (map kubectl/name-of (:items r)))))))
   (testing "a genuinely empty read is ok? with no items"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}"}))
       (let [r (kubectl/get-namespaced-result "ctx" "ns" "secrets")]
         (is (true? (:ok? r)))
         (is (empty? (:items r))))))
   (testing "a FAILED read is not ok? - so it can not be mistaken for empty"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out ""}))
       (is (false? (:ok? (kubectl/get-namespaced-result "ctx" "ns" "secrets")))))))
 
 (deftest confirmed-absent-fails-safe-test
   (testing "absent is confirmed only when the read succeeded and nothing matches"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"labels\":{\"owner\":\"db-operator\"}}}]}"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"labels\":{\"owner\":\"db-operator\"}}}]}"}))
       (is (true? (kubectl/confirmed-absent? "ctx" "ns" "secrets" helm-owner?)))))
   (testing "a matching item means NOT absent"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"labels\":{\"owner\":\"helm\"}}}]}"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[{\"metadata\":{\"labels\":{\"owner\":\"helm\"}}}]}"}))
       (is (false? (kubectl/confirmed-absent? "ctx" "ns" "secrets" helm-owner?)))))
   (testing "a failed read is NEVER 'confirmed absent' (the whole point)"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out ""}))
       (is (false? (kubectl/confirmed-absent? "ctx" "ns" "secrets" (constantly false)))))))
 
 (deftest parse-json-degrades-to-nil-test
@@ -232,43 +232,43 @@
 
 (deftest get-json-passes-any-flag-to-kubectl-get-test
   (let [argv (atom nil)]
-    (with-redefs [shell/stdout-of (fn [& args] (reset! argv (vec args)) "{\"items\":[]}")]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv (vec args)) {:out "{\"items\":[]}"}))
       (is (= {:items []} (kubectl/get-json "ctx" "namespaces" "--selector=team=web"))))
     (is (= ["kubectl" "--context=ctx" "--request-timeout=30s" "get" "namespaces" "--selector=team=web" "--output=json"]
            @argv))))
 
 (deftest get-json-result-tells-a-failed-read-from-an-empty-one-test
-  (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}"}))
     (is (= {:ok? true :doc {:items []}} (kubectl/get-json-result "ctx" "namespaces"))))
   (testing "kubectl failed"
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out ""})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out ""}))
       (is (false? (:ok? (kubectl/get-json-result "ctx" "namespaces"))))))
   (testing "kubectl answered with output that does not parse"
-    (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[{"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[{"}))
       (is (= {:ok? false :doc nil} (kubectl/get-json-result "ctx" "namespaces"))))))
 
 (deftest get-json-result-honours-strict-reads-test
   (let [unreachable (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})]
     (testing "a plain read that did not answer is not ok?"
-      (with-redefs [shell/execute unreachable]
+      (shell/with-runner (commands/answering unreachable)
         (is (= {:ok? false :doc nil} (kubectl/get-json-result "ctx" "namespaces")))))
     (testing "a strict read that did not answer throws ::unread with kubectl's reason"
-      (with-redefs [shell/execute unreachable]
+      (shell/with-runner (commands/answering unreachable)
         (let [e (try (binding [kubectl/*strict-reads* true] (kubectl/get-json-result "ctx" "namespaces"))
                      (catch clojure.lang.ExceptionInfo e e))]
           (is (instance? clojure.lang.ExceptionInfo e))
           (is (::kubectl/unread (ex-data e)))
           (is (re-find #"Unable to connect" (ex-message e))))))
     (testing "a strict read whose output does not parse did not answer either"
-      (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[{" :err ""})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[{" :err ""}))
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"did not answer"
                               (binding [kubectl/*strict-reads* true] (kubectl/get-json-result "ctx" "namespaces"))))))
     (testing "a strict read that answered NotFound is not ok?, and does not throw"
-      (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): namespaces \"web\" not found"})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (NotFound): namespaces \"web\" not found"}))
         (is (= {:ok? false :doc nil}
                (binding [kubectl/*strict-reads* true] (kubectl/get-json-result "ctx" "namespaces" "web"))))))
     (testing "a strict read that answered is returned as it is"
-      (with-redefs [shell/execute (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""})]
+      (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "{\"items\":[]}" :err ""}))
         (is (= {:ok? true :doc {:items []}}
                (binding [kubectl/*strict-reads* true] (kubectl/get-json-result "ctx" "namespaces"))))))))
 
@@ -276,7 +276,7 @@
   (let [candidates (fn [context]
                      (let [{:keys [doc]} (kubectl/get-json-result context "namespaces")]
                        (kubectl/names-of doc)))]
-    (with-redefs [shell/execute (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"})]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Error from server (TooManyRequests): the server has received too many requests"}))
       (let [{:keys [unread candidates]} (select/resolve-target {:mode :one :label "Namespace" :candidates candidates} {} "ctx")]
         (is (nil? candidates) "an unanswered read is not an empty candidate list")
         (is (re-find #"TooManyRequests" (str unread)))))))
@@ -313,12 +313,12 @@
     (is (= [] (kubectl/unused-pvcs {:items [{:metadata {:namespace "ci" :name "runner-abc-scratch"}}]} pods)))))
 
 (deftest an-object-is-gone-only-when-the-read-answered
-  (with-redefs [gumshoe.shell/execute (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 1 :out "" :err "Unable to connect to the server"}))
     (is (false? (kubectl/confirmed-gone? "ctx" "ns" "pvc" "data")) "a failed read proves nothing"))
-  (with-redefs [gumshoe.shell/execute (fn [& _] {:exit 0 :out "persistentvolumeclaim/data\n" :err ""})]
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out "persistentvolumeclaim/data\n" :err ""}))
     (is (false? (kubectl/confirmed-gone? "ctx" "ns" "pvc" "data")) "still there"))
   (let [argv (atom nil)]
-    (with-redefs [gumshoe.shell/execute (fn [& args] (reset! argv args) {:exit 0 :out "" :err ""})]
+    (shell/with-runner (commands/answering (fn [& args] (reset! argv args) {:exit 0 :out "" :err ""}))
       (is (true? (kubectl/confirmed-gone? "ctx" nil "namespaces" "drill")))
       (is (some #{"--ignore-not-found"} @argv))
       (is (not-any? #(clojure.string/starts-with? (str %) "--namespace") @argv)))))
@@ -332,7 +332,7 @@
           minified (str "{\"current-context\":\"ops\","
                         "\"contexts\":[{\"name\":\"ops\",\"context\":{\"cluster\":\"kube.example\",\"user\":\"admin\"}}],"
                         "\"users\":[{\"name\":\"admin\",\"user\":{\"client-key-data\":\"DATA+OMITTED\"}}]}")]
-      (with-redefs [shell/stdout-of (fn [& args] (swap! argv conj (vec args)) minified)]
+      (shell/with-runner (commands/answering (fn [& args] (swap! argv conj (vec args)) {:out minified}))
         (is (= "kube.example" (kubectl/current-cluster)))
         (is (= "ops" (kubectl/current-context))))
       (is (= [kubectl/current-config-args kubectl/current-config-args] @argv))))
