@@ -11,9 +11,12 @@
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]))
 
-(defn- summaries [findings] (set (map :summary findings)))
+(defn- summaries
+  "The set of :summary values of findings."
+  [findings] (set (map :summary findings)))
 
 (defn- microservice-workloads
+  "Workload evidence for a microservice-mode Loki: distributor, ingester, querier, query-frontend and compactor, all fully ready."
   []
   [{:kind "Deployment" :name "loki-distributor" :component "distributor" :desired 3 :ready 3}
    {:kind "StatefulSet" :name "loki-ingester" :component "ingester" :desired 3 :ready 3}
@@ -96,10 +99,12 @@
                                                          :json {:shards [{:id "loki-0" :state "ACTIVE"}]}}}})))))
 
 (defn- unread-checks
+  "The names of the checks the Loki detectives mark unread for `evidence`."
   [evidence]
   (set (map :name (filter :unread (detective/mark-unread loki/detectives evidence)))))
 
 (defn- quietly
+  "Calls `f` with stderr discarded."
   [f]
   (binding [*err* (java.io.StringWriter.)] (f)))
 

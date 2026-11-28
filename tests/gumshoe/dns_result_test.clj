@@ -32,7 +32,9 @@
 
 (def ^:private txt-ref {:source :dns :type "TXT" :name "_dmarc.example.org" :server "10.0.0.1"})
 
-(defn- run [status & answers] {:exit 0 :out (apply response status answers)})
+(defn- run
+  "A clean process result holding a dig response with status and answers."
+  [status & answers] {:exit 0 :out (apply response status answers)})
 
 (def ^:private failing-statuses ["SERVFAIL" "REFUSED" "FORMERR" "NOTIMP" "NOTAUTH" "YXDOMAIN"])
 
@@ -144,7 +146,9 @@
   [& argv]
   (if (= "dig" (first argv)) (run "SERVFAIL") {:exit 0 :out "{\"items\":[]}" :err ""}))
 
-(defn- dmarc! [] (result/items! (dns/lookup {:server "10.0.0.1"} "TXT" "_dmarc.example.org")))
+(defn- dmarc!
+  "The items of a TXT lookup of _dmarc.example.org at 10.0.0.1."
+  [] (result/items! (dns/lookup {:server "10.0.0.1"} "TXT" "_dmarc.example.org")))
 
 (deftest a-post-check-on-an-unanswered-dns-read-is-not-verified
   (shell/with-runner (commands/answering dig-servfail)
@@ -241,9 +245,13 @@
     (binding [*out* (java.io.StringWriter.)]
       (dns/collect-evidence! {:server "192.0.2.53" :zone "example.org" :probes ["www.example.org"]}))))
 
-(defn- asked [argv] [(last (filter #(str/starts-with? % "@") argv)) (nth argv (- (count argv) 3)) (last argv)])
+(defn- asked
+  "The [server type name] a dig argv asks."
+  [argv] [(last (filter #(str/starts-with? % "@") argv)) (nth argv (- (count argv) 3)) (last argv)])
 
 (defn- judged
+  "Judges evidence with the DNS detectives: the names of the checks marked
+   unread and the set of [detective severity summary] findings."
   [evidence]
   (let [checks (detective/mark-unread dns-detectives/detectives evidence)]
     {:unread (set (map :name (filter :unread checks)))

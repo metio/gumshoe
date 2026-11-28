@@ -125,12 +125,16 @@
 ;; --- the fake cluster -----------------------------------------------------------------
 
 (defn- object
+  "A Kubernetes object of kind named name, in namespace unless that is nil;
+   extra is merged over it."
   [kind namespace name & {:as extra}]
   (merge-with merge
               {:kind kind :metadata (cond-> {:name name} namespace (assoc :namespace namespace))}
               extra))
 
 (defn- parse-argv
+  "Splits a kubectl argv after its program into {:flags {name value-or-true}
+   :words [..]}."
   [argv]
   (reduce (fn [acc arg]
             (if-let [[_ k v] (re-matches #"--([^=]+)(?:=(.*))?" arg)]
@@ -186,10 +190,13 @@
      :commands @shelled}))
 
 (defn- report
+  "The JSON of the output of the process result r, parsed with keyword keys."
   [r]
   (json/parse-string (:out r) true))
 
 (defn- shop
+  "The objects of a simulated shop namespace by type: a settings ConfigMap
+   holding settings (none when nil) and the deployments, two by default."
   [& {:keys [settings deployments] :or {settings {:mode "live"}}}]
   {"configmaps" (if settings [(object "ConfigMap" "shop" "settings" :data settings)] [])
    "deployments" (or deployments
@@ -200,6 +207,7 @@
 ;; --- what compile-detective refuses -------------------------------------------------
 
 (defn- refusal-of
+  "The reason compile-detective refuses data with, or nil when it compiles."
   [data]
   (try (dsl/compile-detective data) nil
        (catch clojure.lang.ExceptionInfo e
@@ -430,6 +438,7 @@
            :status {:conditions [{:type "Ready" :status "True"}]})])
 
 (defn- cordon-findings
+  "The findings that report a cordoned node."
   [findings]
   (filter #(= "node is cordoned (unschedulable)" (:summary %)) findings))
 
@@ -467,6 +476,8 @@
 ;; --- joining a scope, listing and conformance -----------------------------------------
 
 (defn- joins-a-scope
+  "Registers the test detective in its own scope and asserts that collection,
+   marking and running find its findings there."
   []
   (let [names (dsl/register-detective! ::scope (dsl/compile-detective (source)))
         registered (detectives/for-scope ::scope)]

@@ -54,6 +54,8 @@
     value))
 
 (defn- load-book
+  "Loads the book file at path with cluster discovery and environment lookups
+   stubbed out, and returns its config."
   [path]
   (with-redefs [kubectl/current-cluster (constantly nil)
                 config/env-value (fn [& _] nil)]
@@ -61,6 +63,7 @@
       (load-file path))))
 
 (defn- finding-of
+  "A warning finding of detective on the component \"ns/subject\"."
   [detective]
   {:severity :warning :component "ns/subject" :summary "something to look at" :detective detective})
 
@@ -290,6 +293,7 @@
       (is (every? :unread (:checked stdout)) "every check is reported as having read nothing"))))
 
 (defn- disruption-check-of-node-maintenance
+  "Loads the node-maintenance playbook and returns its disruption check."
   []
   (load-book "playbooks/kubernetes/node_maintenance.clj")
   @(resolve 'playbooks.kubernetes.node-maintenance/disruption-check))

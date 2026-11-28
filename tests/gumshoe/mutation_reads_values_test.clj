@@ -26,7 +26,9 @@
 
 ;; --- the recorded cluster -------------------------------------------------------------
 
-(defn- arg [argv prefix]
+(defn- arg
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
+  [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
 (defn- key-of
@@ -36,6 +38,7 @@
     [type (or (arg argv "--namespace=") (arg argv "-n=")) (when-not (and name (str/starts-with? name "-")) name)]))
 
 (defn- answer
+  "The fake kubectl answer for key k in objects: the object as JSON, a connection timeout when the entry is :unanswered, and NotFound when absent."
   [objects k]
   (let [o (get objects k)]
     (cond
@@ -77,6 +80,7 @@
           {:result result :out (str out) :reads @reads :plan @ran})))))
 
 (defn- configmap
+  "A fake ConfigMap in the hedgedoc namespace whose data holds mode."
   [name mode]
   {:metadata {:namespace "hedgedoc" :name name :uid (str name "-uid") :generation 1}
    :data {:mode mode}})
@@ -84,6 +88,7 @@
 (def ^:private settings-key ["configmaps" "hedgedoc" "settings"])
 
 (defn- mode-of
+  "The mode that the hedgedoc settings ConfigMap holds on context's cluster."
   [context]
   (get-in (kubectl/get-namespaced-resource context "hedgedoc" "configmaps" "settings") [:data :mode]))
 
@@ -273,15 +278,20 @@
 (def ^:private schedule-key ["schedules.velero.io" "velero" "daily"])
 (def ^:private locations-key ["backupstoragelocations.velero.io" "velero" nil])
 
-(defn- schedule []
+(defn- schedule
+  "A fake enabled Velero Schedule velero/daily."
+  []
   {:metadata {:namespace "velero" :name "daily" :uid "daily-uid" :generation 1}
    :spec {:schedule "0 1 * * *" :template {:includedNamespaces ["shop"] :ttl "720h0m0s"}}
    :status {:phase "Enabled"}})
 
-(defn- locations [phase]
+(defn- locations
+  "A fake list of the Velero storage locations holding one default location in phase."
+  [phase]
   {:items [{:metadata {:namespace "velero" :name "default"} :spec {:default true} :status {:phase phase}}]})
 
 (defn- run-velero
+  "Runs the Velero backup book with confirming as the confirmation and counts the backup names it generates."
   [confirming]
   (let [names (atom 0)]
     (with-redefs [velero-actions/backup-name (let [real velero-actions/backup-name]

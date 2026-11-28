@@ -41,6 +41,7 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- arg-value
+  "The part of the first string in argv that follows prefix, or nil when no string starts with prefix."
   [argv prefix]
   (some #(when (str/starts-with? % prefix) (subs % (count prefix))) argv))
 
@@ -115,6 +116,7 @@
     :else {:exit 0 :out "" :err ""}))
 
 (defn- change-command?
+  "True when argv contains a kubectl verb that changes the cluster."
   [argv]
   (boolean (some #{"apply" "delete" "replace" "del"} argv)))
 
@@ -177,6 +179,7 @@
       (str out) #(str/split-lines (stdout/strip-colors (str/trim %)))))))
 
 (defn surface
+  "The parts of a book's config that its transcript pins: description, options, prerequisites and announce?."
   [config]
   (select-keys config [:description :options :prerequisites :announce?]))
 
@@ -185,11 +188,13 @@
 (def ^:private old "2026-01-01T00:00:00Z")
 
 (defn- deployment
+  "A fake Deployment of the given name in the fire-drill namespace with one replica."
   [name]
   ["deployments" {:metadata {:namespace "fire-drill" :name name}
                   :spec {:replicas 1}}])
 
 (defn- pod
+  "A fake pod owned by the ReplicaSet of name in the fire-drill namespace, running with status merged over its phase."
   [name status]
   ["pods" {:metadata {:namespace "fire-drill" :name (str name "-7d9f8-abcde") :creationTimestamp old
                       :ownerReferences [{:kind "ReplicaSet" :name (str name "-7d9f8")}]}
@@ -197,12 +202,14 @@
            :status (merge {:phase "Running"} status)}])
 
 (defn- waiting
+  "The pod status of a container that waits for reason, with four restarts and a terminated last state."
   [name reason]
   {:containerStatuses [{:name name :restartCount 4 :ready false
                         :state {:waiting {:reason reason :message (str "the drill's " reason)}}
                         :lastState {:terminated {:exitCode 1 :reason "Error"}}}]})
 
 (defn- running
+  "The pod status of a ready, running container without restarts."
   [name]
   {:containerStatuses [{:name name :restartCount 0 :ready true
                         :state {:running {:startedAt old}}}]})
@@ -216,6 +223,7 @@
   ["namespaces" {:metadata {:name "fire-drill" :labels {:team "payments"}}}])
 
 (defn- pending-claim
+  "A fake PersistentVolumeClaim in the fire-drill namespace in phase, naming a storage class that does not exist."
   [phase]
   ["persistentvolumeclaims" {:metadata {:namespace "fire-drill" :name "pending-pvc" :creationTimestamp old}
                              :spec {:storageClassName "this-storage-class-does-not-exist"}
@@ -277,6 +285,7 @@
     :ignite-unanswered {:opts fabric-opts :fdb [guest-row] :answering? false}}})
 
 (defn transcripts
+  "Every firebook's surface and scenario transcripts, as a sorted map keyed by book path."
   []
   (into (sorted-map)
         (for [[path scenarios] books
@@ -286,6 +295,7 @@
                         [scenario (transcript config setup)]))])))
 
 (defn write-golden!
+  "Writes the transcripts to the golden file. Run it by hand and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header

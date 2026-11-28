@@ -20,10 +20,14 @@
 (def ^:private book "tools/db-operator/runbooks/restore.clj")
 
 (defn- load-book!
+  "Loads the restore book without registering it to run."
   []
   (binding [runbook/*loading* true] (load-file book)))
 
-(defn- found [lines] (mapv :statement (script/transaction-breakers lines)))
+(defn- found
+  "The statements of the transaction breakers the script check finds in
+   lines."
+  [lines] (mapv :statement (script/transaction-breakers lines)))
 
 (deftest the-restore-runs-in-one-transaction-and-stops-at-the-first-error
   (let [args (postgres/restore-args "in.sql")]

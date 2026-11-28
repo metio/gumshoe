@@ -26,10 +26,12 @@
    "evpn-guest-mac-prefixes" ["02:00:"]})
 
 (defn- summaries
+  "The set of summaries of findings."
   [findings]
   (set (map :summary findings)))
 
 (defn- severity-of
+  "The severity of the first finding whose summary contains needle, or nil."
   [findings needle]
   (some #(when (str/includes? (:summary %) needle) (:severity %)) findings))
 
@@ -465,6 +467,8 @@
          (collect/fdb-conflicts conflict-fdb))))
 
 (defn- conflict-finding
+  "The first FDB conflict finding for the evidence, with context as the
+   conflict's EVPN context when given."
   [context]
   (first (evpn/detect-fdb-conflicts
           (cond-> {"evpn-fdb" conflict-fdb}

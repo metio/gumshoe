@@ -16,9 +16,13 @@
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]))
 
-(defn- fixture [name] (slurp (str "tests/fixtures/dns/" name ".txt")))
+(defn- fixture
+  "The contents of the dig output fixture called name."
+  [name] (slurp (str "tests/fixtures/dns/" name ".txt")))
 
-(defn- answered-run [name] {:exit 0 :out (fixture name)})
+(defn- answered-run
+  "A clean process result whose output is the fixture called name."
+  [name] {:exit 0 :out (fixture name)})
 
 (def ^:private ref-a {:source :dns :type "A" :name "www.microsoft.com" :server "1.1.1.1"})
 

@@ -48,6 +48,8 @@
           {:result (f) :hosts @called})))))
 
 (defn- preflight
+  "The capacity preflight of tools-ceph for plan on the cluster
+   kube.example.org."
   [plan]
   (tools-ceph/capacity-preflight {:cluster "kube.example.org" :plan plan}))
 
@@ -212,6 +214,8 @@
 ;; --- cluster-log watcher ------------------------------------------------------
 
 (defn- watch-once
+  "One poll of the ceph cluster-log watcher over hosts on the interface
+   wg9."
   [hosts]
   ((tools-ceph/ceph-cluster-log-errors hosts "wg9")))
 

@@ -21,7 +21,9 @@
   {:exit 1 :out ""
    :err "Error from server (Forbidden): pods is forbidden: User \"viewer\" cannot list resource \"pods\" in API group \"\" at the cluster scope"})
 
-(defn- answered [doc] {:exit 0 :out (cheshire/generate-string doc) :err ""})
+(defn- answered
+  "A clean kubectl result whose output is doc as JSON."
+  [doc] {:exit 0 :out (cheshire/generate-string doc) :err ""})
 
 (def ^:private empty-list (answered {:items []}))
 
@@ -144,7 +146,9 @@
 
 ;; --- recent warnings ---------------------------------------------------------------
 
-(defn- field-selector [argv]
+(defn- field-selector
+  "The --field-selector argument of argv, or nil."
+  [argv]
   (some #(when (str/starts-with? % "--field-selector=") %) argv))
 
 (deftest warnings-of-a-namespaced-object-are-selected-by-kind-and-name

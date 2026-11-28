@@ -59,6 +59,7 @@
    :confirm {:action "delete the leftovers"}})
 
 (defn- confirm-of
+  "The :confirm map of spec after change normalization."
   [spec]
   (:confirm (change/normalize spec)))
 

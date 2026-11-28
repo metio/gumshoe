@@ -25,7 +25,10 @@
   (str "pods          po    v1                       true    Pod\n"
        "widgets             example.org/v1beta1      true    Widget\n"))
 
-(defn- judged [check evidence]
+(defn- judged
+  "Judges evidence with check: whether it is marked unread, and its findings
+   as [severity component summary] triples."
+  [check evidence]
   (let [checks (detective/mark-unread [check] evidence)]
     {:unread? (boolean (:unread (first checks)))
      :findings (mapv (juxt :severity :component :summary) (detective/run-detectives checks evidence))}))
@@ -70,7 +73,10 @@
 
 ;; --- resource kinds ---------------------------------------------------------------
 
-(defn- with-empty-kind-cache [f]
+(defn- with-empty-kind-cache
+  "Calls f with the resource-kind cache emptied, and restores the cache
+   afterwards."
+  [f]
   (let [cache @#'kubectl/resource-kinds-cache
         before @cache]
     (reset! cache nil)
@@ -197,7 +203,10 @@
 
 ;; --- capabilities -----------------------------------------------------------------
 
-(defn- with-detectors [detectors f]
+(defn- with-detectors
+  "Calls f with the capability detector registry replaced by detectors, and
+   restores the registry afterwards."
+  [detectors f]
   (let [registry @#'capabilities/detectors
         before @registry]
     (reset! registry detectors)

@@ -10,7 +10,9 @@
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]))
 
-(defn- rev [version status & {:keys [release namespace] :or {release "shop" namespace "web"}}]
+(defn- rev
+  "A fake Helm release revision. Release and namespace default to shop and web."
+  [version status & {:keys [release namespace] :or {release "shop" namespace "web"}}]
   {:namespace namespace :release release :status status :version version})
 
 (def ^:private releases

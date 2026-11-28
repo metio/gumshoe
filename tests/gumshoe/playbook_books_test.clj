@@ -58,6 +58,7 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- arg-value
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
   [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
@@ -78,6 +79,7 @@
       :else (recur more (conj acc a)))))
 
 (defn- labels-match?
+  "True when object carries every label of the comma-separated selector, which may be nil."
   [selector object]
   (every? (fn [term]
             (let [[k v] (str/split term #"=" 2)]
@@ -109,6 +111,7 @@
                                    (:modifiedAt labels) (:createdAt labels) creationTimestamp]))))
 
 (defn- read-answer
+  "The fake kubectl get answer for argv against the objects of the cluster."
   [{:keys [objects]} argv]
   (let [[_ type name] (drop-while #(not= "get" %) argv)
         name (when (and name (not (str/starts-with? name "-"))) name)
@@ -130,6 +133,7 @@
     b))
 
 (defn- update-object
+  "objects with f applied to every object of the given type and name, within namespace when it is given."
   [objects type namespace name f]
   (mapv (fn [[t o :as entry]]
           (if (and (= t type) (= name (-> o :metadata :name))
@@ -139,6 +143,7 @@
         objects))
 
 (defn- daemonset-pod?
+  "True when the pod object o is owned by a DaemonSet."
   [o]
   (some #(= "DaemonSet" (:kind %)) (-> o :metadata :ownerReferences)))
 
@@ -180,6 +185,7 @@
           0))))
 
 (defn- execute
+  "The fake shell/execute for the cluster atom. It answers reads and auth checks and applies writes, and answers with the timeout when the cluster is not answering."
   [cluster & argv]
   (let [argv (vec argv)
         {:keys [answering?]} @cluster]
@@ -202,6 +208,7 @@
                        (str/replace #"\d{14}" "<stamp>"))))
 
 (defn- printed
+  "The non-blank lines of out, without colors."
   [out]
   (vec (remove str/blank? (str/split-lines (stdout/strip-colors (str out))))))
 
@@ -281,6 +288,7 @@
 ;; --- node maintenance -----------------------------------------------------------------
 
 (defn- node
+  "A fake Node of the given name and Ready status, optionally unschedulable."
   [name & {:keys [unschedulable ready] :or {ready "True"}}]
   {:metadata {:name name :uid (str "uid-" name) :labels {:kubernetes.io/hostname name}}
    :spec (cond-> {} unschedulable (assoc :unschedulable true))
@@ -288,6 +296,7 @@
             :nodeInfo {:kubeletVersion "v1.31.2"}}})
 
 (defn- pod
+  "A fake pod shop/name on node-name, owned by a controller of owner-kind, with optional labels."
   [node-name name owner-kind & {:keys [labels]}]
   {:metadata {:namespace "shop" :name name :uid (str "uid-" name) :labels (or labels {})
               :ownerReferences [{:kind owner-kind :name (str name "-owner")}]}
@@ -316,6 +325,7 @@
    ["poddisruptionbudgets" budget]])
 
 (defn- writes-matching
+  "A predicate over argv that is true when the joined command matches the regular expression re."
   [re]
   (fn [argv] (boolean (re-find re (str/join " " argv)))))
 
@@ -350,7 +360,9 @@
 (def ^:private kustomization-type "kustomizations.kustomize.toolkit.fluxcd.io")
 (def ^:private resourceset-type "resourcesets.fluxcd.controlplane.io")
 
-(defn- condition [status reason] {:conditions [{:type "Ready" :status status :reason reason :message reason}]})
+(defn- condition
+  "A status holding one Ready condition with status and reason."
+  [status reason] {:conditions [{:type "Ready" :status status :reason reason :message reason}]})
 
 (def ^:private release
   {:metadata {:namespace "apps" :name "podinfo" :uid "uid-podinfo" :generation 3}
@@ -358,6 +370,7 @@
    :status (condition "False" "UpgradeFailed")})
 
 (defn- owner
+  "A fake Flux owner of the given kind in flux-system, whose inventory lists the podinfo HelmRelease."
   [kind]
   {:metadata (cond-> {:namespace "flux-system" :name "apps" :uid "uid-apps"}
                (= "ResourceSet" kind) (assoc :annotations {:fluxcd.controlplane.io/reconcileEvery "30m"}))
@@ -366,6 +379,7 @@
                   {:inventory {:entries [{:id "apps_podinfo_helm.toolkit.fluxcd.io_HelmRelease" :v "v2"}]}})})
 
 (defn- stamped
+  "object with the Helm release-name and release-namespace annotations of podinfo."
   [object]
   (update object :metadata merge {:annotations {:meta.helm.sh/release-name "podinfo"
                                                  :meta.helm.sh/release-namespace "apps"}}))
@@ -479,6 +493,7 @@
    :effect (fn [_] (effect/plan (effect/note "restart the poolers once the new credentials exist")))})
 
 (defn- casebook-spec
+  "The storage playbook with the casebook's database and note steps added, as a podinfo reset."
   []
   (merge (storage/playbook-with {:after-volumes [casebook-db-step] :after-resume [casebook-note-step]})
          {:description "Resets a podinfo instance to a clean install"
@@ -520,6 +535,7 @@
     :scenarios casebook-scenarios}})
 
 (defn transcripts
+  "Every playbook's surface and scenario transcripts, as a sorted map keyed by playbook name."
   []
   (into (sorted-map)
         (for [[name {:keys [spec scenarios]}] playbooks]
@@ -527,6 +543,7 @@
                        :surface (surface (spec)))])))
 
 (defn write-golden!
+  "Writes the transcripts to the golden file. Run it by hand and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header

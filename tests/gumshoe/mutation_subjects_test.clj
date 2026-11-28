@@ -19,11 +19,13 @@
 (def ^:private route {:type "httproutes" :namespace "moodle" :name "moodle" :optional? true})
 
 (defn- object
+  "A fake object in the moodle namespace named by the ref, with optional generation, uid and seen annotation."
   [{:keys [name]} & {:keys [generation uid seen] :or {generation 1}}]
   {:metadata (cond-> {:namespace "moodle" :name name :uid (or uid (str name "-uid")) :generation generation}
                seen (assoc :annotations {:seen seen}))})
 
 (defn- unread!
+  "Throws the error that a kubectl get raises when it did not answer."
   []
   (throw (ex-info "kubectl get did not answer: i/o timeout" {::kubectl/unread true})))
 
@@ -76,6 +78,7 @@
           {:result result :out (str out) :config @seen :reads @reads})))))
 
 (defn- adoptees
+  "A subjects function that returns refs with the namespace replaced by the target of the context."
   [& refs]
   (fn [{:keys [target]}]
     (map #(assoc % :namespace target) (map #(dissoc % :namespace) refs))))

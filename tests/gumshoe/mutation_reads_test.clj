@@ -23,12 +23,15 @@
 ;; --- the recorded cluster -------------------------------------------------------------
 
 (defn- object
+  "A [key object] pair for a fake object in the batch namespace with the given generation and data."
   [type name & {:keys [generation data] :or {generation 1}}]
   [[type "batch" name]
    {:metadata {:namespace "batch" :name name :uid (str name "-uid") :generation generation}
     :data (or data {})}])
 
-(defn- arg [argv prefix]
+(defn- arg
+  "The part of the first string in argv that follows prefix, or nil when none starts with it."
+  [argv prefix]
   (some #(when (and (string? %) (str/starts-with? % prefix)) (subs % (count prefix))) argv))
 
 (defn- key-of
@@ -91,6 +94,7 @@
    (object "secrets" "creds")])
 
 (defn- settings-mode
+  "The mode that the settings ConfigMap holds on context's cluster."
   [context]
   (get-in (kubectl/get-namespaced-resource context "batch" "configmaps" "settings") [:data :mode]))
 

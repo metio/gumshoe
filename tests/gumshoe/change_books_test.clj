@@ -73,6 +73,9 @@
       :else {:exit 0 :out "" :err ""})))
 
 (defn- answer-kubectl
+  "The kubectl answer for a simulated cluster state: the :objects of the
+   requested type as a list, or a connection timeout when the state is not
+   :answering?."
   [{:keys [objects answering?]} argv]
   (let [[_ type] (drop-while #(not= "get" %) argv)]
     (if answering?
@@ -80,6 +83,8 @@
       {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})))
 
 (defn- answer
+  "The process result of a simulated command: ssh and kubectl are answered
+   from state, any other command exits cleanly with no output."
   [state argv]
   (case (first argv)
     "ssh" (answer-ssh state argv)
@@ -96,11 +101,15 @@
     (load-file path)))
 
 (defn- capture
+  "Runs thunk and returns {:result .. :out ..}, its result with the trimmed
+   text it wrote to stderr as :out."
   [thunk]
   (let [{:keys [result err out]} (streams/separated thunk)]
     (streams/with-stdout {:result result :out (str/trim err)} out str/trim)))
 
 (defn- attempt
+  "Calls f and returns its result, or the string \"threw: <message>\" when it
+   throws."
   [f]
   (try (f) (catch Exception e (str "threw: " (ex-message e)))))
 
@@ -187,11 +196,14 @@
 
 ;; --- the books and their scenarios ---------------------------------------------------
 
-(defn- osd [id in] {:osd id :in (if in 1 0) :up 1})
+(defn- osd
+  "A simulated Ceph OSD row for id, in the cluster when in is truthy, and up."
+  [id in] {:osd id :in (if in 1 0) :up 1})
 
 (def ^:private out-osd [(osd 1 true) (osd 3 false)])
 
 (defn- crash
+  "A simulated Ceph crash report for id and entity with a fixed timestamp."
   [id entity]
   {:crash_id id :entity entity :timestamp "2026-11-24T10:00:00.000000Z"})
 
@@ -201,8 +213,12 @@
 
 (def ^:private later-crash (crash "2026-11-24T12:00:00.000000Z_5e6f" "mon.ceph-2"))
 
-(defn- node [name] {:metadata {:name name}})
-(defn- pod [namespace name] {:metadata {:namespace namespace :name name}})
+(defn- node
+  "A minimal Node object named name."
+  [name] {:metadata {:name name}})
+(defn- pod
+  "A minimal Pod object named name in namespace."
+  [namespace name] {:metadata {:namespace namespace :name name}})
 
 (def books
   {"tools/ceph/runbooks/archive_crashes.clj"
@@ -258,6 +274,8 @@
                   :opts {:namespace "shop" :pod "web-1"}}}}})
 
 (defn transcripts
+  "The transcript of every scenario of every book in books, keyed by book
+   path and scenario, with each book's command-line surface under :surface."
   []
   (into (sorted-map)
         (for [[path {:keys [argv scenarios failing]}] books]
@@ -267,6 +285,8 @@
                          :surface (surface config argv))]))))
 
 (defn write-golden!
+  "Writes the golden file from the current transcripts. Run it from a REPL
+   after an intended change and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header
@@ -289,6 +309,7 @@
 (def ^:private archive-crashes "tools/ceph/runbooks/archive_crashes.clj")
 
 (defn- archive-transcript
+  "The transcript of one scenario of the archive-crashes book."
   [scenario]
   (transcript (load-config archive-crashes) (get-in books [archive-crashes :scenarios scenario])))
 

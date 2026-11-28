@@ -91,7 +91,8 @@
         (swap! collected into found)))))
 
 (def ^:dynamic *runner*
-  "The briko.process/Runner every captured command runs through: nil, the
+  "The briko.process/Runner every captured command, and every program
+   start-alongside starts, runs through: nil, the
    default, is briko.process/local-runner, which starts real programs. A
    test binds a scripted runner (briko.process.fake, or
    gumshoe.testing.commands/answering) with with-runner, so the commands
@@ -213,7 +214,7 @@
   nil)
 
 (defn live-children-count
-  "How many children are tracked right now."
+  "How many streamed children (run-attributed) are tracked right now."
   []
   (count @live-children))
 
@@ -326,13 +327,14 @@
   "Starts argv to run alongside the caller through briko.process/start, with
    child-env applied, and returns its handle for briko.process's alive?,
    output, wait-ready and close. opts are start's options; :extra-env is
-   merged under child-env. The program is stopped when the JVM shuts down,
-   also on SIGTERM or SIGHUP, unless it was closed before. Does not throw
-   when the program cannot be launched: the handle answers :launched? false
-   with the reason in the :err of its output. Records nothing."
+   merged under child-env. The program is started by *runner* and stopped
+   when the JVM shuts down, also on SIGTERM or SIGHUP, unless it was closed
+   before. Does not throw when the program cannot be launched: the handle
+   answers :launched? false with the reason in the :err of its output.
+   Records nothing."
   [argv opts]
   (offline/check! argv)
-  (briko/start (mapv str argv) (child-opts opts)))
+  (briko/start (mapv str argv) (assoc (child-opts opts) :runner *runner*)))
 
 (defn execute
   "Runs a command capturing stdout/stderr. Returns the full process map."

@@ -16,6 +16,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- configmap
+  "A fake ConfigMap in the hedgedoc namespace whose data holds secret as its secretName."
   [name secret]
   {:metadata {:namespace "hedgedoc" :name name :uid (str name "-uid") :generation 1}
    :data {"secretName" secret}})

@@ -17,7 +17,9 @@
 (def ^:private resourceset
   {:kind "ResourceSet" :type flux-steps/resourceset-type :namespace "apps" :name "set"})
 
-(defn- ctx [object]
+(defn- ctx
+  "A step context for `object` on context \"ctx\" at timestamp \"T\"."
+  [object]
   {:context "ctx" :object object :timestamp "T"})
 
 (defn- serving

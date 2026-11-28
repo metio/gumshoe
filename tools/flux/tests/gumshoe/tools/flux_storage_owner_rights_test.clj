@@ -35,6 +35,7 @@
     (is (false? (storage/can-patch-owner? "ctx" resourceset-owner)))))
 
 (defn- run
+  "The transcript of the clear_helm_storage book against a release owned by `owner-entry`, with the kubectl calls for which `denied` is true refused."
   [owner-entry denied]
   (let [spec (assoc (#'harness/load-book "tools/flux/runbooks/flux/clear_helm_storage.clj") :steps (storage/steps))]
     (harness/transcript spec {:objects (#'harness/release-cluster owner-entry)
@@ -50,7 +51,9 @@
     :status {:conditions [{:type "Ready" :status "True" :reason "ReconciliationSucceeded"}]
              :inventory {:entries [{:id "apps_podinfo_helm.toolkit.fluxcd.io_HelmRelease" :v "v2"}]}}}])
 
-(defn- asks-about [kind] (fn [argv] (some #(str/starts-with? (str %) kind) argv)))
+(defn- asks-about
+  "A predicate over argv, true when an argument starts with `kind`."
+  [kind] (fn [argv] (some #(str/starts-with? (str %) kind) argv)))
 
 (deftest a-resourceset-owner-without-patch-rights-is-refused-before-anything-changes
   (let [{:keys [result writes confirmations out]} (run resourceset-entry (asks-about "resourcesets."))]

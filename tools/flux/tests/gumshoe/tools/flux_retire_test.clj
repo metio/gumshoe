@@ -34,9 +34,12 @@
 
 ;; --- payloads ------------------------------------------------------------------------
 
-(defn- b64 [^bytes bs] (.encodeToString (Base64/getEncoder) bs))
+(defn- b64
+  "Base64 text of the byte array `bs`."
+  [^bytes bs] (.encodeToString (Base64/getEncoder) bs))
 
 (defn- gzipped
+  "The gzip-compressed bytes of `text` as UTF-8."
   [^String text]
   (let [out (ByteArrayOutputStream.)]
     (with-open [gz (GZIPOutputStream. out)]
@@ -211,11 +214,13 @@
 (def ^:private hr-type flux/helmrelease-type)
 
 (defn- managed
+  "Managed-field entries from `[manager operation subresource]` vectors; the subresource is omitted when nil."
   [& entries]
   (vec (for [[manager operation subresource] entries]
          (cond-> {"manager" manager "operation" operation} subresource (assoc "subresource" subresource)))))
 
 (defn- obj
+  "A Helm-labelled object of `kind` with the release annotations of wiki/wiki and the given managed fields; no namespace when `namespace` is nil."
   [kind namespace name uid fields]
   {"kind" kind
    "metadata" (cond-> {"name" name "uid" uid "managedFields" fields
@@ -227,6 +232,7 @@
                                      ["kube-controller-manager" "Update" "status"]))
 
 (defn- helmrelease
+  "The HelmRelease wiki/wiki. Takes :finalizers (default the Flux finalizer) and :suspend (default false)."
   [& {:keys [finalizers suspend] :or {finalizers ["finalizers.fluxcd.io"] suspend false}}]
   {"apiVersion" "helm.toolkit.fluxcd.io/v2" "kind" "HelmRelease"
    "metadata" {"name" "wiki" "namespace" "wiki" "uid" "hr-uid" "resourceVersion" "1" "finalizers" finalizers}
@@ -250,20 +256,24 @@
          :owners (or owners [])}))
 
 (defn- positionals
+  "The non-flag arguments after \"get\" in a kubectl argv."
   [argv]
   (let [after (rest (drop-while #(not= "get" %) argv))]
     (vec (remove #(str/starts-with? % "-") after))))
 
 (defn- flag
+  "The value of the first argument in `argv` that starts with `prefix`, with the prefix removed; nil when none does."
   [argv prefix]
   (some #(when (str/starts-with? % prefix) (subs % (count prefix))) argv))
 
 (defn- storage-listing
+  "Tab-separated `helm list`-style rows for the storage revisions, sorted by key; each entry carries :version and :status."
   [storage]
   (apply str (for [[_ {:keys [version status]}] (sort storage)]
                (str "wiki\twiki\t" status "\t" version "\t1700000000\t1700000000\t2023-11-14T22:13:20Z\n"))))
 
 (defn- fake-cluster
+  "A kubectl runner answering from the atom `state` (:objects, :storage, :owners, :answering?). It records each argv under :commands and fails as unreachable when :answering? is false."
   [state]
   (fn [& args]
     (let [argv (mapv str (filter string? (flatten args)))
@@ -341,6 +351,7 @@
   true)
 
 (defn- run-book
+  "Runs the retire book against the fake cluster in `state` for `target` and `opts`, with the change flow replaced by one that applies the effect to `state` and runs the post-checks. Returns :result, the captured :out and the :config the flow received."
   [state target opts]
   (let [seen (atom nil)]
     (shell/with-runner (commands/answering (fake-cluster state))
@@ -485,6 +496,7 @@
                  {:exit exit :out out :err err}))))
 
 (defn- polar
+  "Asserts the polar refusal contract of retire-named for target wiki/wiki: the `read` is made, `answer` decides whether the run proceeds, and `refusal` is what it says when it stops."
   [read answer refusal]
   (refusal/is-polar retire/retire-named
                     {:target "wiki/wiki"
@@ -552,6 +564,7 @@
              (prereqs/undeclared-reads (dissoc declared :kubectl-can-get-if-served) commands (claim-types)))))))
 
 (defn- book-config
+  "The book's configuration map, loaded from the book file."
   []
   (binding [runbook/*loading* true] (load-file book-file)))
 
@@ -583,6 +596,7 @@
          (remove :ok? (checklist #{["get" "secrets"]})))))
 
 (defn- absolute-classpath
+  "The JVM classpath with every entry made absolute."
   []
   (->> (str/split (System/getProperty "java.class.path") #":")
        (map #(str (fs/absolutize %)))

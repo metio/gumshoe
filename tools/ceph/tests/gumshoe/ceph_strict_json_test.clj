@@ -9,6 +9,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- answering
+  "Calls f with every command and ssh read answering out."
   [out f]
   (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out out :err ""}))
     (with-redefs [ssh/stdout-of (fn [& _] out)]

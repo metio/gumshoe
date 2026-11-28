@@ -43,6 +43,7 @@
 ;; needs the effect type registers it itself and restores the registry after.
 
 (defn- file-says?
+  "Whether file in dir exists and holds exactly text."
   [dir file text]
   (let [f (fs/file dir file)]
     (and (fs/exists? f) (= text (slurp f)))))
@@ -57,6 +58,8 @@
     :doc "writes a file"}})
 
 (defn- with-types
+  "Calls thunk with the test effect types registered, and restores the effect
+   type registry afterwards."
   [thunk]
   (let [saved @@#'effect/effect-types]
     (try
@@ -98,6 +101,8 @@
                                                   :annotations {"meta.helm.sh/release-name" "moodle"}}}}]]]})
 
 (defn- write-step
+  "The first procedure step as data: it writes the release file in dir, and
+   refuses while a hold ConfigMap exists."
   [dir]
   {:title "write"
    :confirm {:action "write the release file" :destructive? false}
@@ -120,6 +125,8 @@
    :effect [[:each :leftovers [:kubectl :delete]]]})
 
 (defn- procedure
+  "The test procedure, which adopts a namespace's objects into a Helm
+   release, as data using dir for its files."
   [dir]
   {:gumshoe/dsl :v0-experimental
    :kind :procedure
@@ -159,6 +166,8 @@
 ;; --- the fake cluster ----------------------------------------------------------------
 
 (defn- object
+  "A Kubernetes object of type named name, in namespace unless that is nil,
+   with a uid and resource version; extra is merged over it."
   [type namespace name & {:as extra}]
   (merge-with merge
               {:kind type
@@ -183,6 +192,8 @@
 (def ^:private installed (object "configmaps" "shop" "release" :data {:state "installed"}))
 
 (defn- parse-argv
+  "Splits a kubectl argv after its program into {:flags {name value-or-true}
+   :words [..]}."
   [argv]
   (reduce (fn [acc arg]
             (if-let [[_ k v] (re-matches #"--([^=]+)(?:=(.*))?" arg)]
@@ -192,14 +203,19 @@
           (rest argv)))
 
 (defn- deep-merge
+  "The recursive merge of maps a and b; b wins wherever either side is not a
+   map."
   [a b]
   (if (and (map? a) (map? b)) (merge-with deep-merge a b) b))
 
 (defn- bump
+  "The object o with its resource version incremented."
   [o]
   (update-in o [:metadata :resourceVersion] #(str (inc (parse-long %)))))
 
 (defn- respond!
+  "Answers one kubectl call from the simulated cluster in state and records
+   it in log."
   [state log argv]
   (let [{:keys [flags words]} (parse-argv argv)
         [verb type name] words
@@ -269,12 +285,15 @@
              :recovery (:text (:recovery (outcome/recorded-recovery)))}))))))
 
 (defn- with-dir
+  "Calls f with a fresh temporary directory and the test effect types
+   registered, and deletes the directory afterwards."
   [f]
   (let [dir (str (fs/create-temp-dir {:prefix "dsl-procedure-test"}))]
     (try (with-types #(f dir))
          (finally (fs/delete-tree dir)))))
 
 (defn- labelled?
+  "Whether the object at key k in objects carries the Helm managed-by label."
   [objects k]
   (= "Helm" (get-in objects [k :metadata :labels :app.kubernetes.io/managed-by])))
 
@@ -350,6 +369,8 @@
 ;; --- what compile-procedure refuses --------------------------------------------------
 
 (defn- refusal-of
+  "The path and reason compile-procedure refuses data with, or nil when it
+   compiles."
   [data]
   (try (dsl/compile-procedure data) nil
        (catch clojure.lang.ExceptionInfo e
@@ -634,6 +655,8 @@
 ;; --- equivalence with a playbook built by hand ---------------------------------------
 
 (defn- present
+  "The objects among refs that exist in namespace, each as {:ref .. :object
+   ..}."
   [context namespace refs]
   (vec (for [ref refs
              :let [o (result/object! (reads/object context (assoc ref :namespace namespace)))]
@@ -641,6 +664,8 @@
          {:ref (assoc ref :namespace namespace) :object o})))
 
 (defn- helm-stamped?
+  "Whether o carries the Helm managed-by label and the release name
+   annotation of the moodle release."
   [o]
   (and (= "Helm" (get-in o [:metadata :labels :app.kubernetes.io/managed-by]))
        (= "moodle" (get-in o [:metadata :annotations :meta.helm.sh/release-name]))))

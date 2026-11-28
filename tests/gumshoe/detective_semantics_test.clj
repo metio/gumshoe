@@ -42,7 +42,10 @@
   (str "MAC               Type   Flags Intf/Remote ES/VTEP            VLAN  Seq #'s\n"
        guest " local        tap0                                 0/0\n"))
 
-(defn- collect [vni-output]
+(defn- collect
+  "The EVPN evidence of host \"a\" for VNI 1 with vni-output as the answer to
+   the VNI query."
+  [vni-output]
   (evpn/collect-host {:host "a"} 1
                      (fn [_ argv]
                        (case (last argv)
@@ -80,7 +83,10 @@
 
 (def ^:private now (java.time.Instant/parse "2026-11-26T12:00:00Z"))
 
-(defn- warning [reason name & {:as fields}]
+(defn- warning
+  "A Warning event with reason on a Pod named name in namespace app; fields
+   override any key."
+  [reason name & {:as fields}]
   (merge {:type "Warning" :reason reason :message (str reason " happened")
           :involvedObject {:kind "Pod" :namespace "app" :name name}}
          fields))
@@ -137,12 +143,18 @@
 
 ;; --- namespaces: a deletion in flight is not stuck -----------------------------------
 
-(defn- terminating [deleted & conditions]
+(defn- terminating
+  "A Terminating namespace deleted at the given time, with a True condition
+   per [type message] pair."
+  [deleted & conditions]
   {:metadata {:name "gone" :deletionTimestamp deleted}
    :status {:phase "Terminating"
             :conditions (for [[type message] conditions] {:type type :status "True" :message message})}})
 
-(defn- stuck [now & namespaces]
+(defn- stuck
+  "The findings of the stuck-namespace detective at now over namespaces, as a
+   vector."
+  [now & namespaces]
   (vec (namespaces/detect-stuck-namespaces {:now now "namespaces" {:items namespaces}})))
 
 (deftest a-fresh-deletion-with-finalizers-remaining-is-not-stuck
@@ -185,7 +197,10 @@
 
 ;; --- local volumes: the hostname label is what the affinity names ---------------------
 
-(defn- pinned [hostname]
+(defn- pinned
+  "A PersistentVolume whose node affinity pins it to the hostname label value
+   hostname."
+  [hostname]
   {:metadata {:name "pv1"}
    :spec {:nodeAffinity {:required {:nodeSelectorTerms [{:matchExpressions [{:key "kubernetes.io/hostname" :operator "In" :values [hostname]}]}]}}}})
 
@@ -225,7 +240,10 @@
 (def ^:private calico-allow
   {:metadata {:namespace "a" :name "allow-web"} :spec {:selector "app == 'x'" :ingress [{:action "Allow"}]}})
 
-(defn- isolated [calico]
+(defn- isolated
+  "The findings of the isolated-service detective for one selected, ready pod
+   behind a deny-all policy, with calico as the Calico policy list."
+  [calico]
   (vec (network/detect-isolated-services
         {"services" {:items [{:metadata {:namespace "a" :name "s"} :spec {:selector {:app "x"}}}]}
          "pods" {:items [{:metadata {:namespace "a" :name "p" :labels {:app "x"}}
@@ -267,13 +285,17 @@
     (is (str/ends-with? type ".projectcalico.org"))
     (is (not (str/includes? type "crd.projectcalico.org")))))
 
-(defn- answering [result]
+(defn- answering
+  "A runner answering every call with result, recording the call as :argv."
+  [result]
   (fn [& argv] (assoc result :argv argv)))
 
 (def ^:private group-not-found
   {:exit 1 :out "" :err "Error from server (NotFound): the server could not find the requested resource"})
 
-(defn- raw-read? [argv] (some #{"--raw"} argv))
+(defn- raw-read?
+  "Whether argv is a raw API read."
+  [argv] (some #{"--raw"} argv))
 
 (deftest an-optional-type-answers-empty-where-it-is-not-served
   (shell/with-runner (commands/answering (fn [& argv]
@@ -302,7 +324,10 @@
 
 ;; --- csi attachments: attaching takes time, detaching can fail -----------------------
 
-(defn- attachment [& {:keys [attached created deleted attach-error detach-error]}]
+(defn- attachment
+  "A VolumeAttachment of pv-1 on node n1; attached, created and deleted set
+   its state and the error keys add an attach or detach error."
+  [& {:keys [attached created deleted attach-error detach-error]}]
   {:metadata (cond-> {:name "csi-1" :creationTimestamp created}
                deleted (assoc :deletionTimestamp deleted))
    :spec {:nodeName "n1" :source {:persistentVolumeName "pv-1"}}
@@ -310,7 +335,10 @@
              attach-error (assoc :attachError {:message attach-error :time "2026-11-26T11:58:00Z"})
              detach-error (assoc :detachError {:message detach-error :time "2026-11-26T11:58:00Z"}))})
 
-(defn- attachments [& items]
+(defn- attachments
+  "The findings of the attachment-problems detective at now over items, as a
+   vector."
+  [& items]
   (vec (csi/detect-attachment-problems {:now now "volumeattachments" {:items items}})))
 
 (deftest an-attachment-still-attaching-is-not-reported

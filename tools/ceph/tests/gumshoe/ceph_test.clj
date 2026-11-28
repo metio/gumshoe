@@ -14,6 +14,7 @@
             [gumshoe.tools.ceph :as tools-ceph]))
 
 (defn- summaries
+  "The set of summaries of findings."
   [findings]
   (set (map :summary findings)))
 
@@ -202,6 +203,7 @@
   (is (empty? (detectives/detect-new-crashes {"crash-ls-new" []}))))
 
 (defn- answering
+  "A command stub that answers every command with result."
   [result]
   (fn [& _] result))
 

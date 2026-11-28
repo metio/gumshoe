@@ -18,11 +18,17 @@
 
 (def ^:private nxdomain (result/absent {:source :dns} {:items [] :status "NXDOMAIN"}))
 
-(defn- unanswered [why] (result/unread {:source :dns} why {:status why}))
+(defn- unanswered
+  "A DNS result that could not be read for the reason why."
+  [why] (result/unread {:source :dns} why {:status why}))
 
-(defn- serial [s] (result/derived (answered (str "ns1. host. " s " 3600 900 1209600 300")) #(some-> (first %) dns/parse-soa-serial)))
+(defn- serial
+  "The SOA serial s as a derived DNS result, as the parser of an answered SOA
+   query yields it."
+  [s] (result/derived (answered (str "ns1. host. " s " 3600 900 1209600 300")) #(some-> (first %) dns/parse-soa-serial)))
 
 (defn- summaries
+  "The set of summaries of findings."
   [findings]
   (set (map :summary findings)))
 

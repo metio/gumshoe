@@ -44,6 +44,7 @@
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})
 
 (defn- flag-value
+  "The part of the first string in argv that follows flag, or nil when none starts with it."
   [argv flag]
   (some #(when (str/starts-with? % flag) (subs % (count flag))) argv))
 
@@ -63,6 +64,7 @@
       {:exit 0 :out (json/generate-string {:items items}) :err ""})))
 
 (defn- answer
+  "The answer of the fake cluster to argv: kubectl reads come from the objects, other commands are recorded in commands and answer with exec."
   [{:keys [objects exec answering?]} commands argv]
   (cond
     (and (= "kubectl" (first argv)) (not answering?)) unanswered
@@ -73,17 +75,20 @@
 ;; --- running a book ------------------------------------------------------------------
 
 (defn- load-config
+  "Loads the book config at path without running the book."
   [path]
   (binding [runbook/*loading* true]
     (load-file path)))
 
 (defn- capture
+  "Runs thunk and returns its result with the lines of its standard error as the output, plus the lines of its standard output."
   [thunk]
   (let [{:keys [result err out]} (streams/separated thunk)
         lines #(str/split-lines (stdout/strip-colors (str/trim %)))]
     (streams/with-stdout {:result result :out (lines err)} out lines)))
 
 (defn- attempt
+  "The result of f, or a string naming the exception message when f throws."
   [f]
   (try (f) (catch Exception e (str "threw: " (ex-message e)))))
 
@@ -136,6 +141,7 @@
 ;; --- the books and their scenarios ---------------------------------------------------
 
 (defn- object
+  "A fake object with a name and, when a namespace is given, a namespace."
   ([name] {:metadata {:name name}})
   ([namespace name] {:metadata {:namespace namespace :name name}}))
 
@@ -156,6 +162,7 @@
 (def ^:private etcd-unpicked {:namespace "kube-system" :pod "etcd-cp-9"})
 
 (defn- tainted-node
+  "A fake node of the given name with taints."
   [name & taints]
   (assoc (object name) :spec {:taints (vec taints)}))
 
@@ -170,6 +177,7 @@
                 :ports [{:name "http-web" :port 9090 :targetPort "web"}]}))
 
 (defn- prometheus-pod
+  "A fake running, ready Prometheus pod of the given name in the monitoring namespace."
   [name]
   (-> (object "monitoring" name)
       (assoc-in [:metadata :labels] {:app.kubernetes.io/name "prometheus" :app.kubernetes.io/instance "k8s"})
@@ -250,6 +258,7 @@
                            :selector "app.kubernetes.io/name=prometheus" :port-name "http-web" :port 19090})}})
 
 (defn transcripts
+  "Every pick book's surface and scenario transcripts, as a sorted map keyed by book path."
   []
   (into (sorted-map)
         (for [[path {:keys [argv scenarios]}] books]
@@ -258,6 +267,7 @@
                          :surface (surface config argv))]))))
 
 (defn write-golden!
+  "Writes the transcripts to the golden file. Run it by hand and review the diff."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header

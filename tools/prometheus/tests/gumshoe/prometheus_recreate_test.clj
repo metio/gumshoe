@@ -18,6 +18,7 @@
    :spec {:replicas 2 :paused false}})
 
 (defn- statefulset
+  "The StatefulSet monitoring/prometheus-k8s. Takes :uid, :size, :ready, :observed, :generation and :template for the claim template name."
   [& {:keys [uid size ready observed generation template]
       :or {uid "uid-new" size "20Gi" ready 2 observed 1 generation 1 template "prometheus-k8s-db"}}]
   {:metadata {:namespace "monitoring" :name "prometheus-k8s" :uid uid :generation generation}
@@ -28,6 +29,7 @@
              ready (assoc :readyReplicas ready))})
 
 (defn- pod
+  "The pod prometheus-k8s-0 in `phase`, owned by the StatefulSet with `owner-uid` when given."
   [phase & [owner-uid]]
   {:metadata (cond-> {:namespace "monitoring" :name "prometheus-k8s-0"}
                owner-uid (assoc :ownerReferences [{:kind "StatefulSet" :name "prometheus-k8s"

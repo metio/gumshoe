@@ -62,7 +62,9 @@
                                                    :annotations {own/release-name-annotation "forum"
                                                                  own/release-namespace-annotation "forum"})))
 
-(defn- present [o] {:state :present :ref {} :object o})
+(defn- present
+  "A read result of a present object o."
+  [o] {:state :present :ref {} :object o})
 (def ^:private absent {:state :absent :ref {}})
 (def ^:private unread {:state :unread :ref {} :reason "i/o timeout"})
 
@@ -197,11 +199,13 @@
 ;; --- collection, through gumshoe.reads at the shell boundary ------------------------
 
 (defn- positional-after-get
+  "The arguments of argv that follow get and are not flags."
   [argv]
   (let [after (rest (drop-while #(not= "get" %) argv))]
     (vec (remove #(str/starts-with? % "-") after))))
 
 (defn- namespace-flag
+  "The value of the --namespace= flag in argv, or nil when there is none."
   [argv]
   (some #(when (str/starts-with? % "--namespace=") (subs % (count "--namespace="))) argv))
 
@@ -239,6 +243,7 @@
         :else {:exit 0 :out "" :err ""}))))
 
 (defn- cluster-of
+  "A fresh cluster state atom answering reads, holding the objects of the alternating ref and object pairs."
   [& pairs]
   (atom {:answering? true
          :objects (into {} (for [[{:keys [type namespace name]} o] (partition 2 pairs)]
@@ -327,13 +332,16 @@
    :cluster-object ["clusterroles/wiki-reader"]})
 
 (defn- estate
+  "A cluster state holding the settings, data, TLS and reader objects of the wiki release in their mixed ownership states."
   []
   (cluster-of settings (object settings :labels {own/managed-by-label "kustomize"})
               data (object data :labels stamp-labels)
               tls (object tls :labels stamp-labels :annotations stamp-annotations)
               reader (object reader)))
 
-(defn- stored [state ref] (keywordized (get-in @state [:objects [(:type ref) (:namespace ref) (:name ref)]])))
+(defn- stored
+  "The object stored in state under ref, with keyword keys."
+  [state ref] (keywordized (get-in @state [:objects [(:type ref) (:namespace ref) (:name ref)]])))
 
 (deftest the-stamp-book-stamps-every-existing-object-and-verifies-it
   (let [state (estate)
@@ -438,6 +446,7 @@
 ;; --- plan coverage -------------------------------------------------------------------
 
 (defn- with-cluster
+  "Calls f with the shell answering from the fake cluster of state."
   [state f]
   (shell/with-runner (commands/answering (fake-cluster state)) (f)))
 
@@ -470,6 +479,7 @@
   (refusal/kubectl-get {:type "configmaps" :namespace "wiki" :name "settings"}))
 
 (defn- can-i
+  "A matcher of the `kubectl auth can-i patch` command for type, for use as a denial in a fake cluster."
   [type]
   (with-meta (fn [argv] (and (some #{"can-i"} argv) (some #{type} argv)))
     {:description (str "kubectl auth can-i patch " type)}))

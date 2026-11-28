@@ -16,6 +16,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- status
+  "A ceph status document with the given health checks."
   [checks]
   {"status" {:health {:status "HEALTH_OK" :checks checks}}})
 
@@ -36,6 +37,8 @@
            (into {} (map (juxt :component :severity)) findings)))))
 
 (defn- answering
+  "A command stub that answers with result merged over a successful empty
+   answer."
   [result]
   (fn [& _] (merge {:exit 0 :out "" :err ""} result)))
 

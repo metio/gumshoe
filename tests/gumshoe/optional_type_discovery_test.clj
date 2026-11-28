@@ -20,6 +20,7 @@
   "{\"kind\":\"APIGroup\",\"name\":\"projectcalico.org\",\"versions\":[{\"groupVersion\":\"projectcalico.org/v3\",\"version\":\"v3\"}]}")
 
 (defn- resource-list
+  "The JSON of an API resource list for the projectcalico.org/v3 group naming plurals."
   [& plurals]
   (str "{\"kind\":\"APIResourceList\",\"groupVersion\":\"projectcalico.org/v3\",\"resources\":["
        (str/join "," (map #(format "{\"name\":\"%s\",\"namespaced\":false}" %) plurals))
@@ -73,6 +74,7 @@
       list)))
 
 (defn- optional-read
+  "The value of get-all-optional for the Calico global policy type when the list read answers list and each raw discovery path answers as answers says, with every argv it ran."
   [list answers]
   (let [seen (atom [])]
     {:value (shell/with-runner (commands/answering (by-path seen list answers))
@@ -138,6 +140,7 @@
     (str script)))
 
 (defn- through-fake
+  "The value of get-all-optional for the Calico global policy type through a fake kubectl program that prints discovery-lines and raw."
   [discovery-lines raw]
   (let [dir (fs/create-temp-dir {:prefix "gumshoe-fake-kubectl"})]
     (try

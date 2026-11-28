@@ -53,7 +53,9 @@
 
 ;; --- the owner ----------------------------------------------------------------
 
-(defn- inventory [& ids] {:status {:inventory {:entries (mapv (fn [id] {:id id :v "v2"}) ids)}}})
+(defn- inventory
+  "A resource whose inventory lists the entries `ids`, each at version v2."
+  [& ids] {:status {:inventory {:entries (mapv (fn [id] {:id id :v "v2"}) ids)}}})
 
 (deftest the-owner-is-whoever-lists-the-helmrelease-in-its-inventory
   (let [id "apps_podinfo_helm.toolkit.fluxcd.io_HelmRelease"
@@ -87,7 +89,9 @@
 
 ;; --- what the release owns --------------------------------------------------------
 
-(defn- object [kind name & {:keys [release namespace spec] :or {namespace "apps"}}]
+(defn- object
+  "A `kind` object `name` in `namespace` (default \"apps\"), with the Helm release annotations when :release is given, and :spec."
+  [kind name & {:keys [release namespace spec] :or {namespace "apps"}}]
   {:kind kind
    :metadata (cond-> {:namespace namespace :name name}
                release (assoc :annotations {:meta.helm.sh/release-name release
@@ -125,7 +129,9 @@
    :workloads [{:type "deployments" :namespace "apps" :name "web"}]
    :volumes [{:type "persistentvolumeclaims" :namespace "apps" :name "cache"}]})
 
-(defn- plan-of [step]
+(defn- plan-of
+  "The flat vector of effect arguments of `step` for the observation `observed`."
+  [step]
   (vec (flatten ((:effect step) {:context "ctx" :target "apps/podinfo" :observed observed :timestamp "T"}))))
 
 (deftest the-owner-is-suspended-before-anything-is-deleted-and-resumed-last
@@ -189,7 +195,9 @@
     (with-out-str (binding [*err* *out*] (reset! result (f))))
     @result))
 
-(defn- step-titled [steps re]
+(defn- step-titled
+  "The first step whose title matches the regular expression `re`."
+  [steps re]
   (first (filter #(re-find re (str (:title %))) steps)))
 
 (defn- derive-in
@@ -211,7 +219,9 @@
 (def ^:private template-sts
   (object "StatefulSet" "db" :release "podinfo" :spec {:volumeClaimTemplates [{:metadata {:name "data"}}]}))
 
-(defn- cluster-state []
+(defn- cluster-state
+  "The fake cluster's objects by resource type: the release, a StatefulSet with a volume claim template and three claims, one of them unrelated."
+  []
   {flux/helmrelease-type [release]
    "statefulsets" [template-sts]
    "persistentvolumeclaims" [(object "PersistentVolumeClaim" "data-db-0")
@@ -233,7 +243,9 @@
   (merge {:metadata {:namespace "flux-system" :name "apps"} :spec {:interval "5m"}}
          (inventory "apps_podinfo_helm.toolkit.fluxcd.io_HelmRelease")))
 
-(defn- step-ctx [step]
+(defn- step-ctx
+  "A step context for apps/podinfo that includes the values `step` derives."
+  [step]
   (merge {:context "ctx" :target "apps/podinfo"} (derive-in step)))
 
 (deftest an-unanswered-owner-read-is-not-read-as-no-owner
@@ -390,7 +402,9 @@
       (is (fn? (:recovery storage/playbook)))
       (is (fn? (:recovery (storage/playbook-with {:after-volumes [{:check (constantly true)}]})))))))
 
-(defn- recovery-text [state]
+(defn- recovery-text
+  "The recovery text of the workloads step after two applied changes, against the fake cluster in `state`."
+  [state]
   (let [recovery (:recovery (step-titled (storage/steps) #"Delete the release's workloads"))]
     (shell/with-runner (commands/answering (fake-cluster state))
       (recovery {:context "ctx" :target "apps/podinfo" :applied 2}))))
@@ -445,7 +459,9 @@
               {:exit 0 :out storage :err ""}))
         (apply cluster argv)))))
 
-(defn- storage-state []
+(defn- storage-state
+  "The cluster state in which the release is stored in another namespace, owned by a Kustomization and no ResourceSet."
+  []
   (assoc (cluster-state)
          flux/helmrelease-type [stored-elsewhere]
          flux/kustomization-type [owning-kustomization]
@@ -454,7 +470,9 @@
 (def ^:private deployed-revision
   (str/join "\t" ["helm-storage" "podinfo" "deployed" "3" "" "" "2026-11-24T08:00:00Z"]))
 
-(defn- namespaced-to-storage? [argv]
+(defn- namespaced-to-storage?
+  "Whether argv reads in the helm-storage namespace and not across all namespaces."
+  [argv]
   (and (some #{"--namespace=helm-storage"} argv)
        (not (some #{"--all-namespaces"} argv))))
 

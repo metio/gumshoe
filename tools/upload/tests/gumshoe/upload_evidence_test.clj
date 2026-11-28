@@ -25,6 +25,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- fixture
+  "The contents of the fixture `file`."
   [file]
   (slurp (io/file "tools/upload/tests/fixtures" file)))
 
@@ -33,7 +34,9 @@
 (def ^:private nginx-failed-stderr (delay (fixture "nginx-T-failed.stderr.txt")))
 (def ^:private php-info (delay (fixture "php-i.txt")))
 
-(defn- answered [out] {:exit 0 :out out :err ""})
+(defn- answered
+  "A successful command result with output `out`."
+  [out] {:exit 0 :out out :err ""})
 
 (def ^:private not-found
   "What kubectl exec returns for a command the container does not have."
@@ -45,6 +48,7 @@
    :err "OCI runtime exec failed: exec failed: unable to start container process: exec: \"php\": executable file not found in $PATH: unknown\ncommand terminated with exit code 126\n"})
 
 (defn- pods-json
+  "A pod list JSON of one pod, app-0, with containers named `containers`."
   [containers]
   (str "{\"items\":[{\"metadata\":{\"name\":\"app-0\"},\"spec\":{\"containers\":["
        (str/join "," (map #(format "{\"name\":\"%s\"}" %) containers))
@@ -73,6 +77,7 @@
         :else {:exit 1 :out "" :err "unexpected command"}))))
 
 (defn- collect
+  "The PHP stack evidence for moodle collected against a fake cluster of `containers` and `execs`, with output suppressed."
   [containers execs]
   (shell/with-runner (commands/answering (fake-cluster containers execs))
     (with-redefs [stdout/print-section (fn [& _])
@@ -87,7 +92,9 @@
     {:unread (boolean (:unread (first checks)))
      :findings (vec (detective/run-detectives checks evidence))}))
 
-(defn- summaries [findings] (mapv :summary findings))
+(defn- summaries
+  "The vector of :summary values of findings."
+  [findings] (mapv :summary findings))
 
 (defn- mentions-nginx-default?
   "Whether a finding states nginx's 1 MB default as nginx's limit."

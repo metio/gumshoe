@@ -454,6 +454,8 @@
 (def ^:private seed 20261125)
 
 (defn- check!
+  "Runs the property n times with the fixed seed, asserts that it passes and
+   returns the result."
   [n property]
   (let [result (tc/quick-check n property :seed seed)]
     (is (:pass? result) (pr-str (select-keys result [:shrunk :fail])))
@@ -511,6 +513,8 @@
         (and destructive? recovery?) (assoc :recovery "recreate {target}")))))
 
 (defn- probe-ctx
+  "The context a generated change c is probed with, built from its select
+   mode."
   [c]
   (let [{:keys [mode]} (:select c)]
     {:context "ctx" :cluster "cluster" :opts {}

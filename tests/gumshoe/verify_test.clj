@@ -95,11 +95,13 @@
 
 ;; A check that asserts an absence: it holds when the node cannot be found.
 (defn- node-absent-check
+  "A check that holds when node n1 cannot be found."
   []
   {:description "node n1 is gone" :timeout 0 :interval 0
    :check #(nil? (kubectl/get-cluster-resource "ctx" "nodes" "n1"))})
 
 (defn- quietly
+  "Calls f with stdout and stderr captured."
   [f]
   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)] (f)))
 
@@ -164,6 +166,8 @@
   (is (false? (verify/attempt #(throw (Exception. "boom"))))))
 
 (defn- node-check
+  "A check described by description that holds when holds? is true of the
+   node n1 as read; extra is merged into it."
   [description holds? & {:as extra}]
   (merge {:description description
           :check #(holds? (kubectl/get-cluster-resource "ctx" "nodes" "n1"))}

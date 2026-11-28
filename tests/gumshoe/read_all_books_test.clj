@@ -17,18 +17,23 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- answering
+  "A kubectl stub that answers every command with a list of items."
   [items]
   (fn [& _] {:exit 0 :out (json/generate-string {:items items}) :err ""}))
 
 (defn- unanswered
+  "A kubectl answer for a server that cannot handle the request."
   [& _]
   {:exit 1 :out "" :err "Error from server (ServiceUnavailable): the server is currently unable to handle the request"})
 
 (defn- no-such-type
+  "A kubectl answer for a server that does not know the resource type."
   [& _]
   {:exit 1 :out "" :err "error: the server doesn't have a resource type \"horizontalpodautoscalers\""})
 
 (defn- book
+  "Loads the book at path and returns its config without registering it to
+   run."
   [path]
   (binding [runbook/*loading* true] (load-file path)))
 

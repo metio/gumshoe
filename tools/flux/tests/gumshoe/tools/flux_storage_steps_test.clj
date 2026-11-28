@@ -40,7 +40,9 @@
 
 (def ^:private unread {:unread "Unable to connect to the server"})
 
-(defn- ctx [observed]
+(defn- ctx
+  "A step context for apps/podinfo with the observation `observed`."
+  [observed]
   {:context "ctx" :target "apps/podinfo" :observed observed :timestamp "T"})
 
 (defn- surface
@@ -54,7 +56,9 @@
       (:verify step) (assoc :verify (mapv #(select-keys % [:description :timeout :interval])
                                           ((:verify step) c))))))
 
-(defn- shape [step]
+(defn- shape
+  "The title, key set, derived value names, prerequisites and confirmation of `step`."
+  [step]
   {:title (:title step)
    :keys (set (keys step))
    :values (vec (keys (change/values step)))
@@ -195,7 +199,9 @@
                 {:exit 0 :out (json/generate-string object) :err ""}
                 {:exit 1 :out "" :err "Error from server (NotFound)"})))))
 
-(defn- revision [status version]
+(defn- revision
+  "A tab-separated helm-storage revision row of apps/podinfo with `status` and `version`."
+  [status version]
   (str/join "\t" ["apps" "podinfo" status (str version) "" "" "2026-11-24T08:00:00Z"]))
 
 (def ^:private ready
@@ -277,7 +283,9 @@
 
 ;; --- the position machinery's refusals ----------------------------------------------
 
-(defn- refusal [extra]
+(defn- refusal
+  "The message and data of the exception that storage/steps throws for `extra`; nil when it accepts it."
+  [extra]
   (try (storage/steps extra) nil (catch clojure.lang.ExceptionInfo e [(ex-message e) (ex-data e)])))
 
 (deftest the-refusals-keep-their-wording

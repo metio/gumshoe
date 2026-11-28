@@ -25,9 +25,13 @@
 
 ;; --- what an effect touches ----------------------------------------------------------
 
-(defn- refs [effect & [touches]] (:refs (plan/touched effect touches)))
+(defn- refs
+  "The refs that plan/touched finds for effect, given the optional touches."
+  [effect & [touches]] (:refs (plan/touched effect touches)))
 
-(defn- unidentified? [effect] (contains? (plan/touched effect) :unidentified))
+(defn- unidentified?
+  "True when plan/touched reports effect as unidentified."
+  [effect] (contains? (plan/touched effect) :unidentified))
 
 (deftest kubectl-effects-touch-the-objects-their-arguments-name
   (is (= [{:type "secrets" :namespace "shop" :name "a"} {:type "secrets" :namespace "shop" :name "b"}]
@@ -152,7 +156,9 @@
 
 ;; --- a spec over a recorded cluster --------------------------------------------------
 
-(defn- secret [name] {:metadata {:namespace "shop" :name name :uid (str name "-uid")}})
+(defn- secret
+  "A fake Secret of the given name in the shop namespace."
+  [name] {:metadata {:namespace "shop" :name name :uid (str name "-uid")}})
 
 (defn- recorded
   "A shell/execute that answers a list of the shop namespace's secrets from
@@ -166,7 +172,9 @@
         {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
         {:exit 0 :out (json/generate-string {:items (map secret names)}) :err ""}))))
 
-(defn- secrets-in [context] (kubectl/names-of (kubectl/get-namespaced context "shop" "secrets")))
+(defn- secrets-in
+  "The names of the secrets in the shop namespace on context's cluster."
+  [context] (kubectl/names-of (kubectl/get-namespaced context "shop" "secrets")))
 
 (def ^:private base
   {:description "Deletes the secrets of a namespace"
@@ -184,6 +192,7 @@
                     (apply effect/plan (for [s secrets] (effect/kubectl context "-n" "shop" "delete" "secrets" s))))}))
 
 (defn- check
+  "The result of plan/check for spec, with the fake cluster answering the successive lists in answers, plus the number of reads it served."
   [spec answers & [scenario]]
   (let [reads (atom 0)]
     (shell/with-runner (commands/answering (recorded answers reads))

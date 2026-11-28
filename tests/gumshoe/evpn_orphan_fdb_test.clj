@@ -26,6 +26,7 @@
 (def ^:private bridge {4208 "onebr8" 4201 "onebr.4201"})
 
 (defn- mac
+  "The MAC address of the simulated host n on the overlay with vni."
   [vni n]
   (format "02:00:0a:%s:%02x" (if (= 4208 vni) "18:00" "15:09") n))
 
@@ -99,6 +100,7 @@
    "evpn-vtep-paths" incident-paths})
 
 (defn- by-component
+  "The findings indexed by their component."
   [findings]
   (into {} (map (juxt :component identity)) findings))
 
@@ -290,6 +292,8 @@
         (is (= [["sudo" "vtysh" "-c" "show bgp vni 4208 vtep 10.21.2.70 json"]] @seen))))))
 
 (defn- stub-ssh
+  "A runner for the remote commands of an ssh call. It records each command
+   line in seen and answers from answers."
   [seen answers]
   (fn [& args]
     (let [argv (vec (flatten args))

@@ -30,7 +30,10 @@
                                                (get answers (answer n)))))
       (f calls))))
 
-(defn- read-cronjob [] (kubectl/get-namespaced-resource "ctx" "batch" "cronjobs" "nightly"))
+(defn- read-cronjob
+  "Reads the cronjob nightly from the batch group through the read cache in
+   effect."
+  [] (kubectl/get-namespaced-resource "ctx" "batch" "cronjobs" "nightly"))
 
 (deftest without-a-cache-every-read-runs
   (counting (constantly :object)

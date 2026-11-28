@@ -26,10 +26,14 @@
          extra))
 
 (defn- check
+  "A check step titled title that records [title] in ran when it runs and
+   returns ok?."
   [title ran ok?]
   {:title title :check (fn [_] (swap! ran conj [title]) ok?)})
 
 (defmacro ^:private quietly
+  "Runs body unattended with the output captured, the context and cluster
+   fixed to ctx and cluster."
   [& body]
   `(binding [*err* (java.io.StringWriter.) *out* (java.io.StringWriter.)]
      (with-redefs-fn {#'gumshoe.playbook/attended? (constantly false)}
@@ -262,6 +266,8 @@
 (def ^:private missing-binary "this-binary-truly-does-not-exist-xyz")
 
 (defn- failing-change
+  "A change step named action whose effect runs a binary that does not
+   exist, so applying it fails."
   [action & {:as extra}]
   (merge {:select {:mode :one :label "Node"}
           :confirm {:action action}
@@ -455,7 +461,10 @@
            (map :title (playbook/with-extra anchored {:after-resume [mine]}))))
     (is (= ["read" "delete" "resume"] (map :title (playbook/with-extra anchored nil))))))
 
-(defn- refusal [extra options]
+(defn- refusal
+  "The message and data of the ExceptionInfo that with-extra throws for
+   extra and options, or nil when it accepts them."
+  [extra options]
   (try (playbook/with-extra anchored extra options) nil
        (catch clojure.lang.ExceptionInfo e [(ex-message e) (ex-data e)])))
 

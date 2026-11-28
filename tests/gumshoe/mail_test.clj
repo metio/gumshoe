@@ -9,6 +9,7 @@
             [gumshoe.testing.commands :as commands]))
 
 (defn- summaries
+  "The set of the summaries of findings."
   [findings]
   (set (map :summary findings)))
 
