@@ -2,10 +2,10 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.progress-test
-  (:require [clojure.string :as str]
+  (:require [briko.terminal.fake :as fake]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.progress :as progress]
-            [gumshoe.stdout]))
+            [gumshoe.stdout :as stdout]))
 
 ;; Tests run off a terminal, so the plain (non-animated) path is exercised - the
 ;; behaviour that matters: results and control flow, not the cursor choreography.
@@ -55,30 +55,25 @@
   (testing "--no-color stops it with stdout captured as well, where colours are off anyway"
     (is (false? (progress/animate? {:stderr-terminal? true :stdout-terminal? false :colors-enabled? false :no-color-flag? true})))))
 
-(deftest live-reads-the-no-color-flag
-  (let [flag @#'gumshoe.stdout/no-color-flag?
-        colors @#'gumshoe.stdout/colors?
-        before [@flag @colors]]
-    (try
-      (with-redefs-fn {#'progress/terminal? (fn [fd] (= 2 fd))}
-        (fn []
-          (reset! flag false)
-          (reset! colors false)
-          (is (= (str/blank? (System/getenv "NO_COLOR")) (#'progress/live?))
-              "stdout captured, stderr a terminal: the list animates unless NO_COLOR is set")
-          (gumshoe.stdout/disable-colors!)
-          (is (true? (gumshoe.stdout/no-color-requested?)))
-          (is (false? (#'progress/live?)) "--no-color stops it although stdout is captured")))
-      (finally
-        (reset! flag (first before))
-        (reset! colors (second before))))))
+(deftest live-reads-the-terminal-and-the-no-color-flag
+  (let [live? (fn [env] (stdout/with-terminal (fake/terminal {:env env :tty {:stderr true}})
+                          (#'progress/live?)))]
+    (is (true? (live? {})) "stdout captured, stderr a terminal: the list animates")
+    (is (false? (live? {"NO_COLOR" "1"})) "NO_COLOR stops it")
+    (is (true? (live? {"NO_COLOR" ""})) "an empty NO_COLOR is unset")
+    (is (false? (stdout/with-terminal (fake/terminal {:tty {:stdout true}}) (#'progress/live?)))
+        "a stderr that is no terminal does not animate")
+    (stdout/with-terminal (fake/terminal {:tty {:stderr true}})
+      (stdout/disable-colors!)
+      (is (true? (stdout/no-color-requested?)))
+      (is (false? (#'progress/live?)) "--no-color stops it although stdout is captured"))
+    (is (true? (live? {})) "--no-color lasts as long as the run")))
 
 (deftest a-redirected-stderr-gets-no-cursor-escapes
   (let [err (java.io.StringWriter.)]
-    (with-redefs-fn {#'progress/terminal? (fn [fd] (= 1 fd))
-                     #'gumshoe.stdout/colors-enabled? (constantly true)}
-      #(binding [*err* err]
-         (progress/watch-futures! [["a" (future (Thread/sleep 200) 1)]])
-         (progress/checklist [["b" (fn [] (Thread/sleep 200) true)]])))
+    (stdout/with-terminal (fake/terminal {:tty {:stdout true}})
+      (binding [*err* err]
+        (progress/watch-futures! [["a" (future (Thread/sleep 200) 1)]])
+        (progress/checklist [["b" (fn [] (Thread/sleep 200) true)]])))
     (is (not (re-find #"\u001b\[\d+A" (str err))) "no cursor-up repaints")
     (is (not (re-find #"\u001b\[K" (str err))) "no line clears")))

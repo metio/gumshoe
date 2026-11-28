@@ -78,7 +78,7 @@
 
 (deftest a-failed-dig-cannot-write-terminal-escapes-into-the-reason
   (let [reason (:reason (dns/classify txt-ref {:exit 9 :out ";; error \u001b[31mred\u001b[0m\u0007 here\n"}))]
-    (is (= "dig exited 9: error red here" reason))))
+    (is (= "dig exited 9: error red\\u0007 here" reason) "the bell is shown, not rung")))
 
 ;; --- lookup --------------------------------------------------------------------------
 

@@ -10,7 +10,8 @@
    The golden file pins what each book reports for a fixed collection: its exit
    value, its stdout and stderr, the collector calls it made and the evidence
    its detectives were handed. Set GUMSHOE_RECORD_GOLDEN=1 to rewrite it."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -37,7 +38,6 @@
             [gumshoe.secrets :as secrets]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
-            [gumshoe.stdout :as stdout]
             [gumshoe.synapse :as synapse]
             [gumshoe.testing.commands :as commands]
             [gumshoe.thanos :as thanos]))
@@ -94,8 +94,8 @@
                   (with-out-str (reset! result (action opts nil))))))
         output (:output opts "text")]
     {:result @result
-     :stdout (if (= "edn" output) (edn/read-string out) (stdout/strip-colors out))
-     :stderr (stdout/strip-colors (str err))
+     :stdout (if (= "edn" output) (edn/read-string out) (text/strip-escapes out))
+     :stderr (text/strip-escapes (str err))
      :calls @calls}))
 
 (def ^:private node-exporter-rows [{:host "w1" :cores 4 :memory-bytes 8589934592 :kernel "6.1" :os "Debian" :os-version "12" :up true}])
@@ -309,7 +309,7 @@
               (fn [] (binding [*err* (java.io.StringWriter.)]
                        (with-out-str (is (true? (check {:context "ctx"}))
                                          "an advisory check never stops the playbook")))))]
-    (is (str/includes? (stdout/strip-colors out) "shop/web") "the blocking budget is named")))
+    (is (str/includes? (text/strip-escapes out) "shop/web") "the blocking budget is named")))
 
 (deftest loki-discovers-the-namespace-its-workloads-run-in
   (let [deployment (fn [name] {:metadata {:namespace "loki" :name name}})

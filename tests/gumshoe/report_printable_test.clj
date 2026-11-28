@@ -7,7 +7,8 @@
    without cleaning it still cannot write escape sequences, bidirectional or
    zero-width characters, or unbounded text to the operator or to an agent
    reading the json."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -16,7 +17,6 @@
             [clojure.test.check.properties :as prop]
             [clojure.walk :as walk]
             [gumshoe.detective :as detective]
-            [gumshoe.render :as render]
             [gumshoe.report :as report]
             [gumshoe.summary]))
 
@@ -46,7 +46,9 @@
   "Characters no rendered finding may carry."
   #"[\u0000-\u001f\u007f-\u009f​-‏‪-‮  ⁠-⁩﻿]")
 
-(defn- clean-string? [s]
+(defn- clean-string?
+  "Whether s carries none of the forbidden characters."
+  [s]
   (not (re-find forbidden s)))
 
 (def ^:private flood (apply str (repeat 10000 "A")))
@@ -66,17 +68,21 @@
                :summary (str "Deployment unhealthy: " hostile)
                :hint "same"}])})
 
-(defn- findings []
+(defn- findings
+  "The findings the careless detective yields."
+  []
   (detective/run-detectives [careless] {}))
 
-(defn- strings-in [data]
+(defn- strings-in
+  "Every string in data, at any depth."
+  [data]
   (let [acc (atom [])]
     (walk/postwalk #(do (when (string? %) (swap! acc conj %)) %) data)
     @acc))
 
 (deftest the-text-report-carries-no-escape-or-format-character
   (let [[healthy out] (quietly #(detective/report! [careless] (findings) "text"))
-        plain (render/strip-colors out)]
+        plain (text/strip-escapes out)]
     (is (false? healthy))
     (is (str/includes? plain "careless"))
     (is (str/includes? plain "×2") "the two findings with one summary still roll up")
@@ -91,10 +97,10 @@
     (is (= 2 (count (:findings data))))
     (is (every? clean-string? strings))
     (is (not (str/includes? out "\\u001B")) "the encoder had no control character to escape")
-    (is (every? #(<= (render/columns %) (apply max (vals detective/finding-text-budgets))) strings))
+    (is (every? #(<= (text/columns %) (apply max (vals detective/finding-text-budgets))) strings))
     (let [[first-finding] (:findings data)]
-      (is (<= (render/columns (:summary first-finding)) 500))
-      (is (<= (render/columns (:hint first-finding)) 4000))
+      (is (<= (text/columns (:summary first-finding)) 500))
+      (is (<= (text/columns (:hint first-finding)) 4000))
       (is (str/ends-with? (:hint first-finding) "…"))
       (is (= 1 (count (re-seq #"…" (:message first-finding)))))
       (is (= "critical" (:severity first-finding)) "the severity is still ranked"))))
@@ -120,13 +126,13 @@
       #(quietly (fn [] (detective/report-and-offer! nil [careless] (findings) "text"))))
     (is (= 2 (count @offered)))
     (is (every? clean-string? (strings-in @offered)))
-    (is (every? clean-string? (map (comp render/strip-colors :label) (detective/drillable-subjects @offered))))))
+    (is (every? clean-string? (map (comp text/strip-escapes :label) (detective/drillable-subjects @offered))))))
 
 (deftest without-the-boundary-the-same-checks-fail
   (with-redefs [detective/printable-finding identity]
     (let [[_ text] (quietly #(detective/report! [careless] (findings) "text"))
           [_ out] (quietly #(detective/report! [careless] (findings) "json"))]
-      (is (str/includes? (render/strip-colors text) "\u001b[2J"))
+      (is (str/includes? text "\u001b[2J"))
       (is (not (every? clean-string? (strings-in (:findings (json/parse-string out true)))))))))
 
 (deftest a-clean-finding-is-unchanged
@@ -145,7 +151,7 @@
     (is (= finding (detective/printable-finding finding)))))
 
 (deftest a-text-a-detective-already-cut-gets-no-second-ellipsis
-  (let [message (render/cut 600 (render/printable flood))
+  (let [message (text/cut (text/printable flood) 600)
         finding {:severity :critical :component "x" :summary "s" :message message :hint message}]
     (is (= finding (detective/printable-finding finding)))))
 
@@ -153,11 +159,11 @@
   (let [finding (detective/printable-finding
                  {:severity :info :component flood :summary flood :hint flood :message flood
                   :other {:nested flood}})]
-    (is (= 500 (render/columns (:summary finding))))
-    (is (= 4000 (render/columns (:hint finding))))
-    (is (= 2000 (render/columns (:message finding))))
-    (is (= 2000 (render/columns (:component finding))))
-    (is (= 2000 (render/columns (get-in finding [:other :nested]))))
+    (is (= 500 (text/columns (:summary finding))))
+    (is (= 4000 (text/columns (:hint finding))))
+    (is (= 2000 (text/columns (:message finding))))
+    (is (= 2000 (text/columns (:component finding))))
+    (is (= 2000 (text/columns (get-in finding [:other :nested]))))
     (is (every? #(= 1 (count (re-seq #"…" %))) (strings-in finding)))))
 
 (defrecord Quoted [text])
@@ -165,12 +171,12 @@
 (deftest string-keys-and-records-are-cleaned-too
   (let [finding (detective/printable-finding
                  {:severity :info :labels {(str "k" "‮") "v\u001b[2J"}})]
-    (is (= {"k" "v"} (:labels finding))))
-  (let [r (render/printable-data (constantly 50) 8
-                                 (assoc (->Quoted "x\u001b[2Jy") "k\u200b" "v\u0007"))]
+    (is (= {"k\\u202E" "v"} (:labels finding))))
+  (let [r (text/printable-data (assoc (->Quoted "x\u001b[2Jy") "k\u200b" "v\u0007")
+                               (constantly 50) 8)]
     (is (instance? Quoted r))
     (is (= "xy" (:text r)))
-    (is (= "v" (get r "k")))
+    (is (= "v\\u0007" (get r "k\\u200B")))
     (is (not (contains? r "k\u200b")))))
 
 (deftest data-deeper-than-the-bound-becomes-one-bounded-string
@@ -187,7 +193,7 @@
         (is (every? clean-string? (strings-in deeper)))))
     (testing "an endless sequence below the depth bound is printed bounded"
       (let [out (detective/printable-finding endless)]
-        (is (every? #(<= (render/columns %) detective/finding-text-default) (strings-in out)))))))
+        (is (every? #(<= (text/columns %) detective/finding-text-default) (strings-in out)))))))
 
 ;; --- idempotence ---------------------------------------------------------------
 
@@ -204,14 +210,14 @@
                 300
                 (prop/for-all [s gen-text
                                budget (gen/choose 1 80)]
-                  (let [p (render/printable s)
-                        c (render/cut budget p)
-                        pc (render/printable-cut budget s)]
-                    (and (= p (render/printable p))
-                         (= c (render/cut budget c))
-                         (= pc (render/printable-cut budget pc))
+                  (let [p (text/printable s)
+                        c (text/cut p budget)
+                        pc (text/cut (text/printable s) budget)]
+                    (and (= p (text/printable p))
+                         (= c (text/cut c budget))
+                         (= pc (text/cut (text/printable pc) budget))
                          (clean-string? pc)
-                         (<= (render/columns pc) budget))))
+                         (<= (text/columns pc) budget))))
                 :seed 6084)]
     (is (:pass? result) (pr-str (:shrunk result)))))
 

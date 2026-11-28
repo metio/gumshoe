@@ -7,7 +7,8 @@
    gumshoe.mutation/run-on! against a fake cluster that answers every kubectl
    call and applies patches and deletes, shaped like a stamp of the objects
    a chart adopts in place and a purge of the leftovers it supersedes."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -21,7 +22,6 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.reads]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.testing.refusal :as refusal]
@@ -221,7 +221,7 @@
                                shell/*runner* (commands/answering shell!)]
                        (mutation/run-on! spec "shop" opts nil))]
           {:result result
-           :printed (stdout/strip-colors (str out err))
+           :printed (text/strip-escapes (str out err))
            :confirmations @confirmations
            :mutations @log
            :checks @checks

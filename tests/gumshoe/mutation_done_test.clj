@@ -7,7 +7,8 @@
    never on a read that did not answer, and never on evidence its
    post-check would not accept. A run goes through the real flow/change!
    against a recorded cluster whose kubectl answers from an atom."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
@@ -22,7 +23,6 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.recording :as recording]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.toggle :as toggle]
             [gumshoe.verify :as verify]))
@@ -109,7 +109,7 @@
                                outcome/*record* record
                                flow/*dry-run* (boolean dry-run?)]
                        (mutation/run-on! spec "batch/nightly" {} nil run-opts))]
-          {:result result :out (stdout/strip-colors (str out)) :asked @asked :ran @ran :record @record})))))
+          {:result result :out (text/strip-escapes (str out)) :asked @asked :ran @ran :record @record})))))
 
 ;; --- judge-done, pure -------------------------------------------------------------------
 

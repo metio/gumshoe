@@ -2,7 +2,9 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.progress-live-line-test
-  (:require [clojure.string :as str]
+  (:require [briko.terminal.fake :as fake]
+            [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.progress :as progress]
             [gumshoe.progress-transcript-support :as transcript]
@@ -14,10 +16,12 @@
 (def ^:private colour (render/context :default true))
 
 (defn- row
+  "A board row labelled label in status, with extra keys merged in."
   ([label status] {:label label :status status})
   ([label status extra] (merge {:label label :status status} extra)))
 
 (defn- state
+  "A board state holding rows, the first committed of them printed for good."
   ([rows] (state rows 0))
   ([rows committed] {:rows (vec rows) :committed committed :loose [] :frame 0}))
 
@@ -100,6 +104,7 @@
 ;; --- the live line ---------------------------------------------------------------
 
 (defn- live
+  "The live line a board of rows repaints, cut to width columns."
   ([rows] (live rows 80))
   ([rows width] (:live (progress/board-frame plain (state rows) {:live? true :width width :frame 0}))))
 
@@ -139,21 +144,21 @@
         rows (mapv #(row % :running) labels)]
     (doseq [width [20 39 60 79 119]]
       (let [l (live rows width)]
-        (is (<= (render/columns l) width) (str "width " width ": " l))
+        (is (<= (text/columns l) width) (str "width " width ": " l))
         (is (str/ends-with? l "…") "a cut line says it was cut")
         (is (str/starts-with? l (str "  " spin " 200 running: ")) "the count survives the cut")))))
 
 (deftest the-live-line-is-cut-for-wide-characters
   (doseq [label ["名前空間の作業負荷名前空間の作業負荷名前空間の作業負荷名前空間" "📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦"]]
     (let [l (live [(row label :running)] 24)]
-      (is (<= (render/columns l) 24) l)
+      (is (<= (text/columns l) 24) l)
       (is (str/ends-with? l "…")))))
 
 (deftest the-live-line-carries-no-line-breaks-or-cursor-movement
   (let [l (live [(row "a\nb\r\u001b[2Jc\td" :running {:note "x\ny"})] 80)]
     (is (not (re-find #"[\n\r\t]" l)))
     (is (not (re-find #"\u001b" l)) "no escape at all with colour off")
-    (is (= (str "  " spin " a b  [2Jc d: x y") l))))
+    (is (= (str "  " spin " a b c d: x y") l))))
 
 (deftest a-themed-spinner-frame-is-drawn
   (is (= "  / a" (render/live-line (render/context {:spinner ["|" "/"]} false) [(row "a" :running)] {:frame 1 :width 80}))))
@@ -161,25 +166,27 @@
 ;; --- render helpers ----------------------------------------------------------------
 
 (deftest columns-err-wide
-  (is (= 5 (render/columns "hello")))
-  (is (= 5 (render/columns "\u001b[31mhello\u001b[0m")) "colour takes no columns")
-  (is (= 1 (render/columns "⠋")) "a braille spinner frame is one column")
-  (is (= 4 (render/columns "名前")))
-  (is (= 2 (render/columns "✅"))))
+  (is (= 5 (text/columns "hello")))
+  (is (= 5 (text/columns "\u001b[31mhello\u001b[0m")) "colour takes no columns")
+  (is (= 1 (text/columns "⠋")) "a braille spinner frame is one column")
+  (is (= 4 (text/columns "名前")))
+  (is (= 2 (text/columns "✅"))))
 
-(deftest cut-keeps-to-the-budget
-  (is (= "hello" (render/cut 5 "hello")))
-  (is (= "abc…" (render/cut 4 "abcde")))
-  (is (= "…" (render/cut 1 "hello")))
-  (is (= "" (render/cut 0 "hello")))
-  (is (= "名…" (render/cut 4 "名前空間")) "a wide character that does not fit is left out whole")
-  (is (= "📦…" (render/cut 3 "📦📦📦")) "never splits a surrogate pair"))
+(defn- terminal-columns
+  "stdout/terminal-columns on a terminal answering from script, stderr a
+   terminal unless the script says otherwise."
+  [script]
+  (stdout/with-terminal (fake/terminal (merge {:tty {:stderr true}} script))
+    (stdout/terminal-columns)))
 
 (deftest terminal-columns-are-known-unclamped
-  (is (= 30 (stdout/choose-terminal-columns {:columns "30"})) "a narrow terminal counts as it is")
-  (is (= 200 (stdout/choose-terminal-columns {:stty "200"})))
-  (is (= 50 (stdout/choose-terminal-columns {:override "50" :columns "30"})))
-  (is (nil? (stdout/choose-terminal-columns {:columns "0" :stty "x"})) "an unreadable size is unknown")
+  (is (= 30 (terminal-columns {:env {"COLUMNS" "30"}})) "a narrow terminal counts as it is")
+  (is (= 200 (terminal-columns {:size [50 200]})))
+  (is (= 50 (terminal-columns {:env {"GUMSHOE_WIDTH" "50" "COLUMNS" "30"}})))
+  (is (= stdout/unknown-terminal-columns (terminal-columns {:env {"COLUMNS" "0"}}))
+      "an unreadable size is unknown")
+  (is (= stdout/unknown-terminal-columns (terminal-columns {:tty {:stderr false} :size [50 200]}))
+      "a stderr that is no terminal has no columns to fit")
   (is (= 33 (binding [stdout/*width* 33] (stdout/terminal-columns)))))
 
 ;; --- the writer ------------------------------------------------------------------
@@ -188,9 +195,8 @@
   "What f prints on stderr with the list forced live, stdout off the screen."
   [f]
   (let [err (java.io.StringWriter.)]
-    (with-redefs-fn {#'progress/live? (constantly true)
-                     #'progress/terminal? (fn [fd] (= 2 fd))}
-      #(binding [*err* err stdout/*width* 80] (f)))
+    (stdout/with-terminal (fake/terminal {:tty {:stderr true}})
+      (binding [*err* err stdout/*width* 80] (f)))
     (str err)))
 
 (defn- screen
@@ -214,6 +220,8 @@
   (mapv (comp parse-long second) (re-seq #"\u001b\[(\d+)A" s)))
 
 (defn- many-steps
+  "n steps that succeed, every fifth after a short sleep, so a live list
+   gets to repaint."
   [n]
   (mapv (fn [i] {:label (str "step " i) :run #(do (Thread/sleep (if (zero? (mod i 5)) 100 0)) true)}) (range n)))
 
@@ -226,8 +234,8 @@
   (let [err (live-err #(progress/watch-futures! (mapv (fn [i] [(str "task " i) (future (Thread/sleep (* 40 i)) i)]) (range 8))))]
     (is (seq (ups err)))
     (is (every? #(= 1 %) (ups err)))
-    (is (= (mapv #(render/strip-colors (render/task plain :done (str "task " %))) (range 8))
-           (mapv render/strip-colors (screen err)))
+    (is (= (mapv #(text/strip-escapes (render/task plain :done (str "task " %))) (range 8))
+           (mapv text/strip-escapes (screen err)))
         "the screen ends with every task done, in order")))
 
 (deftest the-screen-is-cleared-only-over-the-live-line
@@ -255,7 +263,7 @@
   (let [err (live-err #(progress/run-steps [{:label "one" :run (fn [] (binding [*out* *err*] (println "first text")) (Thread/sleep 120) true)}
                                             {:label "two" :run (fn [] (binding [*out* *err*] (println "second text")) true)}]))]
     (is (= ["  ✅ one" "    first text" "  ✅ two" "    second text"]
-           (mapv render/strip-colors (screen err))))))
+           (mapv text/strip-escapes (screen err))))))
 
 (deftest text-outside-any-step-is-kept-above-the-live-line
   (let [err (live-err #(progress/with-board [b]
@@ -265,7 +273,7 @@
                          (binding [*out* *err*] (println "a line"))
                          (Thread/sleep 200)
                          (progress/settle! b 0 true)))]
-    (is (= ["half a line" "  ✅ slow"] (mapv render/strip-colors (screen err)))
+    (is (= ["half a line" "  ✅ slow"] (mapv text/strip-escapes (screen err)))
         "a line printed in two writes reaches the screen whole")))
 
 (deftest status-replaces-the-live-line-on-screen
@@ -276,13 +284,13 @@
                                                     (progress/status! "2 of 2")
                                                     (Thread/sleep 200)
                                                     true)}]))]
-    (is (str/includes? (render/strip-colors err) " phase: 1 of 2\n"))
-    (is (str/includes? (render/strip-colors err) " phase: 2 of 2\n"))
-    (is (= ["  ✅ phase"] (mapv render/strip-colors (screen err))) "no status line is left behind")))
+    (is (str/includes? (text/strip-escapes err) " phase: 1 of 2\n"))
+    (is (str/includes? (text/strip-escapes err) " phase: 2 of 2\n"))
+    (is (= ["  ✅ phase"] (mapv text/strip-escapes (screen err))) "no status line is left behind")))
 
 (deftest a-nested-list-prints-plain-into-the-outer-row
   (let [err (live-err #(progress/run-steps [{:label "outer" :run (fn [] (progress/checklist [["inner" (constantly true)]]))}]))]
-    (is (= ["  ✅ outer" "      ✅ inner"] (mapv render/strip-colors (screen err))))
+    (is (= ["  ✅ outer" "      ✅ inner"] (mapv text/strip-escapes (screen err))))
     (is (every? #(= 1 %) (ups err)))))
 
 (defn- repaints
@@ -305,7 +313,7 @@
         ticks (fn [s] (filter #(not (str/includes? % "✅")) (repaints s)))]
     (is (seq (ticks large)) "positive control: the large board repainted")
     (is (every? #(= 1 (count (re-seq #"\n" %))) (ticks large)) "each repaint writes one line")
-    (is (every? #(<= (render/columns (str/replace % #"\r\u001b\[J|\n" "")) 80) (ticks large)) "and keeps to the width")
+    (is (every? #(<= (text/columns (str/replace % #"\r\u001b\[J|\n" "")) 80) (ticks large)) "and keeps to the width")
     (is (<= (apply max (map count (ticks large)))
             (+ 100 (apply max (map count (ticks small)))))
         "a 200-row repaint is as large as a 2-row one, within the width")))

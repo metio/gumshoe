@@ -18,21 +18,26 @@
 (def ^:private config-source "libraries/gumshoe/config.clj")
 
 (def ^:private briko-reads
-  "The XDG variables a briko.paths function reads on gumshoe's behalf, by the
-   call that names it."
-  {"paths/config-home" "XDG_CONFIG_HOME"
-   "paths/state-home" "XDG_STATE_HOME"})
+  "The variables a briko function reads on gumshoe's behalf, as pairs of the
+   call that names it and the variable: the XDG directories of briko.paths
+   and the colour variables of briko.terminal/color?."
+  [["paths/config-home" "XDG_CONFIG_HOME"]
+   ["paths/state-home" "XDG_STATE_HOME"]
+   ["terminal/color?" "FORCE_COLOR"]
+   ["terminal/color?" "NO_COLOR"]
+   ["terminal/color?" "TERM"]])
 
 (defn- read-by
-  "The environment variables a source file reads with System/getenv, or
-   through a briko.paths function."
+  "The environment variables a source file reads with System/getenv or
+   briko.terminal/env, or through a briko function (see briko-reads)."
   [file]
   (let [text (slurp (str file))]
-    (into (set (map second (re-seq #"System/getenv\s+\"([A-Za-z0-9_]+)\"" text)))
+    (into (set (map second (re-seq #"(?:System/getenv|terminal/env\s+\S+)\s+\"([A-Za-z0-9_]+)\"" text)))
           (keep (fn [[call variable]] (when (str/includes? text call) variable)))
           briko-reads)))
 
 (defn- read-by-libraries
+  "The environment variables any library reads (see read-by)."
   []
   (apply set/union (map read-by (fs/glob "." "{libraries,tools/*/libraries}/**.clj"))))
 

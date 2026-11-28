@@ -321,6 +321,10 @@ Every book behaves the same way:
   redirected or recorded output keeps a fixed 80 columns and one line per hint,
   so transcripts stay comparable. `GUMSHOE_WIDTH=<columns>` sets the width
   everywhere.
+- Output is coloured when stdout is a terminal. A non-empty `NO_COLOR`,
+  `TERM=dumb` or `--no-color` turns colour off; a non-empty `FORCE_COLOR`
+  turns it on for captured output too and wins over `NO_COLOR`, while
+  `--no-color` wins over both.
 
 ## Detectives
 

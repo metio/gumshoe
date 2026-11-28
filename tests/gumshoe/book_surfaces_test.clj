@@ -15,14 +15,14 @@
    The surfaces are kept in tests/golden/book_surfaces.edn. Regenerate the
    file after an intended change with (gumshoe.book-surfaces-test/write-golden!)
    under NO_COLOR=1 and review its diff."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as walk]
-            [gumshoe.runbook :as runbook]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.runbook :as runbook]))
 
 (def golden-path "tests/golden/book_surfaces.edn")
 
@@ -41,6 +41,7 @@
                (str file)))))
 
 (defn- load-config
+  "The config the book at path declares, loaded without running it."
   [path]
   (binding [runbook/*loading* true]
     (load-file path)))
@@ -65,6 +66,8 @@
          [flag (probe-values option)])))
 
 (defn- parse
+  "What runbook/arguments makes of argv under options, or the message it
+   threw."
   [options argv]
   (try
     (runbook/arguments options argv)
@@ -76,9 +79,11 @@
    own placeholder."
   [config]
   (mapv #(str/replace % #"^  bb .* \[options\]$" "  bb <runbook> [options]")
-        (str/split-lines (stdout/strip-colors (runbook/help config)))))
+        (str/split-lines (text/strip-escapes (runbook/help config)))))
 
 (defn surface
+  "The surface of a book's config: its options, its --help lines and, for
+   options worth probing, what sample command lines parse to."
   [config]
   (let [options (or (:options config) {})]
     (normalise
@@ -90,12 +95,14 @@
                               [(str/join " " argv) (parse options argv)])))))))
 
 (defn surfaces
+  "The surface of every book, by path."
   []
   (into (sorted-map)
         (for [path (book-files)]
           [path (surface (load-config path))])))
 
 (defn write-golden!
+  "Rewrites the golden file from the books as they are now."
   []
   (spit golden-path
         ;; split, so a REUSE scan does not read these strings as this file's header

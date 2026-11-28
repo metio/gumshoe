@@ -7,7 +7,8 @@
    adds, and whole runs through gumshoe.mutation/run-on! of an effect that
    writes a file into a temporary directory, on the picked object and on
    each object of a read, against a fake cluster."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -25,7 +26,6 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.reads]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
             [gumshoe.verify :as verify]))
@@ -244,7 +244,7 @@
                                shell/*runner* (commands/answering shell!)]
                        (mutation/run-on! spec "shop" {} nil))]
           {:result result
-           :printed (stdout/strip-colors (str out err))
+           :printed (text/strip-escapes (str out err))
            :confirmations (mapv #(select-keys % [:items :destructive?]) @confirmations)
            :checks @checks
            :commands @writes})))))

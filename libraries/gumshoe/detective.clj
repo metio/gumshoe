@@ -21,7 +21,8 @@
       :component \"namespace/name\"
       :summary   \"one line of what is wrong\"
       :hint      \"optional: what to do about it\"}"
-  (:require [briko.json :as briko-json]
+  (:require [briko.text :as text]
+            [briko.json :as briko-json]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.walk :as walk]
@@ -68,6 +69,8 @@
   (not-any? #(= :critical (:severity %)) findings))
 
 (defn summary-of
+  "How many findings carry each severity, with every severity counted, so a
+   missing one reads 0."
   [findings]
   (merge {:critical 0 :warning 0 :info 0}
          (frequencies (map :severity findings))))
@@ -113,16 +116,16 @@
 
 (defn printable-finding
   "finding with every string in it, at any depth, made printable and cut
-   (gumshoe.render/printable-data): escape sequences removed, control, format
-   (bidirectional, zero-width) and line separator characters turned into
-   spaces, and each string bounded by finding-text-budgets. Detectives quote
+   (briko.text/printable-data): escape sequences removed, every hidden code
+   point (control, format such as bidirectional or zero-width, separator)
+   written as a visible \\uXXXX escape, and each string bounded by
+   finding-text-budgets. Detectives quote
    names, messages and annotations a cluster wrote, so the report applies this
    to every finding it renders, in every format, whether or not the detective
    cleaned its own text. Keys, keywords, numbers and instants are kept, so the
    finding still ranks, rolls up and pins its object as before."
   [finding]
-  (render/printable-data #(get finding-text-budgets % finding-text-default)
-                         finding-depth finding))
+  (text/printable-data finding #(get finding-text-budgets % finding-text-default) finding-depth))
 
 (declare unread?)
 
@@ -293,6 +296,7 @@
    "config" (config/active-config {:kubernetes-cluster cluster})})
 
 (defn- required-keys
+  "The evidence keys the detectives require, each once, sorted."
   [detectives]
   (vec (into (sorted-set) (mapcat :requires detectives))))
 
@@ -354,6 +358,8 @@
          (render/item ctx :finding (str key ": " warning)))))
 
 (defn- print-read-warnings!
+  "Prints on stderr the warnings the reads printed, grouped by evidence key
+   (see read-warning-lines)."
   [warnings-by-key]
   (run! stdout/err-println (read-warning-lines (stdout/context) warnings-by-key)))
 
@@ -399,6 +405,8 @@
       (into (evidence-base cluster) (map vector types results)))))
 
 (defn- severity-tag
+  "The coloured tag a finding line starts with: the severity glyph and name,
+   padded to one width. An unknown severity is tagged critical, by name."
   [severity]
   (case severity
     :critical (stdout/red (str (theme/severity :critical) " CRITICAL"))
@@ -761,7 +769,7 @@
               ;; fzf --ansi returns the selected line without color codes, so the
               ;; lookup is keyed by the stripped label. The stop entry maps to no
               ;; subject, so choosing it (or nothing) drills nowhere.
-              by-label (into {} (map (fn [d] [(stdout/strip-colors (:label d)) (:subject d)])) drillable)
+              by-label (into {} (map (fn [d] [(text/strip-escapes (:label d)) (:subject d)])) drillable)
               chosen (fuzzy/select-multi "🔦 drill into findings? (TAB to pick several)"
                                          (cons stop (map :label drillable)))]
           (doseq [label chosen

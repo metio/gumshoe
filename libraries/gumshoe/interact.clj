@@ -7,13 +7,14 @@
    Every runbook resolves its target the same way: a valid CLI flag value is
    used as-is, anything else falls back to fuzzy selection. Every change to a
    running system is confirmed by the user before it happens."
-  (:require [clojure.string :as str]
+  (:require [briko.terminal :as terminal]
+            [briko.text :as text]
+            [clojure.string :as str]
             [gumshoe.command :as command]
             [gumshoe.config :as config]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.shell :as shell]
             [gumshoe.outcome :as outcome]
-            [gumshoe.render :as render]
             [gumshoe.stdout :as stdout]
             [gumshoe.theme :as theme]
             [gumshoe.ui :as ui]))
@@ -64,6 +65,7 @@
            (not-empty (some-> (read-line) str/trim)))))))
 
 (defn valid-choice?
+  "Whether choice is one of candidates."
   [candidates choice]
   (boolean (some #(= choice %) candidates)))
 
@@ -167,13 +169,6 @@
    whole action is printed in the confirmation summary above the picker."
   72)
 
-(defn printable
-  "Pure: s with every terminal escape sequence removed and every other control,
-   format and separator character turned into a space (see
-   gumshoe.render/printable)."
-  [s]
-  (render/printable s))
-
 (defn consequence-label
   "Pure: the affirmative option of a destructive picker, naming what approving
    does - \"Yes, <action>\", with \" (N items)\" when the request lists more
@@ -181,7 +176,7 @@
    picker nothing to name. Control characters are stripped (see printable) and
    a long action is cut short with an ellipsis."
   [{:keys [action items]}]
-  (let [action (printable action)
+  (let [action (text/printable action)
         n (count items)]
     (when-not (str/blank? action)
       (str "Yes, "
@@ -190,27 +185,17 @@
              action)
            (when (> n 1) (format " (%d items)" n))))))
 
-(defn- fd-target
-  [fd]
-  (try
-    (str (java.nio.file.Files/readSymbolicLink
-          (.toPath (java.io.File. (str "/proc/self/fd/" fd)))))
-    (catch Exception _ nil)))
-
-(defn terminal-device?
-  "Pure: whether a file descriptor's /proc target is a terminal device.
-   /dev/null and other devices, pipes, sockets and files are not."
-  [target]
-  (boolean (some #(str/starts-with? (str target) %) ["/dev/pts/" "/dev/tty" "/dev/console"])))
-
 (defn- attended?
   "Whether the operator answers at a terminal: stdin and stderr, where a
-   picker reads keys and draws itself, are both terminal devices. /dev/null
-   and pipes are not. Where /proc does not say, only a console counts."
+   picker reads keys and draws itself, are both terminals
+   (briko.terminal/terminal-device?: /dev/null and pipes are not). Where the
+   terminal cannot tell, only a console counts."
   []
-  (let [in (fd-target 0) err (fd-target 2)]
-    (if (and in err)
-      (and (terminal-device? in) (terminal-device? err))
+  (let [t (stdout/terminal)
+        in (terminal/tty? t :stdin)
+        err (terminal/tty? t :stderr)]
+    (if (and (some? in) (some? err))
+      (and in err)
       (some? (System/console)))))
 
 (defn- confirm-options
@@ -283,6 +268,11 @@
   false)
 
 (defn- ask!
+  "Shows the confirmation of request on stderr and asks the operator to
+   approve it: the typed word for a destructive action unless the estate opts
+   in to a picker that can honour it, a yes/no from the backend or gum for any
+   other change. Records the verdict; a declined change is recorded as
+   aborted and reported on stderr. Returns whether the operator approved."
   [{:keys [destructive?] :as request}]
   (if destructive?
     (stdout/print-banner stdout/red "💥 DESTRUCTIVE ACTION - this cannot be undone automatically")

@@ -17,14 +17,13 @@
    theme gives one, so a theme whose glyphs differ only by colour still tells
    success from failure in a log file."
   (:require [briko.json :as briko-json]
+            [briko.text :as text]
             [clojure.string :as str]
             [gumshoe.theme :as theme]))
 
-(def ^:private escapes
-  {:red "\u001b[31m" :green "\u001b[32m" :yellow "\u001b[33m"
-   :blue "\u001b[34m" :bold "\u001b[1m" :dim "\u001b[2m"})
-
-(def ^:private escape-reset "\u001b[0m")
+(def ^:private sgr
+  "The SGR parameters of each colour gumshoe.theme/colors names."
+  {:red "31" :green "32" :yellow "33" :blue "34" :bold "1" :dim "2"})
 
 (defn context
   "A render context for a theme and a colour setting. The theme is a map,
@@ -44,52 +43,8 @@
    the context allows colour, else text unchanged. An unknown or nil colour
    leaves the text as it is."
   [{:keys [color?]} color text]
-  (let [escape (get escapes color)]
-    (if (and color? escape) (str escape text escape-reset) (str text))))
-
-(defn strip-colors
-  "Removes ANSI colour escapes from a string."
-  [s]
-  (str/replace (str s) #"\u001b\[[0-9;]*m" ""))
-
-(defn printable
-  "s with every terminal escape sequence removed and every other control,
-   format (bidirectional overrides, zero-width characters) and line or paragraph
-   separator character turned into a space, runs of whitespace collapsed and the
-   ends trimmed. Text from a book or a cluster can then neither move the
-   cursor, recolour nor reorder what the operator reads next to it."
-  [s]
-  (-> (str s)
-      (str/replace #"\u001b\[[0-?]*[ -/]*[@-~]" "")
-      (str/replace #"\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?" "")
-      (str/replace #"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]" " ")
-      (str/replace #"\s+" " ")
-      str/trim))
-
-(defn visible-width
-  "The printed column count of s, colour escapes excluded, so a colourised value
-   measures the same as its plain form."
-  [s]
-  (let [bare (strip-colors (str s))]
-    (.codePointCount ^String bare 0 (count bare))))
-
-(defn elide
-  "Shortens s to at most `at` visible columns with a middle ellipsis, so a long
-   value still shows where it begins and ends. A shorter string passes through."
-  [at s]
-  (let [s (str s)]
-    (if (<= (visible-width s) at)
-      s
-      ;; head/tail are code-point counts; slice on code points (not UTF-16 units)
-      ;; so an astral character at a cut boundary is never split into a lone
-      ;; surrogate.
-      (let [budget (max 1 (dec at))          ; one column for the ellipsis
-            head (quot budget 2)
-            tail (- budget head)
-            n (count s)]
-        (str (subs s 0 (.offsetByCodePoints ^String s 0 head))
-             "…"
-             (subs s (.offsetByCodePoints ^String s n (- tail))))))))
+  (let [code (get sgr color)]
+    (if (and color? code) (text/paint text code) (str text))))
 
 (defn mark
   "The glyph of an outcome, coloured as the theme says; with colour off, its
@@ -132,9 +87,9 @@
   "A titled horizontal rule: ── Title ─────────. A title too long for the frame is
    elided in the middle, so the rule always closes within the width."
   [{:keys [theme width] :as ctx} title]
-  (let [title (elide (- width 6) title)
+  (let [title (text/elide title (max 0 (- width 6)))
         rule (:rule theme)
-        padding (apply str (repeat (max 0 (- width 4 (visible-width title))) rule))]
+        padding (apply str (repeat (max 0 (- width 4 (text/columns title))) rule))]
     (str rule rule " " (paint ctx :bold title) " " padding)))
 
 (defn banner
@@ -178,14 +133,6 @@
           (mark ctx (get task-outcomes status :not-yet)))
         " " label)))
 
-(defn- fit
-  "line cut to width visible columns, colour removed first when it must be cut,
-   so a cut never splits an escape. No width leaves the line whole."
-  [width line]
-  (if (and width (> (visible-width line) width))
-    (elide width (strip-colors line))
-    line))
-
 (defn step-lines
   "The lines of one row of a task list, as the list draws it: the task line,
    then, one level further in, the reason it did not finish, the text its
@@ -201,120 +148,31 @@
   ([ctx {:keys [label status reason output note]} {:keys [frame tail width]}]
    (let [printed (when-not (str/blank? output) (str/split-lines (str/trimr output)))
          printed (if (and tail (> (count printed) tail)) (take-last tail printed) printed)]
-     (mapv (partial fit width)
+     (mapv #(if width (text/elide % width) %)
            (concat [(task ctx status label frame)]
                    (when-not (str/blank? reason) [(str "    " reason)])
                    (map #(str "    " %) printed)
                    (when (and (= :running status) (not (str/blank? note)))
                      [(str "    " (paint ctx :dim note))]))))))
 
-(defn- code-point-columns
-  "The columns code point cp may take on a terminal, erring wide: below
-   U+1100, and in the punctuation, arrow, box-drawing and braille blocks a
-   spinner draws from, one; anything else (CJK, emoji, symbols that a
-   terminal may draw two wide) two. A line measured too wide is only cut
-   shorter than it had to be."
-  [cp]
-  (cond
-    (< cp 0x1100) 1
-    (<= 0x2000 cp 0x22FF) 1
-    (<= 0x2500 cp 0x25FF) 1
-    (<= 0x2800 cp 0x28FF) 1
-    :else 2))
-
-(defn columns
-  "The terminal columns s takes at most, colour escapes excluded, counting
-   every character that may be drawn two wide as two."
-  [s]
-  (let [bare (strip-colors s)]
-    (reduce + 0 (map code-point-columns (.toArray (.codePoints ^String bare))))))
-
-(defn cut
-  "s cut at the end to at most `budget` columns (see columns), with an
-   ellipsis where it was cut. s must carry no escapes. A budget below one
-   gives the empty string."
-  [budget s]
-  (let [s (str s)]
-    (cond
-      (< budget 1) ""
-      (<= (columns s) budget) s
-      :else (loop [cps (seq (.toArray (.codePoints ^String s))) used 1 kept (StringBuilder.)]
-              (let [cp (first cps)
-                    w (when cp (code-point-columns cp))]
-                (if (and cp (<= (+ used w) budget))
-                  (recur (next cps) (+ used w) (.appendCodePoint kept (int cp)))
-                  (str kept "…")))))))
-
-(defn printable-cut
-  "s made printable (see printable), then cut to at most `budget` columns
-   (see cut). Applying it twice gives the same string as applying it once."
-  [budget s]
-  (cut budget (printable s)))
-
-(defn printable-data
-  "data with every string in it made printable and cut (see printable-cut),
-   map keys included, so a structure built from text a cluster supplied can be
-   printed in any format without carrying escapes, bidirectional or zero-width
-   characters, or unbounded text. `budget-of` maps the key a string sits
-   under - the nearest map key above it, nil at the top - to its column
-   budget. Keywords, numbers, instants and other values pass through.
-
-   A collection nested more than `max-depth` levels deep is replaced by its
-   printed form, printable and cut, with print length and level bounded, so
-   neither deep nor endless data stops the walk."
-  [budget-of max-depth data]
-  (letfn [(walk [k depth v]
-            (cond
-              (string? v) (printable-cut (budget-of k) v)
-              (not (coll? v)) v
-              (> depth max-depth) (printable-cut (budget-of k)
-                                                 (binding [*print-length* 100 *print-level* 4]
-                                                   (pr-str v)))
-              (map? v) (let [entry (fn [[mk mv]]
-                                     [(if (string? mk) (printable-cut (budget-of nil) mk) mk)
-                                      (walk mk (inc depth) mv)])]
-                         (if (record? v)
-                           (reduce (fn [m [ok :as e]]
-                                     (let [[mk mv] (entry e)]
-                                       (assoc (if (= ok mk) m (dissoc m ok)) mk mv)))
-                                   v v)
-                           (into (empty v) (map entry) v)))
-              (vector? v) (mapv #(walk k (inc depth) %) v)
-              (set? v) (into (empty v) (map #(walk k (inc depth) %)) v)
-              :else (doall (map #(walk k (inc depth) %) v))))]
-    (walk nil 0 data)))
-
 (def ^:private hidden-class
-  "The code points briko.json/hidden? names, as a regex character class, for
-   the EDN escaper below, which briko does not provide: control characters
-   (C0, DEL, C1), format characters (bidirectional controls, zero-width
-   characters, the byte order mark, tags), line and paragraph separators,
-   surrogates standing alone, unassigned code points and noncharacters, and
-   the default-ignorable code points of no such category (the combining
-   grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the
-   Mongolian free variation selectors and the variation selectors). A test
-   holds it equal to briko.json/hidden? on every code point, so JSON and EDN
-   reports escape the same characters. A regex is matched natively, so a
-   large report is scanned in one pass of the JVM's own code."
-  (str "\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Cn}"
-       "\\x{034F}\\x{115F}-\\x{1160}\\x{17B4}-\\x{17B5}\\x{180B}-\\x{180F}"
-       "\\x{3164}\\x{FE00}-\\x{FE0F}\\x{FFA0}\\x{E0100}-\\x{E01EF}"))
+  "The code points briko.text/hidden-pattern names, as the inside of a regex
+   character class, for the EDN escaper below, which briko does not provide.
+   JSON and EDN reports therefore escape the same characters, and a regex is
+   matched natively, so a large report is scanned in one pass of the JVM's
+   own code."
+  (let [class (.pattern text/hidden-pattern)]
+    (subs class 1 (dec (count class)))))
 
 (def ^:private hidden-pattern
-  (re-pattern (str "[" hidden-class "]")))
+  "One hidden code point (see hidden-class)."
+  text/hidden-pattern)
 
 (def ^:private hidden-in-text
   "A hidden code point other than tab, newline and carriage return: the
    whitespace JSON and EDN read between values, and which their printers
    already escape inside a string."
   (re-pattern (str "[" hidden-class "&&[^\\t\\n\\r]]")))
-
-(defn hidden?
-  "Whether the code point cp must not reach a reader raw: a control, format,
-   separator, lone surrogate, unassigned or other default-ignorable code
-   point (briko.json/hidden?)."
-  [cp]
-  (briko-json/hidden? cp))
 
 (defn- unicode-escape
   "The \\uXXXX escape of the code points in s, a surrogate pair for one above
@@ -324,7 +182,7 @@
 
 (defn json-escaped
   "printed, a text cheshire (or any JSON writer) produced, with every hidden
-   code point (see hidden?) written as \\uXXXX. Outside strings a JSON writer
+   code point (see briko.text/hidden?) written as \\uXXXX. Outside strings a JSON writer
    puts nothing but ASCII and whitespace, and inside them it already escapes
    tab, newline and carriage return, so every other hidden code point sits in
    a string, where the escape reads back as the same character. Other
@@ -400,7 +258,7 @@
 
 (defn edn-text
   "data printed as EDN, as pr-str prints it, with every hidden code point (see
-   hidden?) in a string or character literal written as \\uXXXX, so clojure.edn
+   briko.text/hidden?) in a string or character literal written as \\uXXXX, so clojure.edn
    reads back exactly the strings and characters that were printed. A keyword
    or symbol holding a hidden code point is printed as #gumshoe/keyword or
    #gumshoe/symbol over its text, since EDN cannot escape one; edn-readers reads
@@ -411,13 +269,6 @@
     (if (re-find hidden-in-text printed)
       (edn-escaped (pr-str (edn-name-safe data)))
       printed)))
-
-(defn- one-line
-  "text as one line of plain text: colour removed and every control
-   character, a newline or an escape included, turned into a space, so it can
-   never move the cursor."
-  [text]
-  (str/replace (strip-colors text) #"[\x00-\x1f\x7f]" " "))
 
 (defn live-line
   "The one line a live task list repaints, from the rows it has not printed
@@ -432,16 +283,16 @@
         noted (first (remove #(str/blank? (:note %)) running))
         waiting (count (filter #(= :pending (:status %)) rows))
         text (cond
-               noted (str (one-line (:label noted)) ": " (one-line (:note noted))
+               noted (str (text/printable (:label noted)) ": " (text/printable (:note noted))
                           (when (next running) (str " (" (dec (count running)) " more running)")))
-               (= 1 (count running)) (one-line (:label (first running)))
+               (= 1 (count running)) (text/printable (:label (first running)))
                (seq running) (str (count running) " running: "
-                                  (str/join ", " (map (comp one-line :label) running)))
+                                  (str/join ", " (map (comp text/printable :label) running)))
                (pos? waiting) (str waiting " not started"))]
     (when text
       (let [spinner (spinner-frame ctx (or frame 0))
-            lead (str "  " (strip-colors spinner) " ")
-            body (if width (cut (- width (columns lead)) text) text)]
+            lead (str "  " (text/strip-escapes spinner) " ")
+            body (if width (text/cut text (max 0 (- width (text/columns lead)))) text)]
         (str "  " spinner " " (if noted (paint ctx :dim body) body))))))
 
 (defn command

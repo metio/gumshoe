@@ -39,9 +39,9 @@
    Every text a finding quotes - the error, the URL, the pool - is cluster
    supplied, so it is made printable (control and format characters out) and
    cut before it is shown."
-  (:require [clojure.string :as str]
-            [gumshoe.prometheus.targets :as targets]
-            [gumshoe.render :as render]))
+  (:require [briko.text :as text]
+            [clojure.string :as str]
+            [gumshoe.prometheus.targets :as targets]))
 
 (def default-rules
   "The built-in rules, tried in order; the first whose pattern finds a match
@@ -111,7 +111,7 @@
 (defn shown
   "Pure: cluster-supplied text as one printable line, at most limit columns."
   [limit s]
-  (render/cut limit (render/printable s)))
+  (text/cut (text/printable s) limit))
 
 (defn error-body
   "Pure: the error with the request prefix (`Get \"<url>\": `) removed, so
@@ -146,6 +146,9 @@
       given)))
 
 (defn target-finding
+  "The finding of one target that is down, at severity: its Prometheus
+   shard and scrape pool, the URL and the class of its last error by rules,
+   and the hint hints give for that class."
   [rules hints severity target]
   (let [{:keys [class why]} (classify rules (:last-error target))
         target (assoc target :class class)

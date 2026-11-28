@@ -5,7 +5,8 @@
   "A fixed scenario of task lists and the byte output it gives off a
    terminal and under --no-color, kept as a golden transcript so the plain
    output of a list is pinned byte for byte."
-  (:require [clojure.edn :as edn]
+  (:require [briko.terminal.fake :as fake]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -52,20 +53,11 @@
    and the --no-color flag set or not; colour on for every other printer
    unless the flag turned it off."
   [{:keys [stderr-terminal? no-color-flag?]}]
-  (let [flag @#'stdout/no-color-flag?
-        colors @#'stdout/colors?
-        before [@flag @colors]
-        err (java.io.StringWriter.)
+  (let [err (java.io.StringWriter.)
         out (java.io.StringWriter.)]
-    (try
-      (reset! flag false)
-      (reset! colors true)
+    (stdout/with-terminal (fake/terminal {:env {"FORCE_COLOR" "1"} :tty {:stderr (boolean stderr-terminal?)}})
       (when no-color-flag? (stdout/disable-colors!))
-      (with-redefs-fn {#'progress/terminal? (fn [fd] (and stderr-terminal? (= 2 fd)))}
-        #(binding [*err* err *out* out stdout/*width* 80] (scenario!)))
-      (finally
-        (reset! flag (first before))
-        (reset! colors (second before))))
+      (binding [*err* err *out* out stdout/*width* 80] (scenario!)))
     {:err (str err) :out (str out)}))
 
 (defn transcripts
@@ -75,6 +67,7 @@
    :no-color-flag (capture {:stderr-terminal? true :no-color-flag? true})})
 
 (defn golden
+  "The golden transcripts as they are recorded."
   []
   (edn/read-string (slurp golden-path)))
 

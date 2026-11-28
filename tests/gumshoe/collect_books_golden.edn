@@ -22,7 +22,7 @@
      {:name "ceph-crashes", :description "Unarchived daemon crashes"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection
      {:host "mgr1",
@@ -53,7 +53,7 @@
    :stdout
    "  ✅ Failing ceph health checks\n  ✅ OSDs that are down or out\n  ✅ Placement groups that are not active+clean\n  ✅ Monitors missing from the quorum\n  ✅ Cluster and pool capacity running out\n  ✅ Individual OSDs running full\n  ✅ cephadm services with missing daemons\n  ✅ Unarchived daemon crashes\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 8 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 8 checks passed\n",
    :calls
    [[:check-connection
      {:host "mgr1",
@@ -103,7 +103,7 @@
      {:name "ceph-crashes", :description "Unarchived daemon crashes"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection
      {:host "mgr1",
@@ -134,7 +134,7 @@
    :stdout
    "  ceph-health (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 7 other checks came back clean: ceph-osds, ceph-pgs, ceph-mons, ceph-capacity, ceph-osd-utilization, ceph-services, ceph-crashes\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection
      {:host "mgr1",
@@ -164,7 +164,7 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when storage is slow or degraded - the ceph cluster's own health, its OSDs, and placement-group state, straight from a mgr host.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection
      {:host "mgr1",
@@ -193,7 +193,7 @@
       "Probe names resolve identically on every nameserver"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n",
    :calls
    [[:collect
      {:server "192.0.2.53",
@@ -217,7 +217,7 @@
    :stdout
    "  ✅ The entry server answers over both IPv4 and IPv6\n  ✅ The entry server answers the zone's NS query with nameservers\n  ✅ The zone has redundant, dual-stack reachable nameservers\n  ✅ Every nameserver answers and serves the same SOA serial\n  ✅ Probe names resolve identically on every nameserver\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 5 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 5 checks passed\n",
    :calls
    [[:collect
      {:server "192.0.2.53",
@@ -261,7 +261,7 @@
       "Probe names resolve identically on every nameserver"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n",
    :calls
    [[:collect
      {:server "192.0.2.53",
@@ -285,7 +285,7 @@
    :stdout
    "  dns-transports (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 4 other checks came back clean: dns-zone, dns-nameservers, dns-replication, dns-probes\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when names aren't resolving, mail is bouncing, or right after a nameserver change - transports, nameserver redundancy, SOA replication, and answer consistency across servers.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:collect
      {:server "192.0.2.53",
@@ -315,7 +315,7 @@
       "Cluster-declared hostnames that do not resolve in DNS"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n",
    :calls
    [[:collect "ctx" "192.0.2.53"]
     [:detectives
@@ -329,7 +329,7 @@
    :stdout
    "  ✅ Cluster-declared hostnames that do not resolve in DNS\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
    :calls
    [[:collect "ctx" "192.0.2.53"]
     [:detectives
@@ -352,7 +352,7 @@
       "Cluster-declared hostnames that do not resolve in DNS"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n",
    :calls
    [[:collect "ctx" "192.0.2.53"]
     [:detectives
@@ -366,7 +366,7 @@
    :stdout
    "  external-dns (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:collect "ctx" "192.0.2.53"]
     [:detectives
@@ -425,7 +425,7 @@
       "values the scan judges against that neither an option nor env.edn supplied, and the checks that could not judge without them"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n",
    :calls
    [[:connections ("h1" "h2") {:user nil}]
     [:collect [:conns] (100) {:discover? true}]
@@ -468,7 +468,7 @@
    :stdout
    "  ✅ guest MACs the fabric attributes to a VTEP that is not their host's\n  ✅ hosts holding both a local tap and a remote entry for one MAC, with how long FRR has held it local, whether BGP still advertises the remote one, and whether the tap learns\n  ✅ learned remote fdb rows naming a VTEP no BGP path advertises, counted per host and VTEP whether or not the host also holds the MAC on a local tap\n  ✅ hosts whose fabric state could not be read, making the scan incomplete\n  ✅ VNIs a host carries that the scan did not read, which leave its verdict incomplete, and VNIs read beyond the configured ones\n  ✅ static fdb entries, which outrank EVPN learning and go stale silently\n  ✅ values the scan judges against that neither an option nor env.edn supplied, and the checks that could not judge without them\n▸ 1 check read nothing on this cluster - other (evpn-gateway-only-mac); what they read is not served, not readable, or not gathered by this scan\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 7 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 7 checks passed\n",
    :calls
    [[:connections ("h1" "h2") {:user nil}]
     [:collect [:conns] (100) {:discover? true}]
@@ -559,7 +559,7 @@
       "values the scan judges against that neither an option nor env.edn supplied, and the checks that could not judge without them"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n",
    :calls
    [[:connections ("h1" "h2") {:user nil}]
     [:collect [:conns] (100) {:discover? true}]
@@ -602,7 +602,7 @@
    :stdout
    "  evpn-hosts (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 6 other checks came back clean: evpn-mac-ownership, evpn-fdb-conflict, evpn-orphan-fdb, evpn-vni-coverage, evpn-static-fdb, evpn-inputs\n▸ 1 check read nothing on this cluster - other (evpn-gateway-only-mac); what they read is not served, not readable, or not gathered by this scan\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no gateway VTEPs - pass --gateway-vteps or set :evpn :gateway-vteps in env.edn; evpn-gateway-only-mac cannot judge without them and is reported as unjudged\n🔶 no guest MAC prefixes - pass --guest-mac-prefixes or set :evpn :guest-mac-prefixes in env.edn; evpn-gateway-only-mac counts every MAC as a guest\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:connections ("h1" "h2") {:user nil}]
     [:collect [:conns] (100) {:discover? true}]
@@ -644,13 +644,13 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no fabric hosts - pass --hosts or set :evpn :hosts in env.edn\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no fabric hosts - pass --hosts or set :evpn :hosts in env.edn\n",
    :calls []},
   "no vnis"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ────────────────────────────────────────────────────────────────────\n🔶 no VNIs - pass --vni or set :evpn :vnis in env.edn\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when hosts or guests are unreachable and nothing inside the cluster explains it - a guest whose MAC the fabric attributes to the wrong VTEP is up and serving, and invisible.\n── 🔌 Fabric ───────────────────────────────────────────────────────────────────\n🔶 no VNIs - pass --vni or set :evpn :vnis in env.edn\n",
    :calls []}},
  "flows"
  {"clean edn"
@@ -667,7 +667,7 @@
       :description "Flows a staged policy would decide differently"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n",
    :calls
    [[:collect
      {:url "https://whisker.example.org",
@@ -689,7 +689,7 @@
    :stdout
    "  ✅ The Whisker flow API answers\n  ✅ Flows denied over the window, grouped by path, with the deciding policy\n  ✅ Flows a staged policy would decide differently\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
    :calls
    [[:collect
      {:url "https://whisker.example.org",
@@ -724,7 +724,7 @@
       :description "Flows a staged policy would decide differently"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n",
    :calls
    [[:collect
      {:url "https://whisker.example.org",
@@ -746,7 +746,7 @@
    :stdout
    "  calico-denied-flows (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 2 other checks came back clean: calico-flows-api, calico-staged-disagreement\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when traffic is being dropped and you want the verdict rather than another probe - which policy denied a path, what a staged policy would change, and which denials look like timeouts. Also run it before enforcing a staged default-deny.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:collect
      {:url "https://whisker.example.org",
@@ -768,7 +768,7 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ could not list the Loki namespace candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ could not list the Loki namespace candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
    :calls []},
   "clean edn"
   {:result true,
@@ -788,7 +788,7 @@
       "Every reachable component hash ring is fully ACTIVE"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n",
    :calls
    [[:get-selected "ctx" "services" "app.kubernetes.io/name=loki"]
     [:port-forward
@@ -813,7 +813,7 @@
    :stdout
    "  ✅ Loki runs in microservice mode with components present\n  ✅ Every essential Loki component (distributor, ingester, querier, query-frontend) exists\n  ✅ Every Loki component has all its replicas ready\n  ✅ Every reachable component hash ring is fully ACTIVE\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 4 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 4 checks passed\n",
    :calls
    [[:get-selected "ctx" "services" "app.kubernetes.io/name=loki"]
     [:port-forward
@@ -855,7 +855,7 @@
       "Every reachable component hash ring is fully ACTIVE"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n",
    :calls
    [[:get-selected "ctx" "services" "app.kubernetes.io/name=loki"]
     [:port-forward
@@ -880,7 +880,7 @@
    :stdout
    "  loki-components (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 3 other checks came back clean: loki-mode, loki-health, loki-rings\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:get-selected "ctx" "services" "app.kubernetes.io/name=loki"]
     [:port-forward
@@ -904,14 +904,14 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ no Loki namespace - set [:loki :namespace] in env.edn, pass --namespace, or check --selector (no deployment matches x)\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ no Loki namespace - set [:loki :namespace] in env.edn, pass --namespace, or check --selector (no deployment matches x)\n",
    :calls []},
   "no distributor"
   {:result true,
    :stdout
    "  ✅ Loki runs in microservice mode with components present\n  ✅ Every essential Loki component (distributor, ingester, querier, query-frontend) exists\n  ✅ Every Loki component has all its replicas ready\n▸ 1 check read nothing on this cluster - other (loki-rings); what they read is not served, not readable, or not gathered by this scan\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
    :calls
    [[:get-selected "ctx" "services" "app.kubernetes.io/name=loki"]
     [:collect-workloads
@@ -925,7 +925,7 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ no Loki namespace - set [:loki :namespace] in env.edn, pass --namespace, or check --selector (no deployment matches x)\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when logs are missing or queries fail - it discovers the Loki components in the namespace and checks their health and hash rings.\n❌ no Loki namespace - set [:loki :namespace] in env.edn, pass --namespace, or check --selector (no deployment matches x)\n",
    :calls
    [[:get-selected "ctx" "deployments" "x"]
     [:choose-one "Loki namespace" [] nil nil]]}},
@@ -951,7 +951,7 @@
       "SMTP/POP3/IMAP ports reachable, STARTTLS offered, certificates valid"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n",
    :calls
    [[:collect
      {:domain "example.org",
@@ -1039,7 +1039,7 @@
    :stdout
    "  ✅ MX records: mail can be received at all\n  ✅ SPF record present, unique, and not dangerously permissive\n  ✅ DMARC policy published and enforcing\n  ✅ DKIM keys published for the configured selectors\n  ✅ Forward-confirmed reverse DNS for the mail host\n  ✅ SMTP/POP3/IMAP ports reachable, STARTTLS offered, certificates valid\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 6 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 6 checks passed\n",
    :calls
    [[:collect
      {:domain "example.org",
@@ -1147,7 +1147,7 @@
       "SMTP/POP3/IMAP ports reachable, STARTTLS offered, certificates valid"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n",
    :calls
    [[:collect
      {:domain "example.org",
@@ -1235,7 +1235,7 @@
    :stdout
    "  mail-mx (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 5 other checks came back clean: mail-spf, mail-dmarc, mail-dkim, mail-rdns, mail-services\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when mail is bouncing or landing in spam - deliverability records (SPF/DKIM/DMARC/reverse DNS) and the live SMTP/POP3/IMAP services.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:collect
      {:domain "example.org",
@@ -1339,7 +1339,7 @@
       "Federation to other servers is not silently failing (needs admin token)"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n",
    :calls
    [[:password "matrix/admin"]
     [:collect
@@ -1368,7 +1368,7 @@
    :stdout
    "  ✅ The Matrix client API answers\n  ✅ The homeserver health endpoint is green\n  ✅ The federation API is reachable\n  ✅ Signing keys are published and not expiring\n  ✅ .well-known federation delegation is coherent\n  ✅ Federation to other servers is not silently failing (needs admin token)\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 6 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 6 checks passed\n",
    :calls
    [[:password "matrix/admin"]
     [:collect
@@ -1416,7 +1416,7 @@
       "Federation to other servers is not silently failing (needs admin token)"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n",
    :calls
    [[:password "matrix/admin"]
     [:collect
@@ -1445,7 +1445,7 @@
    :stdout
    "  matrix-health (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 5 other checks came back clean: matrix-client-api, matrix-federation-api, matrix-signing-keys, matrix-wellknown, matrix-federation-destinations\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when federation or logins break - the client and federation APIs, signing-key expiry, and .well-known delegation.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:password "matrix/admin"]
     [:collect
@@ -1498,7 +1498,7 @@
       :unread true}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n",
    :calls
    [[:collect
      {:url "https://prometheus.example.org",
@@ -1529,7 +1529,7 @@
    :stdout
    "  ✅ Every host-facts query answered\n  ✅ Every host's node_exporter is up\n  ✅ Every host reports its CPU count and memory\n▸ 2 checks read nothing on this cluster - other (declared-hosts-report, reporting-hosts-declared); what they read is not served, not readable, or not gathered by this scan\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n── 🖥️  Hosts (1) ───────────────────────────────────────────────────────────────\nHOST  CORES  MEMORY GiB  KERNEL  OS         UP\nw1    4      8.0         6.1     Debian 12  yes\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n── 🖥️  Hosts (1) ────────────────────────────────────────────────────────────────\nHOST  CORES  MEMORY GiB  KERNEL  OS         UP\nw1    4      8.0         6.1     Debian 12  yes\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
    :calls
    [[:collect
      {:url "https://prometheus.example.org",
@@ -1587,7 +1587,7 @@
       :unread true}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n",
    :calls
    [[:collect
      {:url "https://prometheus.example.org",
@@ -1618,7 +1618,7 @@
    :stdout
    "  host-facts-complete (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 2 other checks came back clean: host-queries, host-exporters-up\n▸ 2 checks read nothing on this cluster - other (declared-hosts-report, reporting-hosts-declared); what they read is not served, not readable, or not gathered by this scan\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n── 🖥️  Hosts (1) ───────────────────────────────────────────────────────────────\nHOST  CORES  MEMORY GiB  KERNEL  OS         UP\nw1    4      8.0         6.1     Debian 12  yes\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this to count and size hosts from their metrics, or to find hosts that are declared but not scraped, and scraped but not declared.\n── 🖥️  Hosts (1) ────────────────────────────────────────────────────────────────\nHOST  CORES  MEMORY GiB  KERNEL  OS         UP\nw1    4      8.0         6.1     Debian 12  yes\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:collect
      {:url "https://prometheus.example.org",
@@ -1658,7 +1658,7 @@
       :description "Datastores running out of space"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection {:host "one.example.org", :user nil}]
     [:collect {:host "one.example.org", :user nil}]
@@ -1670,7 +1670,7 @@
    :stdout
    "  ✅ Hosts in error or offline states\n  ✅ VMs that failed or failed to clone\n  ✅ Datastores running out of space\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
    :calls
    [[:check-connection {:host "one.example.org", :user nil}]
     [:collect {:host "one.example.org", :user nil}]
@@ -1694,7 +1694,7 @@
       :description "Datastores running out of space"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection {:host "one.example.org", :user nil}]
     [:collect {:host "one.example.org", :user nil}]
@@ -1706,7 +1706,7 @@
    :stdout
    "  opennebula-vms (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 2 other checks came back clean: opennebula-hosts, opennebula-datastores\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:check-connection {:host "one.example.org", :user nil}]
     [:collect {:host "one.example.org", :user nil}]
@@ -1717,13 +1717,13 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n",
    :calls [[:check-connection {:host "one.example.org", :user nil}]]},
   "no frontend"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ────────────────────────────────────────────────────────────────\n❌ no OpenNebula frontend - pass --frontend or set [:opennebula :frontend] in env.edn\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a VM won't start or a datastore is filling up - OpenNebula hosts in error/offline states, failed VMs, and datastore capacity.\n── 🔌 Connection ───────────────────────────────────────────────────────────────\n❌ no OpenNebula frontend - pass --frontend or set [:opennebula :frontend] in env.edn\n",
    :calls []}},
  "restic"
  {"clean edn"
@@ -1736,7 +1736,7 @@
       "Restic repositories readable, populated, and backing up on schedule"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n",
    :calls
    [[:password "restic/pw"]
     [:collect
@@ -1750,7 +1750,7 @@
    :stdout
    "  ✅ Restic repositories readable, populated, and backing up on schedule\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
    :calls
    [[:password "restic/pw"]
     [:collect
@@ -1773,7 +1773,7 @@
       "Restic repositories readable, populated, and backing up on schedule"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n",
    :calls
    [[:password "restic/pw"]
     [:collect
@@ -1787,7 +1787,7 @@
    :stdout
    "  restic-backups (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:password "restic/pw"]
     [:collect
@@ -1800,20 +1800,20 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ no repository password: pass --password-secret or set RESTIC_PASSWORD\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ no repository password: pass --password-secret or set RESTIC_PASSWORD\n",
    :calls [[:password "restic/pw"]]},
   "warn not below critical"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ --warn-days must be smaller than --critical-days\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ --warn-days must be smaller than --critical-days\n",
    :calls [[:password "restic/pw"]]}},
  "thanos"
  {"candidates unanswered"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ could not list the Thanos Query candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ could not list the Thanos Query candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
    :calls []},
   "clean edn"
   {:result true,
@@ -1828,7 +1828,7 @@
       :description "Recording and alerting rules evaluate cleanly"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n",
    :calls
    [[:get-selected
      "ctx"
@@ -1853,7 +1853,7 @@
    :stdout
    "  ✅ Thanos Query is up and ready to serve\n  ✅ Store endpoints are connected and error-free\n  ✅ Recording and alerting rules evaluate cleanly\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 3 checks passed\n",
    :calls
    [[:get-selected
      "ctx"
@@ -1890,7 +1890,7 @@
       :description "Recording and alerting rules evaluate cleanly"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n",
    :calls
    [[:get-selected
      "ctx"
@@ -1915,7 +1915,7 @@
    :stdout
    "  thanos-stores (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 2 other checks came back clean: thanos-readiness, thanos-rules\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:get-selected
      "ctx"
@@ -1939,13 +1939,13 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ no service matches app.kubernetes.io/name=thanos-query - check --selector\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ no service matches app.kubernetes.io/name=thanos-query - check --selector\n",
    :calls []},
   "no service"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ no Thanos Query selected\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when long-range queries or recording rules misbehave - Thanos query readiness, its store endpoints, and rule health.\n❌ no Thanos Query selected\n",
    :calls
    [[:get-selected
      "ctx"
@@ -1957,7 +1957,7 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ could not list the Namespace candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ could not list the Namespace candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n",
    :calls []},
   "clean edn"
   {:result true,
@@ -1969,7 +1969,7 @@
       "The nginx + php-fpm file-upload limit chain is coherent"}],
     :summary {:critical 0, :warning 0, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]
@@ -1988,7 +1988,7 @@
    :stdout
    "  ✅ The nginx + php-fpm file-upload limit chain is coherent\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]
@@ -2016,7 +2016,7 @@
       "The nginx + php-fpm file-upload limit chain is coherent"}],
     :summary {:critical 0, :warning 1, :info 0}},
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]
@@ -2035,7 +2035,7 @@
    :stdout
    "  upload-limits (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]
@@ -2054,7 +2054,7 @@
    :stdout
    "  ✅ The nginx + php-fpm file-upload limit chain is coherent\n",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n🔶 no container answered 'php-fpm -i' or 'php -i' - reporting the nginx side only\n── 🔬 Findings ──────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n🔶 no container answered 'php-fpm -i' or 'php -i' - reporting the nginx side only\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 1 check passed\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]
@@ -2068,13 +2068,13 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ the cluster has no namespaces\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ the cluster has no namespaces\n",
    :calls []},
   "no containers"
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ found no nginx or php-fpm container in moodle - is this an nginx+php-fpm app?\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ found no nginx or php-fpm container in moodle - is this an nginx+php-fpm app?\n",
    :calls
    [[:choose-one "Namespace" ["moodle"] "moodle" nil]
     [:collect "ctx" "moodle"]]},
@@ -2082,5 +2082,5 @@
   {:result false,
    :stdout "",
    :stderr
-   "── 🔎 When this helps ───────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ no Namespace selected\n",
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when a Moodle/Nextcloud upload fails at a size limit - the nginx client_max_body_size and php-fpm post/upload limits along the whole chain.\n❌ no Namespace selected\n",
    :calls [[:choose-one "Namespace" ["moodle"] "moodle" nil]]}}}

@@ -2,7 +2,8 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.mimirtool-test
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -82,7 +83,7 @@
                                                  :prometheus "http://prometheus" :prometheus-username "u"
                                                  :prometheus-password "p"}
                           {}))]
-            {:result result :out (stdout/strip-colors (str out)) :analyses @ran}))))))
+            {:result result :out (text/strip-escapes (str out)) :analyses @ran}))))))
 
 (deftest unused-metrics-are-refused-when-a-dashboard-query-did-not-parse
   (let [{:keys [result out analyses]} (run-unused grafana-analysis)]
@@ -117,8 +118,8 @@
         (let [result (binding [*out* out *err* err]
                        ((:action dashboard-book) {:grafana "http://grafana" :token "t"} {}))]
           {:result result
-           :out (stdout/strip-colors (str out))
-           :err (stdout/strip-colors (str err))})))))
+           :out (text/strip-escapes (str out))
+           :err (text/strip-escapes (str err))})))))
 
 (deftest dashboard-metrics-fail-and-name-a-query-that-did-not-parse
   (let [{:keys [result out err]} (run-dashboards grafana-analysis)]

@@ -21,7 +21,8 @@
 
    Regenerate the file after an intended change with
    (gumshoe.change-books-test/write-golden!) and review its diff."
-  (:require [babashka.cli :as cli]
+  (:require [briko.text :as text]
+            [babashka.cli :as cli]
             [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
@@ -38,7 +39,6 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
@@ -177,10 +177,10 @@
                                                         (attempt (fn [] ((:action config) opts {:announcement-data nil})))))
                 {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
             (cond-> {:result result
-                     :out (str/split-lines (stdout/strip-colors out))
+                     :out (str/split-lines (text/strip-escapes out))
                      :banner text
                      :recovery (vec (outcome/recovery-lines tone @record))}
-              stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout))))))))))
+              stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout))))))))))
 
 (defn surface
   "What the book declares outside a run, and the opts its options parse argv

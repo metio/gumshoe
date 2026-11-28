@@ -23,7 +23,8 @@
   tests/golden/clear_orphan_fdb.edn; regenerate them after an intended
   change with (gumshoe.clear-orphan-fdb-test/write-golden!) and review the
   diff."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -42,7 +43,6 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
-            [gumshoe.stdout :as stdout]
             [gumshoe.streams-support :as streams]
             [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
@@ -234,7 +234,7 @@
                                             (catch Exception e (str "threw: " (ex-message e)))))
                 {:keys [text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
             {:result result
-             :out (str/split-lines (stdout/strip-colors (str/trim err)))
+             :out (str/split-lines (text/strip-escapes (str/trim err)))
              :banner text
              :asked (when @asked (select-keys @asked [:action :target :items :destructive?]))
              :announced (:announced @state)

@@ -4,13 +4,13 @@
 (ns gumshoe.ceph-upgrade-backups-test
   "The ceph upgrade playbook keeps its local backups, auth export and its
    keys among them, owner-only."
-  (:require [babashka.fs :as fs]
+  (:require [briko.text :as text]
+            [babashka.fs :as fs]
             [briko.fs :as bfs]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.ceph :as ceph]
-            [gumshoe.runbook :as runbook]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.runbook :as runbook]))
 
 (binding [runbook/*loading* true]
   (load-file "tools/ceph/playbooks/upgrade.clj"))
@@ -24,7 +24,7 @@
   (let [out (java.io.StringWriter.)]
     (with-redefs [ceph/ceph-stdout (fn [_connection & args] (answer args))]
       (let [result (binding [*out* out *err* out] (take-backups! {:host "mon-1"} directory))]
-        {:result result :out (stdout/strip-colors (str out))}))))
+        {:result result :out (text/strip-escapes (str out))}))))
 
 (deftest backups-are-owner-only
   (fs/with-temp-dir [dir {}]

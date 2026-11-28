@@ -6,7 +6,8 @@
    standard flags, whatever the number of options and whichever builder
    joins them: select/options, detective/book, playbook/book,
    dispatch/book, firebook/drill-spec and change/compose."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [clojure.test.check :as tc]
             [clojure.test.check.generators :as gen]
@@ -20,21 +21,21 @@
             [gumshoe.flags :as flags]
             [gumshoe.playbook :as playbook]
             [gumshoe.runbook :as runbook]
-            [gumshoe.select :as select]
-            [gumshoe.stdout :as stdout]))
+            [gumshoe.select :as select]))
 
 (def ^:private standard [:dry-run :no-color :exit-codes :help])
 
 (defn help-order
   "The long flags --help lists, in the order it lists them."
   [config]
-  (->> (str/split-lines (stdout/strip-colors (runbook/help config)))
+  (->> (str/split-lines (text/strip-escapes (runbook/help config)))
        (drop-while #(not= "Options:" %))
        rest
        (keep #(second (re-find #"^\s+(?:-\w, )?\s*--([\w-]+)" %)))
        (mapv keyword)))
 
 (defn- option-names
+  "n distinct option keywords, in the order they sort."
   [n]
   (mapv #(keyword (str "opt-" (char (+ (int \a) (quot % 26))) (char (+ (int \a) (mod % 26))))) (range n)))
 
@@ -44,6 +45,7 @@
   (apply array-map (mapcat (fn [k] [k {:desc (str "The " (name k)) :coerce :string}]) names)))
 
 (defn- config-of
+  "The config a book declaring options yields, loaded without running it."
   [options]
   (binding [runbook/*loading* true]
     (runbook/execute! {:description "d" :options options :action (fn [_ _] true)})))

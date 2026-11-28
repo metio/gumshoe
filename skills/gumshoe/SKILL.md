@@ -216,8 +216,10 @@ deletes with `(gumshoe.deletes/effect context target options)`.
 - `severity` is `critical`, `warning` or `info`. Start with critical.
 - `hint` is the book's suggestion for what to do next.
 - Every string in a finding is cleaned before any format prints it: escape
-  sequences are removed, control, bidi and zero-width characters become
-  spaces (a multi-line message reads as one line), and length is bounded
+  sequences are removed, line breaks and tabs become single spaces (a
+  multi-line message reads as one line), every other control, bidi or
+  zero-width character is shown as the visible text `\uXXXX` (so
+  `admin\u200B` cannot pass for `admin`), and length is bounded
   (summary 500 columns, hint 4000, any other field 2000). A text ending in
   `…` was cut, so read the object itself for the full message. A book's
   extra keys beside `findings` (such as `hosts` or `rows`) are evidence and
@@ -1434,7 +1436,7 @@ the step runs.
 Mutation books, playbooks and firebooks render their post-checks this way:
 each check is a row (`verified: …` once it holds), its wait line is the
 live line's text while it polls, and a failed check's reason is a plain line under it. Off a
-terminal, under `NO_COLOR` or `--no-color`, every row prints once when it
+terminal, under a non-empty `NO_COLOR` or `--no-color`, every row prints once when it
 settles, with no cursor movement and no colour, so a log or an agent reading
 stderr gets plain lines.
 

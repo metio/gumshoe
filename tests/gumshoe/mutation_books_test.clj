@@ -29,7 +29,8 @@
 
    Regenerate the file after an intended change with
    (gumshoe.mutation-books-test/write-golden!) and review its diff."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -46,7 +47,6 @@
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
             [gumshoe.ssh :as ssh]
-            [gumshoe.stdout :as stdout]
             [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
@@ -257,10 +257,10 @@
               {:keys [tone text]} (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record)]
           (normalise
            (cond-> {:result result
-                    :out (str/split-lines (stdout/strip-colors out))
+                    :out (str/split-lines (text/strip-escapes out))
                     :banner text
                     :recovery (vec (outcome/recovery-lines tone @record))}
-             stdout (assoc :stdout (str/split-lines (stdout/strip-colors stdout))))))))))
+             stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout))))))))))
 
 (defn pick-transcript
   "What the book does when it picks its own subject from opts through
@@ -279,8 +279,8 @@
         (let [{:keys [result out stdout]} (capture #(attempt (fn [] (mutation/run! spec (or opts {}) nil))))
               {:keys [confirmation effect]} @seen]
           (normalise
-           (cond-> {:result result :out (stdout/strip-colors out)}
-             stdout (assoc :stdout (stdout/strip-colors stdout))
+           (cond-> {:result result :out (text/strip-escapes out)}
+             stdout (assoc :stdout (text/strip-escapes stdout))
              @seen (assoc :action (:action confirmation)
                           :items (vec (:items confirmation))
                           :plan effect))))))))
@@ -1389,7 +1389,7 @@
           (when skipped?
             (is (= (concat (map #(str "✅ already holds: " (:description %)) checks)
                            [(str "✅ skipped, already done: " (get-in spec [:confirm :action]))])
-                   (map stdout/strip-colors (str/split-lines stopped)))
+                   (map text/strip-escapes (str/split-lines stopped)))
                 "every post-check of the permitted scenario held, and the skip names the step")))))))
 
 (deftest a-done-book-never-skips-on-a-cluster-that-does-not-answer

@@ -45,6 +45,8 @@
         extra))
 
 (defn- launch-book
+  "Runs the book at path with the extra flags in the foreground and returns
+   its exit code."
   [path extra]
   (apply shell/run-with-output (book-command path extra)))
 
@@ -79,6 +81,8 @@
   (filter #(str/includes? (:path %) (str "/" root "/")) (catalog/books)))
 
 (defn- display
+  "How the book finder lists a book: its description and name, or its name
+   alone."
   [{:keys [name description]}]
   (if description (format "%s  —  %s" description name) name))
 
@@ -131,6 +135,8 @@
   (map (fn [{:keys [id path description]}] (str (or id path) "\t" (or description ""))) books))
 
 (defn- passthrough
+  "The door flags in opts a launched book receives: --dry-run and
+   --no-color."
   [opts]
   (cond-> []
     (:dry-run opts) (conj "--dry-run")
@@ -142,34 +148,35 @@
    :back so the caller can step up a level."
   ([args] (run args false))
   ([args back?]
-   (let [raw (raw-args args)
-         {:keys [opts args]} (when-not (book-path? (first raw)) (flags/parse-with-search-terms raw run-spec "run"))]
-     (when (:no-color opts) (stdout/disable-colors!))
-     (cond
-       (book-path? (first raw))
-       (launch-path (first raw) (rest raw))
-
-       (:help opts)
-       (do (stdout/err-println (stdout/bold "run - launch any single book by fuzzy search"))
-           (stdout/err-println "  [--dry-run] [--no-color] [search terms]  (an option after a search term is refused)")
-           (stdout/err-println "  <path> [flags]  run the book at a listed path, e.g. runbooks/detectives/fabric.clj")
-           (stdout/err-println "  --list  print every book as path, tab, description")
-           0)
-
-       (:list opts)
-       (do (run! println (catalog-lines (catalog/books)))
-           0)
-
-       :else
-       (let [books (catalog/books)
-             choice (menu-choice "Which book?" (mapv display books) back? (str/join " " args))]
-         (cond
-           (= :back choice) :back
-           :else
-           (let [book (first (filter #(= choice (display %)) books))]
-             (if (nil? book)
-               (do (stdout/error "nothing selected - try again when you know the book you want") 1)
-               (launch-book (:path book) (passthrough opts))))))))))
+   (stdout/with-run-terminal
+     (let [raw (raw-args args)
+           {:keys [opts args]} (when-not (book-path? (first raw)) (flags/parse-with-search-terms raw run-spec "run"))]
+       (when (:no-color opts) (stdout/disable-colors!))
+       (cond
+         (book-path? (first raw))
+         (launch-path (first raw) (rest raw))
+  
+         (:help opts)
+         (do (stdout/err-println (stdout/bold "run - launch any single book by fuzzy search"))
+             (stdout/err-println "  [--dry-run] [--no-color] [search terms]  (an option after a search term is refused)")
+             (stdout/err-println "  <path> [flags]  run the book at a listed path, e.g. runbooks/detectives/fabric.clj")
+             (stdout/err-println "  --list  print every book as path, tab, description")
+             0)
+  
+         (:list opts)
+         (do (run! println (catalog-lines (catalog/books)))
+             0)
+  
+         :else
+         (let [books (catalog/books)
+               choice (menu-choice "Which book?" (mapv display books) back? (str/join " " args))]
+           (cond
+             (= :back choice) :back
+             :else
+             (let [book (first (filter #(= choice (display %)) books))]
+               (if (nil? book)
+                 (do (stdout/error "nothing selected - try again when you know the book you want") 1)
+                 (launch-book (:path book) (passthrough opts)))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; ./detect - guided "what hurts?" scan of an area
@@ -247,6 +254,7 @@
     :book "tools/opennebula/runbooks/scan.clj" :needs-frontend? true}])
 
 (defn- detect-refusal!
+  "Reports the refused detect flags of a babashka.cli error and exits 1."
   [{:keys [msg]}]
   (stdout/error msg)
   (stdout/err-println "run with --help to see the available flags")
@@ -267,6 +275,8 @@
   (flags/parse-without-positionals args detect-spec "./detect"))
 
 (defn- ask
+  "Asks prompt on stderr and returns the trimmed line typed, or nil for an
+   empty one or the end of input."
   [prompt]
   (binding [*out* *err*] (print prompt) (flush))
   (some-> (read-line) str/trim not-empty))
@@ -277,39 +287,40 @@
    :back so the caller can step up a level."
   ([args] (detect args false))
   ([args back?]
-   (let [opts (detect-options (raw-args args))]
-     (when (:no-color opts) (stdout/disable-colors!))
-     (if (:help opts)
-       (do (stdout/err-println (stdout/bold "detect - start an investigation when something hurts"))
-           (doseq [{:keys [label]} investigations] (stdout/err-println (str "  " label)))
-           0)
-       (let [extra (passthrough opts)
-             choice (menu-choice "What hurts?" (mapv :label investigations) back?)]
-         (if (= :back choice)
-           :back
-           (let [{:keys [book needs-host? needs-frontend? needs-repositories?]}
-                 (first (filter #(= choice (:label %)) investigations))]
-             (cond
-               (nil? book)
-               (do (stdout/error "nothing selected - run again when it hurts") 1)
-
-               needs-host?
-               (if-let [host (ask "Which ceph host should I SSH into? ")]
-                 (apply launch book "--host" host extra)
-                 (do (stdout/error "no host given") 1))
-
-               needs-frontend?
-               (if-let [frontend (ask "Which OpenNebula frontend should I SSH into? ")]
-                 (apply launch book "--frontend" frontend extra)
-                 (do (stdout/error "no frontend given") 1))
-
-               needs-repositories?
-               (if-let [repository (ask "Which restic repository should I check? ")]
-                 (apply launch book "--repository" repository extra)
-                 (do (stdout/error "no repository given") 1))
-
-               :else
-               (apply launch book extra)))))))))
+   (stdout/with-run-terminal
+     (let [opts (detect-options (raw-args args))]
+       (when (:no-color opts) (stdout/disable-colors!))
+       (if (:help opts)
+         (do (stdout/err-println (stdout/bold "detect - start an investigation when something hurts"))
+             (doseq [{:keys [label]} investigations] (stdout/err-println (str "  " label)))
+             0)
+         (let [extra (passthrough opts)
+               choice (menu-choice "What hurts?" (mapv :label investigations) back?)]
+           (if (= :back choice)
+             :back
+             (let [{:keys [book needs-host? needs-frontend? needs-repositories?]}
+                   (first (filter #(= choice (:label %)) investigations))]
+               (cond
+                 (nil? book)
+                 (do (stdout/error "nothing selected - run again when it hurts") 1)
+  
+                 needs-host?
+                 (if-let [host (ask "Which ceph host should I SSH into? ")]
+                   (apply launch book "--host" host extra)
+                   (do (stdout/error "no host given") 1))
+  
+                 needs-frontend?
+                 (if-let [frontend (ask "Which OpenNebula frontend should I SSH into? ")]
+                   (apply launch book "--frontend" frontend extra)
+                   (do (stdout/error "no frontend given") 1))
+  
+                 needs-repositories?
+                 (if-let [repository (ask "Which restic repository should I check? ")]
+                   (apply launch book "--repository" repository extra)
+                   (do (stdout/error "no repository given") 1))
+  
+                 :else
+                 (apply launch book extra))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; ./gumshoe - the one front door
@@ -330,6 +341,8 @@
                (System/exit 1))})
 
 (defn- lead-args
+  "The lead flags in opts as the drill-down takes them: --host, --pod,
+   --node and --namespace."
   [opts]
   (cond-> []
     (:host opts) (conj "--host" (:host opts))
@@ -358,6 +371,9 @@
              (if book (launch-book (:path book) []) 1))))))))
 
 (defn- guided
+  "The guided menu: asks what the operator is doing and opens that path,
+   showing the menu again when a submenu returns :back. Returns the exit
+   code of what ran, or 1 when the operator quits."
   []
   ;; The top menu loops: a submenu that returns :back (its Back row or ESC) re-
   ;; shows this menu instead of exiting, so a wrong turn costs one keypress. ESC
@@ -379,23 +395,24 @@
 (defn front-door
   "The guided menu, a lead shortcut, or a fuzzy book search - the one door."
   [args]
-  (let [raw (raw-args args)
-        {:keys [opts args]} (when-not (book-path? (first raw)) (flags/parse-with-search-terms raw gumshoe-spec "gumshoe"))]
-    (when (:no-color opts) (stdout/disable-colors!))
-    (cond
-      (book-path? (first raw)) (launch-path (first raw) (rest raw))
-      (:help opts)
-      (do (stdout/err-println (stdout/bold "gumshoe - the SRE detective"))
-          (stdout/err-println "  gumshoe                     the guided menu")
-          (stdout/err-println "  gumshoe --host <hostname>   drill down from a lead (also --pod/--node/--namespace)")
-          (stdout/err-println "  gumshoe [--dry-run] [--no-color] <search terms>")
-          (stdout/err-println "                              fuzzy-launch a book by name (an option after a search term is refused)")
-          (stdout/err-println "  gumshoe <path> [flags]      run the book at a listed path")
-          (stdout/err-println "  gumshoe --list              print every book as path, tab, description")
-          0)
-      (:list opts) (do (run! println (catalog-lines (catalog/books))) 0)
-      (some opts [:host :pod :node :namespace]) (investigate (into (lead-args opts) (passthrough opts)))
-      ;; A dry run rehearses one book, so --dry-run without search terms opens
-      ;; the book finder rather than the guided menu, whose scans change nothing.
-      (or (seq args) (:dry-run opts)) (run (into (passthrough opts) args))
-      :else (guided))))
+  (stdout/with-run-terminal
+    (let [raw (raw-args args)
+          {:keys [opts args]} (when-not (book-path? (first raw)) (flags/parse-with-search-terms raw gumshoe-spec "gumshoe"))]
+      (when (:no-color opts) (stdout/disable-colors!))
+      (cond
+        (book-path? (first raw)) (launch-path (first raw) (rest raw))
+        (:help opts)
+        (do (stdout/err-println (stdout/bold "gumshoe - the SRE detective"))
+            (stdout/err-println "  gumshoe                     the guided menu")
+            (stdout/err-println "  gumshoe --host <hostname>   drill down from a lead (also --pod/--node/--namespace)")
+            (stdout/err-println "  gumshoe [--dry-run] [--no-color] <search terms>")
+            (stdout/err-println "                              fuzzy-launch a book by name (an option after a search term is refused)")
+            (stdout/err-println "  gumshoe <path> [flags]      run the book at a listed path")
+            (stdout/err-println "  gumshoe --list              print every book as path, tab, description")
+            0)
+        (:list opts) (do (run! println (catalog-lines (catalog/books))) 0)
+        (some opts [:host :pod :node :namespace]) (investigate (into (lead-args opts) (passthrough opts)))
+        ;; A dry run rehearses one book, so --dry-run without search terms opens
+        ;; the book finder rather than the guided menu, whose scans change nothing.
+        (or (seq args) (:dry-run opts)) (run (into (passthrough opts) args))
+        :else (guided)))))

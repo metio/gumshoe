@@ -26,17 +26,24 @@
   ["NamespaceFinalizersRemaining" "NamespaceContentRemaining"])
 
 (defn- condition
+  "A namespace condition of type, status True unless given, with a message
+   unless nil is given."
   ([type] (condition type "True"))
   ([type status] (condition type status (str type " message")))
   ([type status message]
    (cond-> {:type type :status status :reason "Reason" :lastTransitionTime "2026-11-01T00:00:00Z"}
      message (assoc :message message))))
 
-(defn- terminating [deleted & conditions]
+(defn- terminating
+  "A terminating namespace deleted at deleted (nil for no deletion
+   timestamp) holding conditions."
+  [deleted & conditions]
   {:metadata (cond-> {:name "gone"} deleted (assoc :deletionTimestamp deleted))
    :status {:phase "Terminating" :conditions (vec conditions)}})
 
-(defn- stuck [now & namespaces]
+(defn- stuck
+  "The findings of the stuck-namespace check over namespaces at now."
+  [now & namespaces]
   (vec (namespaces/detect-stuck-namespaces {:now now "namespaces" {:items (vec namespaces)}})))
 
 (deftest the-check-covers-every-condition-the-controller-writes
@@ -109,7 +116,7 @@
         [finding] (stuck now (terminating fresh (condition "NamespaceDeletionContentFailure" "True" hostile)))]
     (doseq [text [(:message finding) (:hint finding)]]
       (is (not (re-find #"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]" text)) text))
-    (is (= "pods \"x\" is forbidden:denied by webhook link" (:message finding)))))
+    (is (= "pods \"x\" is forbidden:denied by\\u202E webhook\\u0007link" (:message finding)))))
 
 (deftest a-long-message-is-bounded
   (let [long-message (apply str "Failed to delete all resource types: " (repeat 2000 "x"))
@@ -158,7 +165,10 @@
 
 ;; --- no deletion condition holds ------------------------------------------------------
 
-(defn- with-finalizers [namespace spec-finalizers meta-finalizers]
+(defn- with-finalizers
+  "namespace with the spec and metadata finalizers given, a nil list left
+   out."
+  [namespace spec-finalizers meta-finalizers]
   (cond-> namespace
     spec-finalizers (assoc-in [:spec :finalizers] spec-finalizers)
     meta-finalizers (assoc-in [:metadata :finalizers] meta-finalizers)))

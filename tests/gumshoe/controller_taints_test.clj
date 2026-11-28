@@ -5,14 +5,14 @@
   "nodes/remove_taint never offers a taint the node lifecycle controller
    owns, and refuses one named on the command line with what removes it for
    good."
-  (:require [cheshire.core :as json]
+  (:require [briko.text :as text]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.flow :as flow]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.stdout :as stdout]
             [gumshoe.taints :as taints]
             [gumshoe.testing.commands :as commands]))
 
@@ -57,7 +57,7 @@
                     kubectl/current-cluster (constantly "cluster")
                     flow/change! (fn [config] (reset! seen config) true)]
         (let [result (binding [*out* out *err* out] ((:action config) opts {}))]
-          {:result result :change @seen :out (stdout/strip-colors (str out))})))))
+          {:result result :change @seen :out (text/strip-escapes (str out))})))))
 
 (deftest a-named-controller-taint-is-refused-with-the-remedy
   (let [{:keys [result change out]} (run-book [cordoned] {:node "n1" :taint "node.kubernetes.io/unschedulable:NoSchedule"})]

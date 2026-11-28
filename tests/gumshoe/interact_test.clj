@@ -2,7 +2,9 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.interact-test
-  (:require [clojure.string :as str]
+  (:require [briko.terminal.fake :as fake]
+            [briko.text :as text]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.command :as command]
             [gumshoe.config :as config]
@@ -10,6 +12,7 @@
             [gumshoe.interact :as interact]
             [gumshoe.outcome :as outcome]
             [gumshoe.shell :as shell]
+            [gumshoe.stdout :as stdout]
             [gumshoe.ui :as ui]))
 
 (deftest valid-choice-test
@@ -158,11 +161,11 @@
                                  :confirm-options? (when backend options?)
                                  nil))
                   command/installed? (fn [tool] (and gum? (= "gum" tool)))
-                  shell/run-with-output (fn [& args] (swap! gum-calls conj (vec args)) gum-exit)
-                  interact/attended? (constantly attended?)]
+                  shell/run-with-output (fn [& args] (swap! gum-calls conj (vec args)) gum-exit)]
       (binding [*err* err
                 outcome/*record* record]
-        (let [approved (with-in-str (or typed "") (interact/confirm! request))]
+        (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin attended? :stderr attended?}})
+                         (with-in-str (or typed "") (interact/confirm! request)))]
           {:approved approved
            :backend @backend-calls
            :gum @gum-calls
@@ -198,16 +201,20 @@
     (testing (pr-str action)
       (is (nil? (interact/consequence-label {:action action :items ["x"]}))))))
 
-(deftest the-consequence-label-strips-control-characters
+(deftest the-consequence-label-shows-control-characters-as-escapes
   (testing "terminal escapes are removed"
     (is (= "Yes, delete everything" (interact/consequence-label {:action "delete \u001b[31meverything\u001b[0m"})))
     (is (= "Yes, delete rows" (interact/consequence-label {:action "delete \u001b]0;pwned\u0007rows"}))))
-  (testing "line breaks, tabs, NUL, DEL and bidi overrides become single spaces"
-    (is (= "Yes, delete a b c d e f"
-           (interact/consequence-label {:action "delete a\nb\r\nc\td\u0000e\u007ff"})))
-    (is (= "Yes, delete gnp. exe" (interact/consequence-label {:action "delete gnp.‮exe"}))
-        "a right-to-left override is not kept to reorder the label")
-    (is (= "Yes, delete x y" (interact/consequence-label {:action "delete x y​"})))))
+  (testing "line breaks and tabs become single spaces"
+    (is (= "Yes, delete a b c d"
+           (interact/consequence-label {:action "delete a\nb\r\nc\td"}))))
+  (testing "NUL, DEL, bidi overrides and zero-width characters are shown as escapes"
+    (is (= "Yes, delete d\\u0000e\\u007Ff"
+           (interact/consequence-label {:action "delete d\u0000e\u007ff"})))
+    (is (= "Yes, delete gnp.\\u202Eexe" (interact/consequence-label {:action "delete gnp.‮exe"}))
+        "a right-to-left override is seen instead of reordering the label")
+    (is (= "Yes, delete x y\\u200B" (interact/consequence-label {:action "delete x y​"}))
+        "a zero-width space cannot make one action pass for another")))
 
 (deftest a-long-action-is-cut-short-in-the-label
   (let [label (interact/consequence-label {:action (apply str "delete " (repeat 200 "x")) :items ["a" "b" "c"]})]
@@ -216,8 +223,8 @@
     (is (<= (count label) (+ (count "Yes, ") 72 (count " (3 items)"))))))
 
 (deftest printable-leaves-ordinary-text-alone
-  (is (= "delete the fdb rows naming a VTEP - frames stop" (interact/printable "delete the fdb rows naming a VTEP - frames stop")))
-  (is (= "Löschen: ümlaut ✓" (interact/printable "Löschen: ümlaut ✓"))))
+  (is (= "delete the fdb rows naming a VTEP - frames stop" (text/printable "delete the fdb rows naming a VTEP - frames stop")))
+  (is (= "Löschen: ümlaut ✓" (text/printable "Löschen: ümlaut ✓"))))
 
 (deftest by-default-a-destructive-action-asks-for-the-typed-word-whatever-the-backend
   (doseq [[setting what] [[nil "unset"] [:typed ":typed"] ["picker" "a string"] [true "true"]]
@@ -368,8 +375,9 @@
       (is (= [{:label "confirm: delete 34 fdb rows" :value verdict}]
              (:selections (ask-with (merge {:request fdb-delete} opts))))))))
 
-(deftest only-a-terminal-device-counts-as-attended
-  (doseq [target ["/dev/pts/3" "/dev/tty1" "/dev/ttys004" "/dev/console"]]
-    (is (true? (interact/terminal-device? target)) target))
-  (doseq [target ["/dev/null" "/dev/zero" "pipe:[123456]" "socket:[42]" "/home/op/answers.txt" "" nil]]
-    (is (false? (interact/terminal-device? target)) (pr-str target))))
+(deftest only-a-terminal-on-stdin-and-stderr-counts-as-attended
+  (let [attended? (fn [tty] (stdout/with-terminal (fake/terminal {:tty tty}) (#'interact/attended?)))]
+    (is (true? (attended? {:stdin true :stderr true})))
+    (is (false? (attended? {:stdin true :stderr false})) "a redirected stderr cannot draw a picker")
+    (is (false? (attended? {:stdin false :stderr true})) "answers piped in are not an operator")
+    (is (false? (attended? {})))))
