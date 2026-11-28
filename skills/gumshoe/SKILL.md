@@ -922,6 +922,10 @@ mostly data:
   A delete beside `:confirm {:destructive? false}` is refused in the words
   `normalize` uses, unless the change opts out with `:destructive`; a
   compiled delete carries the destructive mark, an opted-out one none.
+  `[:kubectl :delete {:cascade :orphan}]` (or `:foreground`, `:background`)
+  passes kubectl's `--cascade`; an orphan delete leaves the dependents
+  running, such as a Deployment's pods through a cutover, and stays
+  destructive. Any other `:cascade` is refused at `[:effect i 2 :cascade]`.
   Opting out of any of these takes `:opt-out {<safeguard> "why"}`; strict
   reads have no opt-out. Logic beyond the vocabulary is a library function
   registered with `gumshoe.dsl.registry/register!` under a keyword and its

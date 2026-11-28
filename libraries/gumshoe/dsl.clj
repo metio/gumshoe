@@ -149,6 +149,12 @@
      [:kubectl :annotate {:annotations {\"key\" expr} :overwrite true}]
                                   a nil value removes the annotation
      [:kubectl :delete]           destructive; does not wait, the post-check does
+     [:kubectl :delete {:cascade :orphan}]
+                                  names kubectl's --cascade: :background,
+                                  :foreground or :orphan; absent leaves
+                                  kubectl's default (background). An orphan
+                                  delete leaves the dependents running, such
+                                  as a Deployment's pods through a cutover
 
    [:effect <op> arg ..] names an effect type a library registered with
    gumshoe.effect/register-effect-type!, such as one writing a file or a
@@ -723,7 +729,7 @@
   {:patch #{:merge :resource}
    :scale #{:replicas}
    :annotate #{:annotations :overwrite}
-   :delete #{}})
+   :delete #{:cascade}})
 
 (def ^:private destructive-verbs #{:delete})
 
@@ -855,11 +861,17 @@
                                        (for [[k f] values :let [v (f env)]]
                                          (if (nil? v) (str k "-") (str k "=" v)))
                                        (when (:overwrite opts) ["--overwrite"]))))))
-        :delete (fn [env]
-                  (let [{:keys [type namespace name]} (ref env)]
-                    (deletes/effect (context env)
-                                    (cond-> {:type type :name name} namespace (assoc :namespace namespace))
-                                    {:wait false})))))))
+        :delete (let [cascade (:cascade opts)
+                      _ (when (and (contains? opts :cascade) (not (contains? deletes/cascades cascade)))
+                          (invalid! (conj path 2 :cascade)
+                                    (format "%s is no cascade mode - a :delete's :cascade is one of %s"
+                                            (pr-str cascade) (known-words deletes/cascades))))
+                      options (cond-> {:wait false} cascade (assoc :cascade cascade))]
+                  (fn [env]
+                    (let [{:keys [type namespace name]} (ref env)]
+                      (deletes/effect (context env)
+                                      (cond-> {:type type :name name} namespace (assoc :namespace namespace))
+                                      options))))))))
 
 ;; --- the state -----------------------------------------------------------------------
 

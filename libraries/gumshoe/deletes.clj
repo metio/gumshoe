@@ -66,7 +66,9 @@
    refused, so a new kind of flag joins here, in one reviewed place."
   ["--request-timeout=" "--timeout=" "--grace-period="])
 
-(def ^:private cascades #{:background :foreground :orphan})
+(def cascades
+  "The modes :cascade may name, each passed as --cascade=<mode>."
+  #{:background :foreground :orphan})
 
 (defn- refuse!
   [message data]

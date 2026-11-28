@@ -153,6 +153,18 @@
    ["a delete does not wait"
     deleting
     #(= [[:kubectl "ctx" "--namespace=batch" "delete" "cronjobs" "nightly" "--ignore-not-found" "--interactive=false" "--wait=false"]] ((:effect %) ctx))]
+   ["a delete names its cascade mode as kubectl's --cascade"
+    (assoc deleting :effect [[:kubectl :delete {:cascade :orphan}]])
+    #(= [[:kubectl "ctx" "--namespace=batch" "delete" "cronjobs" "nightly" "--ignore-not-found" "--interactive=false" "--cascade=orphan" "--wait=false"]] ((:effect %) ctx))]
+   ["a foreground delete waits for nothing itself; the post-check does"
+    (assoc deleting :effect [[:kubectl :delete {:cascade :foreground}]])
+    #(= [[:kubectl "ctx" "--namespace=batch" "delete" "cronjobs" "nightly" "--ignore-not-found" "--interactive=false" "--cascade=foreground" "--wait=false"]] ((:effect %) ctx))]
+   ["a background delete states the mode kubectl defaults to"
+    (assoc deleting :effect [[:kubectl :delete {:cascade :background}]])
+    #(= [[:kubectl "ctx" "--namespace=batch" "delete" "cronjobs" "nightly" "--ignore-not-found" "--interactive=false" "--cascade=background" "--wait=false"]] ((:effect %) ctx))]
+   ["an orphan delete is destructive like any other"
+    (assoc deleting :effect [[:kubectl :delete {:cascade :orphan}]])
+    #(true? (get-in % [:confirm :destructive?]))]
    ["several effects run in order as one plan"
     (assoc base :effect [[:kubectl :annotate {:annotations {"a" "1"}}] [:kubectl :scale {:replicas 0}]])
     #(= 2 (count ((:effect %) ctx)))]
@@ -302,6 +314,10 @@
    [(assoc base :effect [[:kubectl :annotate {:annotations {"a" "1"} :overwrite "yes"}]]) [:effect 0 2 :overwrite] "true or false"]
    [(assoc base :effect [[:kubectl :annotate {:annotations {1 "1"}}]]) [:effect 0 2 :annotations 1] "keyed by"]
    [(assoc base :effect [[:kubectl :delete {} {}]]) [:effect 0] "one map of its options"]
+   [(assoc base :effect [[:kubectl :delete {:cascade :sideways}]]) [:effect 0 2 :cascade] "no cascade mode"]
+   [(assoc base :effect [[:kubectl :delete {:cascade "orphan"}]]) [:effect 0 2 :cascade] "one of :background :foreground :orphan"]
+   [(assoc base :effect [[:kubectl :delete {:cascade nil}]]) [:effect 0 2 :cascade] "no cascade mode"]
+   [(assoc base :effect [[:kubectl :delete {:cascade [:opt :mode]}]]) [:effect 0 2 :cascade] "no cascade mode"]
    [(assoc-in base [:state :wait] 3) [:state :wait] "not a key of the :state"]
    [(update base :state dissoc :holds) [:state :holds] "says what holds"]
    [(update base :state dissoc :says) [:state :says] "non-blank"]

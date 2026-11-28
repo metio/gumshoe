@@ -980,7 +980,10 @@ The vocabulary:
   `[:state]` and `[:absent]`;
 - effects on the picked object: `[:kubectl :patch {:merge {…}}]`,
   `[:kubectl :scale {:replicas e}]`, `[:kubectl :annotate {:annotations
-  {"k" e}}]`, `[:kubectl :delete]`; `[:effect <type> arg …]` for an effect
+  {"k" e}}]`, `[:kubectl :delete]` or `[:kubectl :delete {:cascade
+  :orphan}]` (also `:foreground` or `:background`, passed as kubectl's
+  `--cascade`; an orphan delete leaves the dependents running);
+  `[:effect <type> arg …]` for an effect
   type a library registered (below); and `[:each <read> {…} <effect> …]` on
   every object a read returned (below);
 - `:pin [{:type "type" :namespace e :name e}]`, objects other than the
