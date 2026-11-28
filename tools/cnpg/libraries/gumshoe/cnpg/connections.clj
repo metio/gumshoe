@@ -98,8 +98,7 @@
                               (assoc row :reason :no-primary))))]
       (classify (concurrent/map-all (fn [{:keys [namespace pod reason] :as row}]
                                       (if reason row (assoc row :reading (read namespace pod))))
-                                    (vec targets)
-                                    {:parallelism concurrent/default-parallelism})))))
+                                    (vec targets))))))
 
 (defn collector
   "The evidence collector, for registration through the plugin seam."

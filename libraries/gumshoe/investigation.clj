@@ -286,13 +286,14 @@
 (def ^:private state-file "recordings/last-investigation.edn")
 
 (defn save-trail!
-  "Writes the trail to path in one atomic rename (briko.fs), unsynced, since
-   losing it costs only the resume."
+  "Writes the trail to path as EDN (briko.edn/write-string, so whatever
+   print vars are bound it reads back whole) in one atomic rename
+   (briko.fs), unsynced, since losing it costs only the resume."
   ([trail] (save-trail! state-file trail))
   ([path trail]
    (try
      (fs/create-dirs (fs/parent path))
-     (bfs/atomic-write! (str path) (pr-str {:trail (vec trail)}) {:fsync? false})
+     (bfs/atomic-write! (str path) (edn/write-string {:trail (vec trail)}) {:fsync? false})
      (catch Exception _ nil))))
 
 (defn load-trail

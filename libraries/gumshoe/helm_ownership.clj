@@ -48,7 +48,7 @@
    Collection (read-objects, stamped?, no-stamp-confirmed?) is apart from
    judgement (ownership, the *-results? predicates, the refusals and the
    plans), which is pure, so every branch is tested without a cluster."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.effect :as effect]
@@ -184,24 +184,28 @@
    release-namespace: the managed-by label and both release annotations,
    set in one write."
   [release release-namespace]
-  (json/generate-string
+  (briko-json/write-string
    {:metadata {:labels (sorted-map managed-by-label "Helm")
                :annotations (sorted-map release-name-annotation release
                                         release-namespace-annotation release-namespace)}}))
 
 (def unstamp-patch
   "The JSON merge patch that strips the stamp: a null deletes a key."
-  (json/generate-string
+  (briko-json/write-string
    {:metadata {:labels (sorted-map managed-by-label nil)
                :annotations (sorted-map release-name-annotation nil
                                         release-namespace-annotation nil)}}))
 
 (defn- check-ref!
+  "Throws IllegalArgumentException when ref is not an object a patch can
+   name (ref-problem)."
   [ref]
   (when-let [why (ref-problem ref)]
     (throw (IllegalArgumentException. why))))
 
 (defn- patch-effect
+  "The effect that merge-patches the object ref names on context with the
+   JSON text patch, after checking the ref."
   [context {:keys [type namespace name] :as ref} patch]
   (check-ref! ref)
   (apply effect/kubectl context
@@ -223,6 +227,8 @@
   (patch-effect context ref unstamp-patch))
 
 (defn- foreign!
+  "Throws ::foreign for ref, whose object belongs to another release than
+   release in release-namespace, naming its owner."
   [release release-namespace ref object]
   (throw (ex-info (format "%s belongs to release %s, not %s/%s; refusing to take it"
                           (describe ref) (owner-words object) release-namespace release)

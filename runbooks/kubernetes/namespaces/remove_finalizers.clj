@@ -8,7 +8,7 @@
    left in it, so the book shows the namespace's deletion conditions and the
    objects it still holds, and refuses while objects may remain unless the
    operator passes --orphan-remaining."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [gumshoe.cleanup :as cleanup]
             [gumshoe.effect :as effect]
             [gumshoe.kubectl :as kubectl]
@@ -16,6 +16,7 @@
             [gumshoe.select :as select]))
 
 (defn terminating-namespaces
+  "The namespaces of context stuck in Terminating."
   [context]
   (kubectl/terminating-namespaces (kubectl/get-all context "namespaces")))
 
@@ -30,7 +31,7 @@
     (effect/plan (effect/note (format "namespace %s was not found; nothing is written back" namespace)))
     (let [finalized (kubectl/remove-kubernetes-finalizer resource)
           path (format "/api/v1/namespaces/%s/finalize" namespace)]
-      (effect/plan (effect/kubectl-stdin context (json/encode finalized)
+      (effect/plan (effect/kubectl-stdin context (briko-json/write-string finalized)
                                          "replace" "--raw" path "--filename" "-")))))
 
 (def selection

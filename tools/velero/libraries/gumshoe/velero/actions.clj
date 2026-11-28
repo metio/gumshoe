@@ -15,7 +15,7 @@
    object alone leaves its data in object storage, and the backup sync puts the
    object back."
   (:require [briko.digest :as digest]
-            [cheshire.core :as json]
+            [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.pick :as pick]
@@ -39,16 +39,21 @@
       (first (filter #(= name (kubectl/name-of %)) items)))))
 
 (defn- location-label
+  "The name of the BackupStorageLocation location, else name, else \"the
+   default location\"."
   [location name]
   (or (kubectl/name-of location) name "the default location"))
 
 ;; --- pause and resume ------------------------------------------------------------
 
 (defn paused?
+  "Whether schedule is paused."
   [schedule]
   (true? (-> schedule :spec :paused)))
 
 (defn pause-refusal
+  "Why schedule cannot be paused (wanted true) or resumed (false), or nil
+   when it can: it is gone, or already in the wanted state."
   [schedule wanted]
   (cond
     (nil? schedule) "the Schedule no longer exists"
@@ -56,6 +61,8 @@
     :else nil))
 
 (defn pause-items
+  "What pausing (wanted true) or resuming schedule does, as the lines the
+   operator approves."
   [schedule wanted]
   (let [target (kubectl/namespace-name-of schedule)
         cron (-> schedule :spec :schedule)]
@@ -67,18 +74,25 @@
             " velero schedule unpause --skip-immediately resumes without it")])))
 
 (defn pause-patch
+  "The merge patch, as JSON text, that pauses (wanted true) or resumes a
+   Schedule."
   [wanted]
-  (json/generate-string {:spec {:paused wanted}}))
+  (briko-json/write-string {:spec {:paused wanted}}))
 
 ;; --- backup now ------------------------------------------------------------------
 
 (defn backup-name
+  "The name of a Backup started from schedule at now: the schedule's name
+   and the UTC time to the second."
   [schedule ^java.time.Instant now]
   (str (kubectl/name-of schedule) "-"
        (.format (java.time.format.DateTimeFormatter/ofPattern "yyyyMMddHHmmss")
                 (.atZone now java.time.ZoneOffset/UTC))))
 
 (defn backup-refusal
+  "Why a backup cannot be started from schedule, or nil when it can: it is
+   gone or failed validation, or its storage location among locations does
+   not exist or is not Available."
   [schedule locations]
   (let [wanted (-> schedule :spec :template :storageLocation)
         location (location-for locations wanted)]
@@ -96,11 +110,16 @@
       :else nil)))
 
 (defn- metadata-from
+  "The labels or annotations (key) of schedule's backup template, else
+   those of schedule itself."
   [schedule key]
   (let [template (-> schedule :spec :template :metadata key)]
     (if (some? template) template (-> schedule :metadata key))))
 
 (defn backup-manifest
+  "The Backup named name that schedule's template makes, labelled as one of
+   the schedule's backups and carrying its annotations except kubectl's
+   last-applied configuration."
   [schedule name]
   (let [labels (assoc (or (metadata-from schedule :labels) {}) (keyword schedule-name-label) (kubectl/name-of schedule))
         annotations (dissoc (or (metadata-from schedule :annotations) {})
@@ -112,6 +131,8 @@
      :spec (or (-> schedule :spec :template) {})}))
 
 (defn backup-items
+  "What starting the backup name from schedule does, as the lines the
+   operator approves."
   [schedule name]
   (let [template (-> schedule :spec :template)
         namespaces (:includedNamespaces template)]
@@ -123,6 +144,7 @@
              schedule-name-label (kubectl/name-of schedule) (or (:ttl template) "the default TTL"))]))
 
 (defn backup-completed?
+  "Whether backup completed."
   [backup]
   (= "Completed" (-> backup :status :phase)))
 
@@ -140,6 +162,9 @@
 ;; --- delete ----------------------------------------------------------------------
 
 (defn delete-refusal
+  "Why backup cannot be deleted, or nil when it can: it is gone, being
+   deleted or still running, or its storage location among locations does
+   not exist, is read-only or is not Available."
   [backup locations]
   (let [phase (-> backup :status :phase)
         name (-> backup :spec :storageLocation)
@@ -157,6 +182,8 @@
       :else nil)))
 
 (defn delete-items
+  "What deleting backup does, its Restores among restores included, as the
+   lines the operator approves."
   [backup restores]
   (let [name (kubectl/name-of backup)
         restored (filter #(= name (-> % :spec :backupName)) (kubectl/items-of restores))]
@@ -175,6 +202,8 @@
     (str (subs name 0 57) (subs (digest/sha256-hex name) 0 6))))
 
 (defn delete-request-manifest
+  "The DeleteBackupRequest that asks Velero to delete backup, labelled with
+   its name and uid."
   [backup]
   {:apiVersion "velero.io/v1"
    :kind "DeleteBackupRequest"
@@ -194,5 +223,6 @@
          (str "the DeleteBackupRequest failed: " (str/join "; " errors)))))
 
 (defn to-json
+  "manifest as JSON text."
   [manifest]
-  (json/generate-string manifest))
+  (briko-json/write-string manifest))

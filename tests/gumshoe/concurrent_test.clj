@@ -40,17 +40,55 @@
     (is (= [[false nil nil] [false nil nil]]
            (concurrent/all (repeat 2 (fn [] [kubectl/*strict-reads* kubectl/*read-cache* mutation/*phase*])))))))
 
-(deftest a-failure-is-rethrown-as-thrown-after-every-thunk-settled
+(deftest a-failure-is-rethrown-as-thrown-after-every-thunk-in-flight-settled
   (let [finished (atom false)
+        started (CountDownLatch. 1)
         thrown (try
-                 (concurrent/all [#(throw (ex-info "kubectl get did not answer" {::kubectl/unread true}))
-                                  #(do (Thread/sleep 100) (reset! finished true))])
+                 (concurrent/all [#(do (.await started 5 TimeUnit/SECONDS)
+                                       (throw (ex-info "kubectl get did not answer" {::kubectl/unread true})))
+                                  #(do (.countDown started) (Thread/sleep 100) (reset! finished true))])
                  nil
                  (catch clojure.lang.ExceptionInfo e e))]
     (is (= "kubectl get did not answer" (ex-message thrown)))
     (is (::kubectl/unread (ex-data thrown)) "the ex-data a caller dispatches on survives")
-    (is (true? @finished) "the slower thunk finished before the call returned"))
+    (is (true? @finished) "the slower thunk, started before the failure, finished before the call returned"))
   (testing "the first failure in the order given wins"
     (is (= "first" (try (concurrent/all [#(do (Thread/sleep 50) (throw (ex-info "first" {})))
                                          #(throw (ex-info "second" {}))])
                         (catch clojure.lang.ExceptionInfo e (ex-message e)))))))
+
+(deftest at-most-the-default-bound-runs-at-once
+  (let [running (atom 0)
+        peak (atom 0)
+        thunk (fn []
+                (swap! peak max (swap! running inc))
+                (Thread/sleep 20)
+                (swap! running dec))]
+    (concurrent/all (repeat (+ 3 concurrent/default-parallelism) thunk))
+    (is (<= 2 @peak concurrent/default-parallelism))))
+
+(deftest no-thunk-starts-after-a-failure
+  (let [started (atom [])
+        thunk (fn [n] (fn [] (swap! started conj n) (when (= 0 n) (throw (ex-info "first" {})))))]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"first"
+                          (concurrent/all (map thunk (range 5)) {:parallelism 1})))
+    (is (= [0] @started))))
+
+(deftest a-bound-that-is-no-positive-integer-is-refused
+  (doseq [bound [0 -1 1.5 "2"]]
+    (is (thrown? clojure.lang.ExceptionInfo (concurrent/all [#(do 1) #(do 2)] {:parallelism bound}))
+        (pr-str bound))))
+
+(deftest an-interrupted-caller-keeps-its-interrupt-flag
+  (let [outcome (promise)
+        caller (Thread. ^Runnable
+                (fn []
+                  (deliver outcome
+                           (try (concurrent/all [#(Thread/sleep 10000) #(Thread/sleep 10000)])
+                                :returned
+                                (catch InterruptedException _
+                                  (.isInterrupted (Thread/currentThread)))))))]
+    (.start caller)
+    (Thread/sleep 200)
+    (.interrupt caller)
+    (is (true? (deref outcome 5000 :hung)))))

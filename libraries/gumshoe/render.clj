@@ -16,7 +16,8 @@
    With :color? false an outcome is drawn with its :plain glyph where the
    theme gives one, so a theme whose glyphs differ only by colour still tells
    success from failure in a log file."
-  (:require [briko.json :as briko-json]
+  (:require [briko.edn :as briko-edn]
+            [briko.json :as briko-json]
             [briko.text :as text]
             [clojure.string :as str]
             [gumshoe.theme :as theme]))
@@ -265,10 +266,14 @@
    those back. Data without a hidden code point prints exactly as pr-str prints
    it."
   [data]
-  (let [printed (pr-str data)]
-    (if (re-find hidden-in-text printed)
-      (edn-escaped (pr-str (edn-name-safe data)))
-      printed)))
+  (try
+    (briko-edn/write-string data)
+    (catch clojure.lang.ExceptionInfo e
+      (when-not (briko-edn/refusal? e) (throw e))
+      (let [printed (pr-str data)]
+        (if (re-find hidden-in-text printed)
+          (edn-escaped (pr-str (edn-name-safe data)))
+          printed)))))
 
 (defn live-line
   "The one line a live task list repaints, from the rows it has not printed

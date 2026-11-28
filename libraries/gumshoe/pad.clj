@@ -6,9 +6,8 @@
    These are the building blocks the built-in summary providers use (see
    gumshoe.summary) - the clipboard provider pastes the Markdown, the HedgeDoc
    provider posts it as a note."
-  (:require [babashka.http-client :as http]
-            [clojure.string :as str]
-            [gumshoe.offline :as offline]))
+  (:require [clojure.string :as str]
+            [gumshoe.http :as http]))
 
 (def ^:private severity-order {:critical 0 :warning 1 :info 2})
 (def ^:private severity-icon {:critical "🔥" :warning "🔶" :info "💡"})
@@ -43,18 +42,21 @@
 (defn create-note!
   "Creates a HedgeDoc note from Markdown and returns its URL, or nil. HedgeDoc's
    POST /new answers 302 to the new note, so the redirect is read rather than
-   followed. Never throws."
-  [hedgedoc-url markdown]
-  (offline/check! ["POST" (str hedgedoc-url "/new")])
-  (try
-    (let [response (http/post (str hedgedoc-url "/new")
-                              {:headers {"Content-Type" "text/markdown"}
-                               :body markdown
-                               :throw false
-                               :follow-redirects :never
-                               :timeout 10000})
-          location (or (get-in response [:headers "location"])
-                       (get-in response [:headers "Location"]))]
-      (when-not (str/blank? (str location))
-        (if (str/starts-with? location "http") location (str hedgedoc-url location))))
-    (catch Exception _ nil)))
+   followed. The post goes through gumshoe.http, so briko.http's rules hold
+   (https, or plain http to a loopback host only); opts takes :transport, a
+   briko.http Transport carrying it instead of the JDK's client. Never throws,
+   except inside gumshoe.offline/forbidding, where it refuses before it
+   connects."
+  ([hedgedoc-url markdown] (create-note! hedgedoc-url markdown {}))
+  ([hedgedoc-url markdown {:keys [transport]}]
+   (let [response (http/request :post (str hedgedoc-url "/new")
+                                (cond-> {:headers {"Content-Type" "text/markdown"}
+                                         :body markdown
+                                         :max-redirects 0
+                                         :keep-headers? true
+                                         :timeout-ms 10000
+                                         :deadline-ms 10000}
+                                  transport (assoc :transport transport)))
+         location (first (get-in response [:headers "location"]))]
+     (when-not (str/blank? (str location))
+       (if (str/starts-with? location "http") location (str hedgedoc-url location))))))

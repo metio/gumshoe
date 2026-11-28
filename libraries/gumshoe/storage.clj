@@ -10,7 +10,7 @@
    <keyword>}, a claim's step also naming its :claim. The steps are data, so
    the same vector gives the plan to run or rehearse and, once a run stopped
    after some of its effects, says what it left behind (see `progress`)."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [clojure.string :as str]
             [gumshoe.claims :as claims]
             [gumshoe.deletes :as deletes]
@@ -227,6 +227,7 @@
      :stopped (first rest)}))
 
 (defn- listed
+  "The claims as indented lines."
   [claims]
   (map #(str "  " %) claims))
 
@@ -301,10 +302,13 @@
   ((juxt :type :status :lastTransitionTime) condition))
 
 (defn- one-line
+  "text with every run of whitespace collapsed into one space, trimmed."
   [text]
   (str/trim (str/replace (str text) #"\s+" " ")))
 
 (defn- condition-text
+  "A condition as its type, followed by its message on one line when it has
+   one."
   [{:keys [type message]}]
   (str type (when-not (str/blank? (str message)) (str ": " (one-line message)))))
 
@@ -475,7 +479,7 @@
   [context statefulset template-name capacity plan]
   (let [namespace (kubectl/namespace-of statefulset)
         name (kubectl/name-of statefulset)
-        manifest (json/encode (recreate-manifest statefulset template-name capacity))]
+        manifest (briko-json/write-string (recreate-manifest statefulset template-name capacity))]
     (conj (resize-claim-steps context namespace plan capacity)
           {:stage :delete
            :effect (deletes/effect context {:type "statefulset" :namespace namespace :name name}
@@ -504,6 +508,8 @@
                 :unread)))))
 
 (defn- reapply-lines
+  "The lines of a kubectl apply command, with manifest as its here-
+   document, that recreate the object on context by hand."
   [context manifest]
   [(format "  kubectl --context=%s apply --filename - <<'EOF'" context)
    (str "  " manifest)
@@ -605,6 +611,8 @@
                                           (statefulset-ready? %))))
 
 (defn- statefulset-state-checks
+  "The post-checks of a StatefulSet recreation: the StatefulSet exists
+   again with the template's new capacity, and every pod of it runs."
   [context namespace name template-name capacity]
   [{:description (format "StatefulSet %s/%s exists again with the new template" namespace name)
     :timeout 60

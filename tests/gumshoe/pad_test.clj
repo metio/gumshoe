@@ -2,7 +2,8 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.pad-test
-  (:require [clojure.string :as str]
+  (:require [briko.http.fake :as fake]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.pad :as pad]))
 
@@ -29,3 +30,26 @@
   (testing "an empty subtitle (no cluster/when) is omitted, not left blank"
     (is (not (str/includes? (pad/findings->markdown "Scan" {} [{:severity :info :detective "x" :component "y" :summary "z"}])
                             "_·")))))
+
+(deftest a-note-is-the-redirect-hedgedoc-answers
+  (testing "a relative location is joined to the HedgeDoc URL, and the redirect is not followed"
+    (let [transport (fake/transport [[[:post "https://pad.example.org/new"]
+                                      {:status 302 :headers {"location" "/abc123"}}]])]
+      (is (= "https://pad.example.org/abc123" (pad/create-note! "https://pad.example.org" "# x" {:transport transport})))
+      (let [[{:keys [headers body]}] (fake/calls transport)]
+        (is (= 1 (count (fake/calls transport))))
+        (is (= "text/markdown" (get headers "Content-Type")))
+        (is (= "# x" (String. ^bytes body "UTF-8"))))))
+  (testing "an absolute location is taken as it is"
+    (is (= "https://pad.example.org/xyz"
+           (pad/create-note! "https://pad.example.org" "# x"
+                             {:transport (fake/transport [[[:post "https://pad.example.org/new"]
+                                                           {:status 302 :headers {"location" "https://pad.example.org/xyz"}}]])}))))
+  (testing "no location, a failed connection and plain http off loopback are nil"
+    (is (nil? (pad/create-note! "https://pad.example.org" "# x"
+                                {:transport (fake/transport [[[:post "https://pad.example.org/new"] {:status 500}]])})))
+    (is (nil? (pad/create-note! "https://pad.example.org" "# x"
+                                {:transport (fake/transport [[[:post "https://pad.example.org/new"] (fake/connect-failed)]])})))
+    (let [transport (fake/transport [[(constantly true) {:status 302 :headers {"location" "/a"}}]])]
+      (is (nil? (pad/create-note! "http://pad.example.org" "# x" {:transport transport})))
+      (is (= [] (fake/calls transport))))))

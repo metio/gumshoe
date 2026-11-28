@@ -4,7 +4,7 @@
 (ns runbooks.grafana.export-dashboard
   "Exports a single dashboard as JSON via Grafana's app-platform API. The
    dashboard model goes to stdout, so it pipes and redirects cleanly."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [gumshoe.grafana :as grafana]
             [gumshoe.inputs :as inputs]
             [gumshoe.interact :as interact]
@@ -36,12 +36,18 @@
   {:installed-tools ["fzf"]})
 
 (defn- resolve-token
+  "The Grafana token: the one given, else the password of the secret found
+   for base-url, else nil."
   [base-url provided]
   (or provided
       (when-let [secret (secrets/find-path base-url)]
         (secrets/password secret))))
 
 (defn- export-dashboard
+  "Prints the spec of the dashboard the operator picks, a folder first and
+   then a dashboard in it, as pretty JSON. false with an error when there is
+   no token, the token cannot list folders, nothing is picked or the
+   dashboard cannot be fetched."
   [opts _ctx]
   (let [base-url (:grafana opts)
         namespace (:namespace opts)
@@ -68,7 +74,7 @@
               (let [resource (grafana/dashboard base-url token namespace (grafana/uid-of dashboard))]
                 (if (nil? resource)
                   (do (stdout/error (format "could not fetch dashboard %s" (grafana/uid-of dashboard))) false)
-                  (do (println (json/generate-string (:spec resource) {:pretty true}))
+                  (do (println (briko-json/write-string (:spec resource) {:pretty? true}))
                       (stdout/ok (format "dashboard '%s' exported" dashboard-title))
                       true))))))))))
 

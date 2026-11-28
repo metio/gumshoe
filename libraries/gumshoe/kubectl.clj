@@ -7,8 +7,8 @@
    Functions that talk to a cluster take an explicit context; everything else
    is a pure transformation over already-fetched data, so it stays testable."
   (:require [babashka.fs :as fs]
+            [briko.json :as briko-json]
             [briko.process :as briko]
-            [cheshire.core :as cheshire]
             [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.json :as json]
@@ -25,26 +25,35 @@
   [resource-list]
   (or (:items resource-list) resource-list))
 
-(defn name-of [item] (-> item :metadata :name))
-(defn namespace-of [item] (-> item :metadata :namespace))
+(defn name-of
+  "The name of the object item."
+  [item] (-> item :metadata :name))
+(defn namespace-of
+  "The namespace of the object item, nil for a cluster-scoped one."
+  [item] (-> item :metadata :namespace))
 
 (defn namespace-name-of
+  "The namespace/name of the object item."
   [item]
   (format "%s/%s" (namespace-of item) (name-of item)))
 
 (defn names-of
+  "The names of the items of resource-list, once each, in order."
   [resource-list]
   (vec (distinct (map name-of (items-of resource-list)))))
 
 (defn namespaces-of
+  "The namespaces of the items of resource-list, once each, in order."
   [resource-list]
   (vec (distinct (map namespace-of (items-of resource-list)))))
 
 (defn namespaces-names
+  "The namespace/name of every item of resource-list, once each, in order."
   [resource-list]
   (vec (distinct (map namespace-name-of (items-of resource-list)))))
 
 (defn filter-list
+  "The items of resource-list that satisfy predicate."
   [resource-list predicate]
   (filter predicate (items-of resource-list)))
 
@@ -84,12 +93,15 @@
 
 
 (defn taint->str
+  "A taint as kubectl writes it: key=value:effect, or key:effect without a
+   value."
   [{:keys [key value effect]}]
   (if (str/blank? (str value))
     (format "%s:%s" key effect)
     (format "%s=%s:%s" key value effect)))
 
 (defn taints-of
+  "The taints of node, each as taint->str writes it."
   [node]
   (mapv taint->str (-> node :spec :taints)))
 
@@ -102,14 +114,17 @@
     (str key ":" effect)))
 
 (defn nodes-with-taints
+  "The names of the nodes of nodes-list that carry a taint."
   [nodes-list]
   (names-of (filter-list nodes-list #(seq (-> % :spec :taints)))))
 
 (defn unschedulable-nodes
+  "The names of the nodes of nodes-list that are cordoned."
   [nodes-list]
   (names-of (filter-list nodes-list #(true? (-> % :spec :unschedulable)))))
 
 (defn schedulable-nodes
+  "The names of the nodes of nodes-list that are not cordoned."
   [nodes-list]
   (names-of (filter-list nodes-list #(not (true? (-> % :spec :unschedulable))))))
 
@@ -134,6 +149,7 @@
     (vec (remove claimed (namespaces-names pvcs-list)))))
 
 (defn terminating-namespaces
+  "The names of the namespaces of namespaces-list in phase Terminating."
   [namespaces-list]
   (names-of (filter-list namespaces-list #(= "Terminating" (-> % :status :phase)))))
 
@@ -213,6 +229,8 @@
      :cpu-limit (:cpu limits)}))
 
 (defn pods-with-image-pull-back-off
+  "The namespace/name of every pod of pods-list with a container waiting in
+   ImagePullBackOff."
   [pods-list]
   (namespaces-names
    (filter-list pods-list
@@ -221,10 +239,12 @@
                         (-> pod :status :containerStatuses))))))
 
 (defn daemonset-pod?
+  "Whether a DaemonSet owns pod."
   [pod]
   (boolean (some #(= "DaemonSet" (:kind %)) (-> pod :metadata :ownerReferences))))
 
 (defn mirror-pod?
+  "Whether pod is a mirror pod, the API server's copy of a static pod."
   [pod]
   (contains? (-> pod :metadata :annotations) (keyword "kubernetes.io/config.mirror")))
 
@@ -285,12 +305,16 @@
   nil)
 
 (defn- current-config
+  "The kubeconfig reduced to its current context, credentials redacted
+   (current-config-args): *kubeconfig*'s value when it is bound, else what
+   kubectl prints."
   []
   (if-let [config *kubeconfig*]
     @config
     (parse-json (apply shell/stdout-of current-config-args))))
 
 (defn current-context
+  "The name of the kubeconfig's current context."
   []
   (:current-context (current-config)))
 
@@ -485,7 +509,9 @@
    asks once, short enough that a recovered API is asked again later."
   60000)
 
-(defn- now-ms [] (System/currentTimeMillis))
+(defn- now-ms
+  "The current time in milliseconds since the epoch."
+  [] (System/currentTimeMillis))
 
 (defn- kinds-discovery
   "One `kubectl api-resources` call, as {:kinds .. :complete? .. :at ..},
@@ -504,6 +530,8 @@
      :at (now-ms)}))
 
 (defn- fresh-discovery?
+  "Whether a cached discovery may still be used: a complete one always, an
+   incomplete one until incomplete-discovery-ttl-ms has passed."
   [{:keys [complete? at]}]
   (or complete? (< (- (now-ms) at) incomplete-discovery-ttl-ms)))
 
@@ -686,10 +714,13 @@
   (execute-read (into ["kubectl" (str "--context=" context) request-timeout "get"] args)))
 
 (defn get-all
+  "Every object of type on context across all namespaces, as get-json
+   returns it."
   [context type]
   (get-json context type "--all-namespaces"))
 
 (defn- not-found?
+  "Whether kubectl's stderr err says the object was not found."
   [err]
   (boolean (re-find #"\(NotFound\)" (str err))))
 
@@ -727,6 +758,7 @@
                (not-any? #(some #{wanted} (names %)) (mapcat :resources docs)))))))
 
 (defn- raw-result
+  "The result of reading the API path on context with kubectl get --raw."
   [context path]
   (execute-read ["kubectl" (str "--context=" context) request-timeout "get" "--raw" path]))
 
@@ -832,8 +864,7 @@
   [context covered]
   (when-let [crds (get-all context "customresourcedefinitions")]
     (let [types (status-types crds covered)
-          reads (map vector types (concurrent/map-all #(get-all context %) types
-                                                      {:parallelism concurrent/default-parallelism}))]
+          reads (map vector types (concurrent/map-all #(get-all context %) types))]
       {:items (vec (mapcat (comp :items second) reads))
        :unread (vec (for [[type result] reads :when (nil? result)] type))})))
 
@@ -972,10 +1003,14 @@
   (get-json context type (str "--namespace=" namespace) (str "--selector=" selector)))
 
 (defn get-cluster-resource
+  "The cluster-scoped object of type named name on context, as get-json
+   returns it."
   [context type name]
   (get-json context type name))
 
 (defn get-namespaced-resource
+  "The object of type named name in namespace on context, as read-json
+   returns it."
   [context namespace type name]
   (read-json "kubectl" (str "--context=" context) (str "--namespace=" namespace) request-timeout
              "get" type name "--output=json"))
@@ -1032,6 +1067,7 @@
           {:ok? false :reason (failure (str "the listing of namespace " namespace) listing)})))))
 
 (defn pods-on-node
+  "Every pod scheduled to node on context, as get-json returns it."
   [context node]
   (get-json context "pods" "--all-namespaces" (str "--field-selector=spec.nodeName=" node)))
 
@@ -1072,6 +1108,7 @@
   (concat (-> pod :status :initContainerStatuses) (-> pod :status :containerStatuses)))
 
 (defn container-names
+  "The names of the containers of pod, init containers left out."
   [pod]
   (mapv :name (-> pod :spec :containers)))
 
@@ -1101,7 +1138,7 @@
    one run the same command."
   [namespace type name patch]
   [(str "--namespace=" namespace) "patch" type name "--type=merge"
-   (str "--patch=" (cheshire/generate-string patch))])
+   (str "--patch=" (briko-json/write-string patch))])
 
 (defn patch!
   "Merge-patches a resource. Returns the full process map."
@@ -1109,6 +1146,7 @@
   (apply shell/execute "kubectl" (str "--context=" context) (merge-patch-args namespace type name patch)))
 
 (defn- port-open?
+  "Whether a connection to port on 127.0.0.1 opens."
   [port]
   (try
     (with-open [_socket (java.net.Socket. "127.0.0.1" (int port))]

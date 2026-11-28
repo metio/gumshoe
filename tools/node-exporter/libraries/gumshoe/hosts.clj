@@ -21,7 +21,10 @@
   "The facts read, in the order a row shows them."
   [:cores :memory-bytes :kernel :machine :os :os-version :boot-time :up])
 
-(defn- matchers [base selector]
+(defn- matchers
+  "A PromQL label matcher set joining the base matchers and selector,
+   leaving out whichever is blank."
+  [base selector]
   (str "{" (str/join "," (remove str/blank? [base selector])) "}"))
 
 (defn queries
@@ -60,7 +63,9 @@
                         (cond-> m (and h (not (contains? m h))) (assoc h s))))
             {} series)))
 
-(defn- whole [v] (when (and v (Double/isFinite v)) (long v)))
+(defn- whole
+  "v as a long, or nil when v is nil or not a finite number."
+  [v] (when (and v (Double/isFinite v)) (long v)))
 
 (defn rows
   "One row per host found in any answer, sorted by host. `answers` maps each
@@ -121,5 +126,4 @@
 (defn read!
   "Runs every query of `opts` against the endpoint and returns the answers."
   [ep opts]
-  (into {} (concurrent/map-all (fn [[q promql]] [q (promql/query! ep promql)]) (queries opts)
-                               {:parallelism concurrent/default-parallelism})))
+  (into {} (concurrent/map-all (fn [[q promql]] [q (promql/query! ep promql)]) (queries opts))))

@@ -21,9 +21,8 @@
       :component \"namespace/name\"
       :summary   \"one line of what is wrong\"
       :hint      \"optional: what to do about it\"}"
-  (:require [briko.text :as text]
-            [briko.json :as briko-json]
-            [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
+            [briko.text :as text]
             [clojure.string :as str]
             [clojure.walk :as walk]
             [gumshoe.config :as config]
@@ -604,18 +603,24 @@
                      (str v)))
                  data))
 
+(def ^:private json-report-options
+  "How json-report writes: pretty, as cheshire's default pretty printer
+   lays it out, and with keys that print to the same name (:a beside \"a\")
+   kept, since a book's :extra is the data as collected."
+  {:pretty? true :allow-duplicate-keys? true})
+
 (defn json-report
-  "The machine-readable report as pretty JSON. A value cheshire cannot encode
-   is written as its string form rather than failing the report. Every hidden
-   code point in a string (briko.json/hidden?) is written as \\uXXXX, so text
-   from a cluster reaches a reader whole but never raw."
+  "The machine-readable report as pretty JSON, written by
+   briko.json/write-string, so every hidden code point in a string
+   (briko.json/hidden?) is written as \\uXXXX and text from a cluster
+   reaches a reader whole but never raw. A value JSON cannot encode is
+   written as its string form rather than failing the report."
   [data]
-  (briko-json/escape-hidden
-   (try (json/generate-string data {:pretty true})
-        (catch Exception _
-          (try (json/generate-string (json-safe data) {:pretty true})
-               (catch Exception _
-                 (json/generate-string (json-plain data) {:pretty true})))))))
+  (try (briko-json/write-string data json-report-options)
+       (catch clojure.lang.ExceptionInfo _
+         (try (briko-json/write-string (json-safe data) json-report-options)
+              (catch clojure.lang.ExceptionInfo _
+                (briko-json/write-string (json-plain data) json-report-options))))))
 
 (defn edn-report
   "The machine-readable report as EDN, as prn prints it, with every hidden

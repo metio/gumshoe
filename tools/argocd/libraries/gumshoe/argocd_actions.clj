@@ -7,7 +7,7 @@
    application controller removes once it has compared the Application again;
    a sync is an operation written into the Application, which the controller
    runs and reports in status.operationState."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as briko-json]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.pick :as pick]))
 
@@ -26,15 +26,21 @@
     (str (or (:repoURL source) "its source") "@" (or (not-empty (:targetRevision source)) "HEAD"))))
 
 (defn refresh-pending?
+  "Whether application carries a refresh request the controller has not
+   taken yet."
   [application]
   (some? (get-in application [:metadata :annotations (keyword refresh-annotation)])))
 
 (defn- operation-running?
+  "Whether an operation is requested or running on application."
   [application]
   (or (some? (:operation application))
       (contains? #{"Running" "Terminating"} (-> application :status :operationState :phase))))
 
 (defn refresh-refusal
+  "Why application cannot be refreshed with type, or nil when it can: it is
+   gone, the type is neither normal nor hard, or a refresh is pending
+   already."
   [application type]
   (cond
     (nil? application) "the Application no longer exists"
@@ -43,6 +49,8 @@
     :else nil))
 
 (defn refresh-items
+  "What a refresh of application with type does, as the lines the operator
+   approves."
   [application type]
   [(format "refresh Application %s - the controller compares it with %s again%s"
            (kubectl/namespace-name-of application) (source-of application)
@@ -50,6 +58,7 @@
    "a refresh changes nothing in the cluster; an automated sync may follow when it finds a difference"])
 
 (defn refresh-arg
+  "The annotation argument that requests a refresh of type."
   [type]
   (str refresh-annotation "=" type))
 
@@ -61,6 +70,8 @@
 ;; --- sync ----------------------------------------------------------------------------
 
 (defn sync-refusal
+  "Why application cannot be synced, or nil when it can: it is gone, being
+   deleted, or an operation is running already."
   [application]
   (cond
     (nil? application) "the Application no longer exists"
@@ -71,6 +82,8 @@
     :else nil))
 
 (defn sync-items
+  "What a sync of application does, with or without prune, as the lines the
+   operator approves."
   [application prune?]
   [(format "sync Application %s to %s (currently %s, %s)"
            (kubectl/namespace-name-of application) (source-of application)
@@ -95,7 +108,7 @@
 (defn sync-patch
   "The merge patch that requests a sync carrying token as its request info."
   [initiator prune? token]
-  (json/generate-string {:operation {:initiatedBy {:username initiator}
+  (briko-json/write-string {:operation {:initiatedBy {:username initiator}
                                      :info [{:name request-info :value token}]
                                      :sync (cond-> {:syncStrategy {:hook {}}} prune? (assoc :prune true))}}))
 

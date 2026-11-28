@@ -217,7 +217,7 @@
    to judge (the subject, the pinned object and the subjects) at once into
    its cache. The named :reads of a phase are read at once, too. A :derive
    or :recheck that makes several independent reads issues them together
-   with gumshoe.concurrent/values, whose futures
+   with gumshoe.concurrent/values, whose workers
    carry *phase*, the cache and kubectl/*strict-reads* along.
 
    :items and :effect compute the plan the operator approves - what the
@@ -468,6 +468,8 @@
   false)
 
 (defn fetch-pinned
+  "The object the ref names on context, read as a namespaced or a cluster-
+   scoped resource."
   [context {:keys [type namespace name]}]
   (if namespace
     (kubectl/get-namespaced-resource context namespace type name)
@@ -617,6 +619,8 @@
              (if why (refuse! why) true))))))
 
 (defn- invalid-pick
+  "Why target is no valid pick: the select's own :invalid message, else one
+   naming the label of what it selects."
   [{:keys [invalid]} select target]
   (or invalid (format "the pick %s does not name a %s" (pr-str target) (or (:label select) "subject"))))
 
@@ -962,6 +966,8 @@
     (close [])))
 
 (defn- replay!
+  "Writes the recorded chunks, each [stream text], to *out* or *err* in
+   order, flushing after each."
   [chunks]
   (doseq [[stream text] chunks]
     (let [^java.io.Writer w (if (= :err stream) *err* *out*)]
@@ -1130,11 +1136,14 @@
       :else {:ctx (merge base values)})))
 
 (defn- unread!
+  "Prints that what the change rests on could not be read, and why; false."
   [why]
   (stdout/error (format "could not read what the change rests on - %s" why))
   false)
 
 (defn- offline-reason
+  "Why callback may not read the cluster, for gumshoe.offline/forbidding:
+   it computes the approved plan from the context of the :derive phase."
   [callback]
   (format "%s computes the plan the operator approves, so it reads only the context the :derive phase made - move the read into :reads, :values or :derive" callback))
 
@@ -1456,6 +1465,8 @@
     (str "one " label (when flag (str " (--" (name flag) ", or interactively)")))))
 
 (defn- needs
+  "The lines listing the prerequisites a book needs under a \"Needs:\"
+   heading, or nil when it has none."
   [prerequisites]
   (when-let [lines (seq (prerequisites/summary prerequisites))]
     (concat ["" "Needs:"] (map #(str "  " %) lines))))
