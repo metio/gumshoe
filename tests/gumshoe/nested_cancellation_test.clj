@@ -15,9 +15,13 @@
             [gumshoe.verify :as verify])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
-(defn- now [] (System/currentTimeMillis))
+(defn- now
+  "The current time in milliseconds since the epoch."
+  [] (System/currentTimeMillis))
 
-(defn- unique-key [] (str "nested-cancellation-" (random-uuid)))
+(defn- unique-key
+  "A collector key no other test registers."
+  [] (str "nested-cancellation-" (random-uuid)))
 
 (defn- slow-commands!
   "Runs `sleep 1` count times, logging each finished command with its time."
@@ -26,7 +30,9 @@
     (shell/execute "sleep" "1")
     (swap! log conj [tag i (now)])))
 
-(defn- finished-after [log t]
+(defn- finished-after
+  "The entries of log that finished after the time t."
+  [log t]
   (filterv (fn [[_ _ at]] (> at t)) @log))
 
 (deftest an-abandoned-attempt-stops-the-collector-it-started
