@@ -54,6 +54,7 @@
                    [gumshoe.blind-findings-test]
                    [gumshoe.optional-type-discovery-test]
                    [gumshoe.reads-test]
+                   [gumshoe.reads-all-gone-test]
                    [gumshoe.refusal-polarity-test]
                    [gumshoe.abort-exit-contract-test]
                    [gumshoe.strict-json-test]
@@ -387,6 +388,7 @@
                                                          'gumshoe.blind-findings-test
                                                          'gumshoe.optional-type-discovery-test
                                                          'gumshoe.reads-test
+                                                         'gumshoe.reads-all-gone-test
                                                          'gumshoe.refusal-polarity-test
                                                          'gumshoe.abort-exit-contract-test
                                                          'gumshoe.strict-json-test

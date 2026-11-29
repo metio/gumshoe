@@ -678,7 +678,14 @@ mostly data:
   Only a check whose success is an absence (deleted, gone, nothing left)
   holds on `NotFound`; it confirms the absence with
   `kubectl/confirmed-gone?`, which needs an answer whatever the binding, and
-  declares `:verifies-absence? true`. `(verify/fail-closed-findings checks)`
+  declares `:verifies-absence? true`. Over several named objects (a purge's
+  leftovers) it uses `(reads/all-gone? context refs)`, or the post-check
+  `(reads/all-gone-check context refs)`, which holds only when every read
+  answered and none of them exists; its counterpart `reads/some-exist?`
+  asserts a presence. A read that did not answer satisfies neither, so
+  neither is ever written as the negation of the other; the pure halves
+  over results are `reads/all-absent?` and `reads/some-present?`.
+  `(verify/fail-closed-findings checks)`
   runs checks once against a cluster that does not answer and once against
   one holding nothing, with every captured command answered by a scripted
   runner, and names each

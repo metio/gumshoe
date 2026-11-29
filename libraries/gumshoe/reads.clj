@@ -77,6 +77,7 @@
    kubectl's raw result, so a test can judge every branch without a
    cluster."
   (:require [clojure.string :as str]
+            [gumshoe.concurrent :as concurrent]
             [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.reads.result :as result]))
@@ -104,6 +105,8 @@
 (forward unread-refusal result/unread-refusal)
 (forward refusal-unless-present result/refusal-unless-present)
 (forward refusal-unless-absent result/refusal-unless-absent)
+(forward all-absent? result/all-absent?)
+(forward some-present? result/some-present?)
 
 ;; ---------------------------------------------------------------------------
 ;; classification: pure over kubectl's raw result {:exit :out :err}
@@ -311,3 +314,43 @@
                               (when field-selector [(str "--field-selector=" field-selector)])
                               ["--output=json"]))]
     (classify-list ref result #(kubectl/type-unserved? context type))))
+
+;; ---------------------------------------------------------------------------
+;; several named objects at once
+
+(defn objects
+  "The objects refs name, each read now with object, concurrently, as
+   results in the order of refs. Never throws for a read that did not
+   answer: such a result is :unread. Throws, as object does, for a ref
+   without a type or a name."
+  [context refs]
+  (concurrent/map-all #(object context %) refs))
+
+(defn all-gone?
+  "Whether every object refs name was read now and none exists: true only
+   when every read answered absent, so a read that did not answer leaves it
+   false. The list form of kubectl/confirmed-gone?, and the post-check of a
+   purge whose leftovers are named refs. Holds for no refs. Neither this nor
+   some-exist? holds while any read does not answer; see all-absent?."
+  [context refs]
+  (all-absent? (objects context refs)))
+
+(defn some-exist?
+  "Whether every object refs name was read now and at least one exists. The
+   counterpart of all-gone? for a gate that proceeds on a presence; false
+   while any read does not answer, so (not (all-gone? ..)) is never used in
+   its place. See some-present?."
+  [context refs]
+  (some-present? (objects context refs)))
+
+(defn all-gone-check
+  "The post-check that every object refs name is gone, for a change's
+   :verify: {:description :check :verifies-absence? true}, holding only
+   when every read answered absent. description defaults to the count of
+   objects."
+  ([context refs]
+   (all-gone-check context refs (format "all %d listed object(s) are gone" (count refs))))
+  ([context refs description]
+   {:description description
+    :check #(all-gone? context refs)
+    :verifies-absence? true}))

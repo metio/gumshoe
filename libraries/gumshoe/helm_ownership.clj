@@ -50,7 +50,6 @@
    plans), which is pure, so every branch is tested without a cluster."
   (:require [briko.json :as briko-json]
             [clojure.string :as str]
-            [gumshoe.concurrent :as concurrent]
             [gumshoe.effect :as effect]
             [gumshoe.reads :as reads]))
 
@@ -344,11 +343,11 @@
 ;; collection
 
 (defn read-objects
-  "The objects refs name, read now through gumshoe.reads, concurrently, as
+  "The objects refs name, read now with reads/objects, concurrently, as
    results in the order of refs. Never throws for a read that did not
    answer: such a result is :unread."
   [context refs]
-  (concurrent/all (map (fn [ref] #(reads/object context ref)) refs)))
+  (reads/objects context refs))
 
 (defn stamped?
   "Whether every object refs name exists and carries the stamp of release

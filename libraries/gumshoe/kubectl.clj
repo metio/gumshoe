@@ -1033,7 +1033,8 @@
   "True ONLY when a read answered and found no such object - the fail-safe way
    to verify a deletion. A failed or unreachable read returns false, where the
    plain getters return the same nil for a failure as for NotFound. namespace
-   is nil for a cluster-scoped type."
+   is nil for a cluster-scoped type. For several named objects at once,
+   gumshoe.reads/all-gone?."
   [context namespace type name]
   (= :absent (presence context {:type type :namespace namespace :name name})))
 
@@ -1096,7 +1097,7 @@
    (not confirmed), so a gate built on it stays closed on uncertainty instead of
    treating 'could not read' as 'absent' and acting. Use this instead of
    (not (some pred (get-namespaced ...))) whenever proceeding on an absence would
-   be destructive."
+   be destructive. For a list of named objects, gumshoe.reads/all-gone?."
   [context namespace type pred]
   (let [{:keys [ok? items]} (get-namespaced-result context namespace type)]
     (and ok? (not-any? pred items))))
