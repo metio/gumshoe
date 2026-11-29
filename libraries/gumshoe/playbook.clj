@@ -133,6 +133,7 @@
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
             [gumshoe.stdout :as stdout]
+            [gumshoe.touches :as touches]
             [gumshoe.verify :as verify]))
 
 (defn kind
@@ -206,9 +207,10 @@
    (insert-at anchored extra)))
 
 (defn all-prerequisites
-  "Everything any step needs, and the playbook's own."
+  "Everything any step needs, the permissions its :touches declaration
+   needs included (see gumshoe.touches/checklist), and the playbook's own."
   [{:keys [steps] :as playbook}]
-  (apply prerequisites/union (concat (map :prerequisites steps) [(:prerequisites playbook)])))
+  (apply prerequisites/union (concat (map touches/checklist steps) [(:prerequisites playbook)])))
 
 (def ^:private option-identity [:coerce :alias :default])
 

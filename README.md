@@ -824,7 +824,16 @@ the same machine-enforced contract:
   names its target with `:connect`, which returns the context the callbacks
   and the effect receive and the names the confirmation and the changelog
   show (`gumshoe.ceph/connect`); a debug session that announces nothing sets
-  `:announce? false`. These keys are aliases of one canonical change map,
+  `:announce? false`. A change whose effect patches or deletes a fixed set
+  of objects declares them as data, `:touches {:patch [{:type
+  "persistentvolumeclaims" :name "data"}] :delete [{:type "configmaps"
+  :name "legacy"}]}` (a ref marked `:if-served true` for a type only some
+  clusters serve), and its permission checklist derives from them: each
+  type joins `:kubectl-can-patch` or `:kubectl-can-delete` (or the
+  `-if-served` key) without the spec restating it, in the book, in every
+  playbook that runs it, and in `gumshoe.testing.plan`, which fails a test
+  whose effect patches or deletes an object the declaration leaves out.
+  These keys are aliases of one canonical change map,
   which `gumshoe.change/normalize` builds before the engine runs; a spec
   that names one thing two ways is refused when the book loads (see the
   namespace docstring for the map and the aliases). A spec a playbook shares lives in a

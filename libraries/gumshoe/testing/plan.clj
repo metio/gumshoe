@@ -70,7 +70,18 @@
    operator reads it (\"Deployment shop/web\", \"shop/web\", \"node n1\"),
    and kubectl spells one type many ways (deploy, deployment,
    deployments.apps, Deployment). A ref that no item names is :missing, and
-   the failure lists each one as <type> <namespace>/<name>."
+   the failure lists each one as <type> <namespace>/<name>.
+
+   Declared: a spec that declares :touches (see gumshoe.touches) is also
+   held to its declaration. Each object a `kubectl patch`, `annotate` or
+   `label` effect touches must be declared under :patch, and each object a
+   `kubectl delete` touches under :delete, by name, a type of the same
+   plural and, where the declared ref names one, namespace. An object the
+   declaration leaves out is :undeclared, and the failure lists each one
+   as <verb> <type> <namespace>/<name>, because a permission checklist
+   derived from the declaration would not name its type. A declared object
+   the plan leaves alone is no failure: a change may skip an object that is
+   absent or already done."
   (:require [clj-yaml.core :as yaml]
             [clojure.string :as str]
             [clojure.test :as test]
@@ -80,7 +91,8 @@
             [gumshoe.json :as json]
             [gumshoe.mutation :as mutation]
             [gumshoe.offline :as offline]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.touches :as touch]))
 
 ;; --- what an effect touches ----------------------------------------------------------
 
@@ -303,16 +315,46 @@
   [{:keys [type namespace name]}]
   (if (str/blank? namespace) (str type " " name) (str type " " namespace "/" name)))
 
+(def ^:private declared-verbs
+  "The kubectl verbs whose objects a :touches declaration lists, each with
+   the verb of gumshoe.touches/verbs it lists them under."
+  {"patch" :patch "annotate" :patch "label" :patch "delete" :delete})
+
+(defn declared-verb
+  "Pure: the verb of gumshoe.touches/verbs a :touches declaration lists the
+   objects of effect under, or nil for an effect it does not describe."
+  [[op & args]]
+  (when (= :kubectl op)
+    (get declared-verbs (first (:positionals (parse-kubectl-args (rest args)))))))
+
+(defn undeclared
+  "Pure: the objects plan patches or deletes that declaration, a :touches
+   declaration, does not list under the verb that acts on them, as
+   {:verb :ref}, each once in plan order. touches names what an effect
+   touches before the rules of touched are tried."
+  [declaration plan touches]
+  (into []
+        (comp (mapcat (fn [effect]
+                        (when-let [verb (declared-verb effect)]
+                          (for [ref (:refs (touched effect touches))]
+                            {:verb verb :ref ref}))))
+              (distinct)
+              (remove (fn [{:keys [verb ref]}] (touch/declares? declaration verb ref))))
+        (or (effect/as-plan plan) [])))
+
 (defn coverage
   "Pure: how items cover plan. {:touched [refs, each once, in plan order]
    :missing [the touched refs no item names] :unidentified [effects whose
-   objects cannot be told]}."
-  [items plan touches]
-  (let [results (map #(touched % touches) (or (effect/as-plan plan) []))
-        refs (into [] (comp (mapcat :refs) (distinct)) results)]
-    {:touched refs
-     :missing (vec (remove #(listed? items %) refs))
-     :unidentified (vec (keep :unidentified results))}))
+   objects cannot be told]}, and, given a :touches declaration,
+   :undeclared [{:verb :ref} the plan patches or deletes outside it]."
+  ([items plan touches] (coverage items plan touches nil))
+  ([items plan touches declaration]
+   (let [results (map #(touched % touches) (or (effect/as-plan plan) []))
+         refs (into [] (comp (mapcat :refs) (distinct)) results)]
+     (cond-> {:touched refs
+              :missing (vec (remove #(listed? items %) refs))
+              :unidentified (vec (keep :unidentified results))}
+       (some? declaration) (assoc :undeclared (undeclared declaration plan touches))))))
 
 ;; --- running a spec ------------------------------------------------------------------
 
@@ -338,17 +380,20 @@
 
 (defn failure
   "Pure: why a check result fails, as lines, or nil when it passes."
-  [{:keys [problem missing unidentified]}]
+  [{:keys [problem missing unidentified undeclared]}]
   (cond
     problem [problem]
-    (or (seq missing) (seq unidentified))
+    (or (seq missing) (seq unidentified) (seq undeclared))
     (concat
      (when (seq missing)
        (cons "the effect plan touches objects the dry-run plan (:items) does not list:"
              (map #(str "  " (describe-ref %)) missing)))
      (when (seq unidentified)
        (cons "the effect plan holds effects whose objects cannot be told - name them with :touches:"
-             (map #(str "  " (effect/describe %)) unidentified))))
+             (map #(str "  " (effect/describe %)) unidentified)))
+     (when (seq undeclared)
+       (cons "the effect plan patches or deletes objects the spec's :touches does not declare, so its derived checklist misses them:"
+             (map (fn [{:keys [verb ref]}] (str "  " (name verb) " " (describe-ref ref))) undeclared))))
     :else nil))
 
 (defn check
@@ -360,6 +405,7 @@
    (fn [effect] -> refs or nil).
 
    Returns {:ok? :items :plan :touched :missing :unidentified :failure},
+   with :undeclared when the spec declares :touches,
    or {:ok? false :problem <why> :failure [<why>]} when the pick was
    refused, a read of the :derive phase did not answer, or :items or
    :effect reached outside the process."
@@ -377,7 +423,7 @@
                              (if (and (some? effect) (nil? plan))
                                {:problem (str ":effect returned something that is not a plan: " (pr-str effect))}
                                (merge {:items (vec items) :plan (vec plan)}
-                                      (coverage items plan touches)))))))
+                                      (coverage items plan touches (:touches spec))))))))
         why (failure result)]
     (assoc result :ok? (nil? why) :failure (some-> why vec))))
 
@@ -392,5 +438,5 @@
                                 "the dry-run plan lists every object the effect touches"
                                 (str/join "\n" failure))
                      :expected '(every touched object listed in :items)
-                     :actual (if ok? items (select-keys result [:items :missing :unidentified :problem]))})
+                     :actual (if ok? items (select-keys result [:items :missing :unidentified :undeclared :problem]))})
     result))
