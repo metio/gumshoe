@@ -873,7 +873,11 @@ mostly data:
   appeared after the confirmation refuses the change, a read past `:max`
   (25) refuses it before asking, and an empty read is done. `:pin [{:type
   … :name …}]` pins objects other than the subject, and `:problems` refuses
-  with every message its entries give. `[:effect <type> arg …]` names an
+  with every message its entries give. `[:note "template"]` prints the
+  filled template as a line of the plan and changes nothing: a change
+  whose every effect is a note needs no `:state`, is never skipped as
+  done, and a note stands beside an `:each`, never inside one.
+  `[:effect <type> arg …]` names an
   effect type registered with `gumshoe.effect/register-effect-type!` and
   its `:args` (a file write, a commit), on the subject or inside an
   `:each`; its arguments are expressions that never read, the confirmation

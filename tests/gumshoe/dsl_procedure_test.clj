@@ -314,6 +314,12 @@
         (is (= [":dsl-procedure-test/write-file"] (:outline write)))
         (is (= ["delete each object of :leftovers (at most 25), destructive"] (:outline purge)))
         (is (true? (get-in purge [:confirm :destructive?])))
+        (let [told (-> (procedure dir)
+                       (update :steps conj {:title "tell" :confirm {:action "print the next step"}
+                                            :effect [[:note "merge the release of {target}"]]})
+                       dsl/compile-procedure :steps last)]
+          (is (= ["note: merge the release of {target}"] (:outline told)) "a note step outlines its template")
+          (is (= [] (conformance/contract-problems told))))
         (is (change/destructive-effect? (:effect purge)))
         (doseq [step (:steps p)]
           (is (= step (change/normalize step)) "every step is already canonical")
