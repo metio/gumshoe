@@ -992,8 +992,13 @@ The vocabulary:
   :orphan}]` (also `:foreground` or `:background`, passed as kubectl's
   `--cascade`; an orphan delete leaves the dependents running);
   `[:effect <type> arg …]` for an effect
-  type a library registered (below); and `[:each <read> {…} <effect> …]` on
-  every object a read returned (below);
+  type a library registered (below); `[:note "template"]`, which prints the
+  filled template as a line of the plan, such as what the operator does
+  next, and changes nothing (a change whose every effect is a note needs no
+  `:state`, runs on every run instead of being skipped as done, and stands
+  beside an `:each`, never inside one; `[:effect :note …]` stays refused,
+  since `:note` is built into `gumshoe.effect`); and `[:each <read> {…}
+  <effect> …]` on every object a read returned (below);
 - `:pin [{:type "type" :namespace e :name e}]`, objects other than the
   subject that are read before and after the confirmation and refuse the
   change when one moved or is absent;

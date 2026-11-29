@@ -526,3 +526,88 @@
                 {:keys [ok? unidentified]} (covered dsl objects)]
             (is (false? ok?))
             (is (= [[:dsl-effect-test/untouched "x"]] unidentified))))))))
+
+;; --- notes ---------------------------------------------------------------------------
+
+(def ^:private telling
+  "A change whose whole job is to tell the operator what to do next."
+  {:gumshoe/dsl :v0-experimental
+   :description "Tells the operator how to finish a namespace's migration"
+   :target {:pick :one :label "namespace" :type "namespaces" :flag :namespace
+            :candidates [:call :gumshoe.dsl-effect-test/namespaces [:context]]}
+   :prerequisites {}
+   :confirm {:action "print the next step"}
+   :announce false
+   :effect [[:note "merge the release of {target} into the GitOps repository"]]})
+
+(deftest a-note-compiles-to-a-note-effect-that-needs-no-post-check
+  (let [c (dsl/compile telling)
+        ctx {:context "ctx" :target "shop" :ref {:type "namespaces" :name "shop"}
+             :object (object "namespaces" nil "shop")}]
+    (is (= c (change/normalize c)) "normalize finds nothing to change")
+    (is (= [[:note "merge the release of shop into the GitOps repository"]] ((:effect c) ctx)))
+    (is (= "its effects are notes, which print a line and change nothing" (:no-verify c)))
+    (is (not (contains? c :verify)))
+    (is (not (contains? c :done)) "a note is never skipped as done, so it prints on every run")
+    (is (false? (get-in c [:confirm :destructive?])))
+    (is (not (change/destructive-effect? (:effect c))))
+    (is (= [] (conformance/contract-problems c)))
+    (is (= [] (conformance/guard-problems c)))
+    (is (= {:subject-pin :on :strict-reads :on :post-check :changes-nothing :done :changes-nothing
+            :destructive-confirmation :not-destructive :recovery :not-destructive}
+           (dsl/safeguards-of c)))))
+
+(deftest a-note-beside-a-change-leaves-that-change-its-post-check
+  (with-types
+    (fn []
+      (let [dir (temp-dir)
+            c (dsl/compile (update (write dir) :effect conj [:note "tell {target} the file is there"]))
+            ctx {:context "ctx" :target "shop" :ref {:type "namespaces" :name "shop"} :opts {}
+                 :object (object "namespaces" nil "shop") :dir dir}]
+        (is (= [[:dsl-effect-test/write-file dir "shop.txt" "hello shop"] [:note "tell shop the file is there"]]
+               ((:effect c) ctx)))
+        (is (= ["shop.txt says hello"] (map :description ((:verify c) ctx))))
+        (is (true? (:done c)) "the :state of the write still skips a run that is done")
+        (is (not (contains? c :no-verify)))))))
+
+(deftest a-note-prints-on-every-run-and-changes-nothing
+  (dotimes [_ 2]
+    (let [{:keys [result printed confirmations checks commands]} (run-change telling (cluster))]
+      (is (true? result) printed)
+      (is (str/includes? printed "merge the release of shop into the GitOps repository") printed)
+      (is (= [{:items ["shop"] :destructive? false}] confirmations))
+      (is (empty? checks) "no post-check")
+      (is (empty? commands) "no kubectl call changed anything")
+      (is (not (str/includes? printed "skipped, already done")) printed)))
+  (testing "--dry-run shows the note as the plan's line and asks nothing"
+    (let [{:keys [result printed confirmations]} (run-change telling (cluster) :dry-run? true)]
+      (is (true? result) printed)
+      (is (empty? confirmations))
+      (is (str/includes? printed "merge the release of shop into the GitOps repository") printed))))
+
+(deftest a-malformed-note-is-refused-precisely
+  (doseq [[dsl path words]
+          [[(assoc telling :effect [[:note]]) [:effect 0] "[:note] is no note - a note is [:note \"template\"], one template"]
+           [(assoc telling :effect [[:note "a" "b"]]) [:effect 0] "is no note"]
+           [(assoc telling :effect [[:note 3]]) [:effect 0] "[:note 3] is no note"]
+           [(assoc telling :effect [[:note [:target]]]) [:effect 0] "is no note"]
+           [(assoc telling :effect [[:note ""]]) [:effect 0 1] "template"]
+           [(assoc telling :effect [[:note "tell {nope}"]]) [:effect 0 1] "{nope} names nothing a template reads"]
+           [(assoc telling :effect [[:note "tell {opt.nope}"]]) [:effect 0 1] "names no declared option"]
+           [(assoc telling :effect [[:note "{each.metadata.name}"]]) [:effect 0 1] "{each.metadata.name}"]
+           [(assoc telling :effect [[:effect :note "x"]]) [:effect 0 1] ":note is built into gumshoe.effect"]
+           [(assoc telling :opt-out {:verify "nothing to check"}) [:opt-out :verify] "(its effects are notes, which change nothing)"]
+           [(assoc telling :reads {:cms [:list "configmaps" {:namespace [:target]}]}
+                   :effect [[:each :cms {:state {:holds [:some? [:each :metadata :name]] :says "{each.metadata.name} is told"}}
+                             [:note "tell {each.metadata.name}"]]])
+            [:effect 0 3] "write a [:note ..] beside the :each"]
+           [(assoc telling :effect [[:note "x"] [:kubectl :patch {:merge {:metadata {:labels {"told" "yes"}}}}]]) [:state]
+            "declares no target :state"]]]
+    (let [r (refusal-of dsl)]
+      (is (= path (:path r)) (pr-str (:effect dsl)))
+      (is (str/includes? (str (:message r)) words) (:message r)))))
+
+(deftest note-stays-a-built-in-op-no-registration-takes
+  (is (effect/built-in-op? :note))
+  (is (thrown? clojure.lang.ExceptionInfo
+               (effect/register-effect-type! :note {:perform (constantly true) :describe (constantly "x") :args ["text"]}))))

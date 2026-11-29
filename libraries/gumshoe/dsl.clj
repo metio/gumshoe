@@ -160,6 +160,14 @@
                                   kubectl's default (background). An orphan
                                   delete leaves the dependents running, such
                                   as a Deployment's pods through a cutover
+     [:note \"template\"]          prints the filled template as a line of
+                                  the plan - what the operator does next -
+                                  and changes nothing; a change whose every
+                                  effect is a note needs no :state, is never
+                                  skipped as done and runs with :no-verify.
+                                  It stands beside an :each, never inside
+                                  one, and [:effect :note ..] stays refused,
+                                  since :note is a built-in op
 
    [:effect <op> arg ..] names an effect type a library registered with
    gumshoe.effect/register-effect-type!, such as one writing a file or a
@@ -796,6 +804,10 @@
 
 (def ^:private destructive-verbs #{:delete})
 
+(def ^:private note-no-verify
+  "The :no-verify reason of a change whose every effect is a note."
+  "its effects are notes, which print a line and change nothing")
+
 (defn- namespace-flag
   "The --namespace flag for a ref with a namespace, or nil."
   [{:keys [namespace]}]
@@ -850,6 +862,23 @@
   [form]
   (and (vector? form) (= :effect (first form))))
 
+(defn- note-form?
+  "Whether form is a [:note \"template\"] effect, which prints a line and
+   changes nothing."
+  [form]
+  (and (vector? form) (= :note (first form))))
+
+(defn- note-of
+  "A [:note \"template\"] form at path as (fn [env] -> effect): a
+   gumshoe.effect note of the template filled from place. A note is no
+   registered effect type, so [:effect :note ..] stays refused as a
+   built-in op."
+  [path [_ text & more :as form] place]
+  (when (or (seq more) (not (string? text)))
+    (invalid! path (format "%s is no note - a note is [:note \"template\"], one template" (pr-str form))))
+  (let [t (template (conj path 1) text place)]
+    (fn [env] (effect/note (t env)))))
+
 (defn- form-verb
   "What an effect form does, as the confirmation names it: the kubectl verb,
    or the registered effect type."
@@ -874,7 +903,7 @@
    arguments name."
   [path form place ref]
   (when-not (effect-form? form)
-    (invalid! path (format "%s is no effect - an effect is [:kubectl <verb> {..}] with a verb of %s, [:effect <registered type> arg ..], or [:each <read> {..} <effect> ..]"
+    (invalid! path (format "%s is no effect - an effect is [:kubectl <verb> {..}] with a verb of %s, [:effect <registered type> arg ..], [:note \"template\"], or [:each <read> {..} <effect> ..]"
                            (pr-str form) (known-words (keys verbs)))))
   (if (registered-form? form)
     (registered-effect-of path form place)
@@ -1195,8 +1224,12 @@
         _ (check-keys! (conj path 2) opts #{:state :max} "the options of an :each")
         _ (when (empty? forms)
             (invalid! path "an :each names one or more effects after its read, as [:each :name {..} <effect> ..]"))
-        _ (doseq [[j f] (map-indexed vector forms) :when (each-form? f)]
-            (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects, not with another :each"))
+        _ (doseq [[j f] (map-indexed vector forms)]
+            (cond
+              (each-form? f)
+              (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects, not with another :each")
+              (note-form? f)
+              (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects - write a [:note ..] beside the :each, as an effect of the change")))
         max (if (contains? opts :max)
               (let [m (:max opts)]
                 (when-not (pos-int? m)
@@ -1587,12 +1620,19 @@
                                         effect))
         destructive-effect? (some? destroying)
         parts (vec (map-indexed (fn [i form]
-                                  (if (each-form? form)
+                                  (cond
+                                    (each-form? form)
                                     {:each (each-of [:effect i] form (snapshot-key snapshot-prefix i) (or reads {}) (set (keys values)) scope)}
+                                    (note-form? form)
+                                    {:note (note-of [:effect i] form pure)}
+                                    :else
                                     {:subject (effect-of [:effect i] form pure #(get-in % [:ctx :ref]))}))
                                 effect))
         eaches (vec (keep :each parts))
         subject-effects? (boolean (some :subject parts))
+        ;; a change whose every effect is a note changes nothing, so it has
+        ;; nothing to verify and nothing to skip as done
+        notes-only? (every? :note parts)
         ;; a change acting only through :each judges itself done by its
         ;; objects; one with an effect on the subject needs the :state of it
         done-able? (or (some? state) (and (seq eaches) (not subject-effects?)))
@@ -1614,9 +1654,10 @@
     (doseq [k (keys opt-out) :when (not (used k))]
       (invalid! [:opt-out k] (format "the change opts out of %s, which it does not get%s - drop it"
                                      k (case k
-                                         :verify (if state
-                                                   " (it declares a :state, which is its post-check)"
-                                                   " (it acts only through :each, whose :state is each object's post-check)")
+                                         :verify (cond
+                                                   state " (it declares a :state, which is its post-check)"
+                                                   notes-only? " (its effects are notes, which change nothing)"
+                                                   :else " (it acts only through :each, whose :state is each object's post-check)")
                                          :done " (it declares no :state to skip by)"
                                          :recovery (if destructive? " (it declares a :recovery)" " (it is not destructive)")
                                          :destructive " (it is destructive, or deletes nothing)"))))
@@ -1634,8 +1675,10 @@
                                           (second f))))
           registered? (boolean (seq registered-ops))
           plan-of (fn [ctx] (let [env {:ctx ctx :object (:object ctx)}]
-                              (apply effect/plan (mapcat (fn [{:keys [subject each]}]
-                                                           (if each (each-effects each ctx) [(subject env)]))
+                              (apply effect/plan (mapcat (fn [{:keys [subject each note]}]
+                                                           (cond each (each-effects each ctx)
+                                                                 note [(note env)]
+                                                                 :else [(subject env)]))
                                                          parts))))
           ;; the confirmation lists the subject or the change's own items,
           ;; every object an :each acts on, and what each registered effect
@@ -1683,7 +1726,9 @@
                  ;; engine joins this with every post-check, the subject's too
                  (and done-able? (not (contains? opt-out :done)) (seq eaches))
                  (assoc :done (fn [ctx] (every? #(empty? (acted-on % ctx)) eaches)))
-                 (and (nil? state) (empty? eaches)) (assoc :no-verify (:verify opt-out))
+                 (and (nil? state) (empty? eaches)) (assoc :no-verify (if notes-only?
+                                                                        note-no-verify
+                                                                        (:verify opt-out)))
                  (some? problems) (assoc :problems (problems-of problems scope (state-judged absent? state-pred)))
                  (some? recovery) (assoc :recovery (ctx-template [:recovery] recovery pure)))]
       (when-not (or (nil? announce) (false? announce) (string? announce))
@@ -1703,8 +1748,10 @@
                     :strict-reads :on
                     :post-check (cond state :on
                                       subject-effects? {:off (:verify opt-out)}
+                                      notes-only? :changes-nothing
                                       :else :subject-not-acted-on)
-                    :done (cond (not done-able?) {:off (:verify opt-out)}
+                    :done (cond notes-only? :changes-nothing
+                                (not done-able?) {:off (:verify opt-out)}
                                 (contains? opt-out :done) {:off (:done opt-out)}
                                 :else :on)
                     :destructive-confirmation (cond destructive? :on
@@ -2299,8 +2346,12 @@
                      (str/join ", " (map pr-str names))
                      (get opts :max default-each-max)
                      (if (some destructive-form? forms) ", destructive" "")))
-           (if (registered-form? form)
+           (cond
+             (note-form? form)
+             (format "note: %s" (second form))
+             (registered-form? form)
              (format "%s%s" (pr-str (second form)) (if (destructive-form? form) ", destructive" ""))
+             :else
              (format "%s the %s%s" (name (second form)) label (if (destructive-form? form) ", destructive" "")))))))
 
 (defn- change-step-of
