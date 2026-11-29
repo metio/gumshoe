@@ -36,6 +36,14 @@
    Those findings are notes unless the caller passes :guards :require, as
    gumshoe's own gate does.
 
+   Every object a spec declares under :touches (see gumshoe.touches) must
+   be covered by the checklist that runs the spec: :kubectl-can-patch (or
+   its -if-served key) names the type of each :patch ref, and
+   :kubectl-can-delete the type of each :delete ref, as the plural or as
+   plural.group. The checklist of a playbook step is the playbook's whole
+   checklist, so a playbook assembled without the derived permissions of
+   its steps fails here instead of mid-run.
+
    A declared :pin is called with a synthetic pick in a namespace of its own
    and must return a ref with a :type and a :name, in the picked namespace
    when the ref has one. A library that cannot be required is reported too,
@@ -78,6 +86,7 @@
             [gumshoe.flags :as flags]
             [gumshoe.mutation :as mutation]
             [gumshoe.playbook :as playbook]
+            [gumshoe.touches :as touches]
             [gumshoe.runbook :as runbook]
             [gumshoe.theme :as theme]))
 
@@ -668,6 +677,24 @@
 
           :else nil)))))
 
+(defn permission-problems
+  "What the checklist that runs a spec, as gumshoe.change/normalize maps
+   it, leaves out of its :touches declaration, as messages: each declared
+   object whose type the permission its verb needs does not name (see
+   gumshoe.touches/covers?). checklist is the :prerequisites the book
+   checks before the spec runs, the spec's own when nil. A spec the
+   derivation reached is covered by construction; one whose checklist was
+   assembled from something else - a playbook or dispatcher whose
+   prerequisites leave out what a step declares - would pass its preflight
+   and fail on the object partway through."
+  [spec checklist]
+  (for [{:keys [verb ref]} (touches/uncovered (:touches spec) (or checklist (:prerequisites spec)))
+        :let [needed (touches/permission-key verb ref)
+              always (get-in touches/verbs [verb :always])]]
+    (format "%s %s %s, and the checklist that runs it does not name %s under %s, so a role without the right passes the preflight and fails on it mid-run"
+            ({:patch "patches" :delete "deletes"} verb) (:type ref) (:name ref) (:type ref)
+            (if (= needed always) always (str needed " or " always)))))
+
 (defn- change-step?
   [x]
   (and (map? x) (contains? x :effect) (not (contains? x :pause))))
@@ -677,18 +704,23 @@
    `name`: a playbook's change steps, a dispatcher's routes, a spec itself
    (a map with an :effect, as a playbook tells a change step), or the specs
    among a map's values, such as the :on and :off of a toggle/pair. :select
-   is what picks the spec's subject: its own, else the enclosing one's."
+   is what picks the spec's subject: its own, else the enclosing one's. A
+   playbook's step carries :checklist, the playbook's whole checklist
+   (gumshoe.playbook/all-prerequisites), unless joining it throws, which
+   the book's loading reports."
   [name value select]
   (cond
     (not (map? value)) nil
 
     (contains? value :steps)
-    (let [select (or (:select value) select)]
+    (let [select (or (:select value) select)
+          checklist (try (playbook/all-prerequisites value) (catch clojure.lang.ExceptionInfo _ nil))]
       (for [[i step] (map-indexed vector (:steps value))
             :when (change-step? step)]
-        {:name (str name " step " (inc i) (when (:title step) (str " " (pr-str (:title step)))))
-         :spec step
-         :select (or (:select step) select)}))
+        (cond-> {:name (str name " step " (inc i) (when (:title step) (str " " (pr-str (:title step)))))
+                 :spec step
+                 :select (or (:select step) select)}
+          checklist (assoc :checklist checklist))))
 
     (contains? value :routes)
     (mapcat (fn [[k route]] (specs-in (str name " route " k) (dispatch/playbook-of route) (or (:select value) select)))
@@ -735,17 +767,18 @@
             (sort-by (comp str key) (ns-interns ns)))))
 
 (defn spec-problems
-  "contract-problems and pin-problems of one spec, {:spec :select}, judged
-   on the canonical change map, so an alias and its canonical key get the
-   same findings. A spec gumshoe.change/normalize refuses has that refusal
-   as its one problem."
-  [{:keys [spec select]}]
+  "contract-problems, pin-problems and permission-problems of one spec,
+   {:spec :select :checklist}, judged on the canonical change map, so an
+   alias and its canonical key get the same findings. A spec
+   gumshoe.change/normalize refuses has that refusal as its one problem."
+  [{:keys [spec select checklist]}]
   (let [{:keys [canonical refused]} (try {:canonical (change/normalize spec)}
                                          (catch clojure.lang.ExceptionInfo e
                                            (if (change/invalid? e) {:refused (ex-message e)} (throw e))))]
     (if refused
       [(str "is refused: " refused)]
-      (concat (contract-problems canonical) (pin-problems canonical select)))))
+      (concat (contract-problems canonical) (pin-problems canonical select)
+              (permission-problems canonical checklist)))))
 
 (defn spec-guard-problems
   "guard-problems of one spec, {:spec}, judged on the canonical change map.

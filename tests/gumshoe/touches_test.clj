@@ -235,3 +235,46 @@
   (is (nil? (plan/declared-verb (effect/kubectl "ctx" "cordon" "n1"))))
   (is (nil? (plan/declared-verb (effect/kubectl-stdin "ctx" (json/generate-string {}) "apply" "-f" "-"))))
   (is (nil? (plan/declared-verb (effect/note "nothing")))))
+
+;; --- the checklist covers the declaration --------------------------------------------
+
+(deftest a-checklist-entry-names-a-type-by-its-plural-or-plural-group
+  (is (touches/same-type? "queues" "queues.rabbitmq.com"))
+  (is (touches/same-type? "queues.rabbitmq.com" "queues"))
+  (is (touches/same-type? "queues.rabbitmq.com" "queues.rabbitmq.com"))
+  (is (touches/same-type? "Secrets" "secrets") "kubectl takes a resource in any case")
+  (is (not (touches/same-type? "queues.other.io" "queues.rabbitmq.com")) "two groups are two types")
+  (is (not (touches/same-type? "deployments" "deployments/scale")) "RBAC authorises a subresource apart")
+  (is (touches/same-type? "deployments.apps/scale" "deployments/scale"))
+  (is (not (touches/same-type? "secret" "secrets")) "a singular is no plural"))
+
+(deftest a-checklist-covers-a-ref-under-the-permission-its-verb-needs
+  (let [served {:type "queues.rabbitmq.com" :name "events" :if-served true}
+        claim {:type "persistentvolumeclaims" :name "data"}]
+    (is (touches/covers? {:kubectl-can-patch ["persistentvolumeclaims"]} :patch claim))
+    (is (not (touches/covers? {:kubectl-can-delete ["persistentvolumeclaims"]} :patch claim))
+        "a delete permission does not cover a patch")
+    (is (not (touches/covers? {:kubectl-can-patch-if-served ["persistentvolumeclaims"]} :patch claim))
+        "a check that passes where the type is not served asks less than the ref needs")
+    (is (touches/covers? {:kubectl-can-patch-if-served ["queues"]} :patch served))
+    (is (touches/covers? {:kubectl-can-patch ["queues.rabbitmq.com"]} :patch served)
+        "the unconditional permission asks more, and covers a ref marked :if-served")
+    (is (= [{:verb :delete :ref {:type "configmaps" :namespace "shop" :name "legacy"}}
+            {:verb :patch :ref claim}]
+           (touches/uncovered {:patch [claim served] :delete [{:type "configmaps" :namespace "shop" :name "legacy"}]}
+                              {:kubectl-can-patch ["queues"]})))))
+
+(deftest the-derived-checklist-covers-every-declaration
+  (let [result (tc/quick-check 200
+                               (prop/for-all [d valid-declaration]
+                                 (empty? (touches/uncovered d (touches/prerequisites d))))
+                               :seed 20261129)]
+    (is (:pass? result) (pr-str (:shrunk result)))))
+
+(deftest an-empty-checklist-leaves-every-declared-ref-uncovered
+  (let [result (tc/quick-check 200
+                               (prop/for-all [d valid-declaration]
+                                 (= (reduce + (map count (vals d)))
+                                    (count (touches/uncovered d {}))))
+                               :seed 20261129)]
+    (is (:pass? result) (pr-str (:shrunk result)))))

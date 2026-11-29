@@ -9,7 +9,8 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
             [gumshoe.conformance :as conformance]
-            [gumshoe.flags]))
+            [gumshoe.flags]
+            [gumshoe.playbook :as playbook]))
 
 (def ^:private header
   (str ";; SPDX-FileCopyrightText: The casebook Authors\n"
@@ -490,6 +491,65 @@
                       (conformance/findings-in (assoc (roots root) :spec-contract :advise))))
         (is (= 4 (count (filter #(= :spec-contract (:check %))
                                 (:advisories (conformance/report-in (assoc (roots root) :spec-contract :advise))))))))
+      (finally (fs/delete-tree root)))))
+
+;; --- the checklist that runs a spec covers what it declares -----------------
+
+(def ^:private touching-spec
+  (assoc complete-spec
+         :prerequisites {:installed-tools ["kubectl"]}
+         :touches {:patch [{:type "persistentvolumeclaims" :name "data"}
+                           {:type "queues.rabbitmq.com" :name "events" :if-served true}]
+                   :delete [{:type "configmaps" :name "legacy"}]}))
+
+(deftest a-spec-whose-checklist-derives-from-its-declaration-is-covered
+  (is (empty? (conformance/spec-problems {:spec touching-spec :select nil}))))
+
+(deftest a-checklist-that-leaves-out-a-declared-type-is-a-problem-per-object
+  (is (= ["patches persistentvolumeclaims data, and the checklist that runs it does not name persistentvolumeclaims under :kubectl-can-patch, so a role without the right passes the preflight and fails on it mid-run"
+          "patches queues.rabbitmq.com events, and the checklist that runs it does not name queues.rabbitmq.com under :kubectl-can-patch-if-served or :kubectl-can-patch, so a role without the right passes the preflight and fails on it mid-run"]
+         (conformance/spec-problems {:spec touching-spec :select nil
+                                     :checklist {:kubectl-can-delete ["configmaps"]}}))))
+
+(deftest a-checklist-may-name-a-type-by-its-plural-or-plural-group
+  (is (empty? (conformance/spec-problems {:spec touching-spec :select nil
+                                          :checklist {:kubectl-can-patch ["persistentvolumeclaims" "queues"]
+                                                      :kubectl-can-delete ["configmaps"]}}))
+      "queues covers queues.rabbitmq.com")
+  (is (empty? (conformance/permission-problems
+               {:touches {:patch [{:type "queues" :name "events"}]}}
+               {:kubectl-can-patch ["queues.rabbitmq.com"]}))
+      "queues.rabbitmq.com covers queues")
+  (is (= 1 (count (conformance/permission-problems
+                   {:touches {:patch [{:type "queues.rabbitmq.com" :name "events"}]}}
+                   {:kubectl-can-patch ["queues.example.org"]})))
+      "another group is another type"))
+
+(deftest a-playbook-step-is-judged-against-the-playbook-s-checklist
+  (let [playbook {:prerequisites {:kubectl-can-get ["nodes"]}
+                  :steps [{:pause "a human acts"}
+                          (assoc touching-spec :title "Stamp")]}
+        [step] (conformance/specs-in "pb" playbook nil)]
+    (is (= (playbook/all-prerequisites playbook) (:checklist step)))
+    (is (= ["persistentvolumeclaims"] (get-in step [:checklist :kubectl-can-patch])))
+    (is (empty? (conformance/spec-problems step)))))
+
+(def ^:private touching-library
+  (str header
+       "(ns casebook.touching.steps\n"
+       "  \"A playbook whose step declares the objects it patches.\")\n\n"
+       "(def adopt\n"
+       "  {:select {:mode :one :label \"Namespace\" :flag :namespace :candidates (fn [_] [])}\n"
+       "   :confirm {:action \"adopt a namespace\" :destructive? false}\n"
+       "   :steps [{:title \"Stamp\" :prerequisites {:installed-tools [\"kubectl\"]}\n"
+       "            :touches {:patch [{:type \"persistentvolumeclaims\" :name \"data\"}]}\n"
+       "            :confirm {:action \"stamp the claim\" :destructive? false}\n"
+       "            :effect (fn [_] []) :no-verify \"a test\"}]})\n"))
+
+(deftest a-casebook-step-declaring-its-objects-passes-the-gate
+  (let [root (casebook! {"libraries/casebook/touching/steps.clj" touching-library})]
+    (try
+      (is (empty? (filter #(= :spec-contract (:check %)) (conformance/findings-in (roots root)))))
       (finally (fs/delete-tree root)))))
 
 (def ^:private unguarded-book
