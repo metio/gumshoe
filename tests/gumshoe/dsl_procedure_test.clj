@@ -320,6 +320,19 @@
                        dsl/compile-procedure :steps last)]
           (is (= ["note: merge the release of {target}"] (:outline told)) "a note step outlines its template")
           (is (= [] (conformance/contract-problems told))))
+        (let [ran (-> (procedure dir)
+                      (update :steps conj {:title "maintenance" :confirm {:action "turn maintenance mode on"}
+                                           :prerequisites {:kubectl-can-exec ["pods"]}
+                                           :reads {:web [:list "pods" {:namespace [:target] :selector "app=web"}]}
+                                           :recovery "turn maintenance mode off"
+                                           :opt-out {:verify "the flag lives behind a second exec"}
+                                           :effect [[:kubectl :exec {:pod [:read :web :items 0 :metadata :name]
+                                                                     :namespace [:target] :container "web"
+                                                                     :command ["php" "maintenance.php" "--enable"]}]]})
+                      dsl/compile-procedure :steps last)]
+          (is (= ["exec \"php\" in a pod, destructive"] (:outline ran)) "an exec step outlines its program")
+          (is (true? (get-in ran [:confirm :destructive?])))
+          (is (= [] (conformance/contract-problems ran))))
         (is (change/destructive-effect? (:effect purge)))
         (doseq [step (:steps p)]
           (is (= step (change/normalize step)) "every step is already canonical")

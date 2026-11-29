@@ -991,6 +991,8 @@ The vocabulary:
   {"k" e}}]`, `[:kubectl :delete]` or `[:kubectl :delete {:cascade
   :orphan}]` (also `:foreground` or `:background`, passed as kubectl's
   `--cascade`; an orphan delete leaves the dependents running);
+  `[:kubectl :exec {:pod e :container e :command ["program" e …]}]`, which
+  runs an argv in a named pod (below);
   `[:effect <type> arg …]` for an effect
   type a library registered (below); `[:note "template"]`, which prints the
   filled template as a line of the plan, such as what the operator does
@@ -1011,6 +1013,55 @@ The vocabulary:
   naming the kind (`:predicate`, `:reason`, `:problems`, `:items`,
   `:value`, `:read`, `:candidates` or `:parse`), so a function that reads
   the cluster can only stand where reads stand.
+
+### Running a program in a pod
+
+`[:kubectl :exec {…}]` runs a program inside a running pod, for an action
+that lives behind an application's own CLI, such as Moodle's maintenance
+mode:
+
+```clojure
+{:gumshoe/dsl :v0-experimental
+ :description "Turns Moodle's maintenance mode on"
+ :target {:pick :one :label "namespace" :type "namespaces" :flag :namespace
+          :candidates [:call :my.casebook/moodle-namespaces [:context]]}
+ :prerequisites {:kubectl-can-get ["pods"] :kubectl-can-exec ["pods"]}
+ :reads {:web [:list "pods" {:namespace [:target]
+                             :selector "app.kubernetes.io/component=webworker"
+                             :field-selector "status.phase=Running"}]}
+ :confirm {:action "turn Moodle's maintenance mode on" :destructive? false}
+ :opt-out {:destructive "maintenance mode is a flag the disabling book turns off again"
+           :verify "the flag lives in Moodle's database, which only a second exec could read back"}
+ :effect [[:kubectl :exec {:pod [:read :web :items 0 :metadata :name]
+                           :namespace [:target]
+                           :container "webworker"
+                           :command ["php" "/var/www/html/admin/cli/maintenance.php" "--enable"]}]]}
+```
+
+- The pod is the one the data names, chosen in `:reads` before the
+  confirmation (here the first Running pod the selectors list), and the
+  container is named too, so kubectl's default container decides nothing.
+  The namespace is the subject's unless `:namespace` names it.
+- `:command` is the argv: a literal program string followed by expressions,
+  each passed after `--` as one argument. A program that runs a command
+  line or another program from its arguments (`sh`, `bash`, `env`,
+  `busybox`, …) is refused, so no value the run supplies can become shell
+  syntax.
+- A pod, container or namespace that does not evaluate to a name
+  Kubernetes allows, or an argument that is not a string, refuses the
+  change before the confirmation and again after it. A pod that went away
+  between the confirmation and the exec fails the run.
+- The confirmation and `--dry-run` list the kubectl command.
+- An exec may change anything the program can reach, so it is destructive
+  (a typed yes and a `:recovery`) unless the change says `:destructive?
+  false` with an `:opt-out {:destructive "why"}`.
+- It needs `:prerequisites {:kubectl-can-exec ["pods"]}`, since RBAC grants
+  `create` on `pods/exec` apart from reading pods; compile refuses the
+  change without it.
+- Its post-check is the change's `:state`, as for any effect on the
+  subject. Where the result is visible only behind another exec, say so
+  with `:opt-out {:verify "why"}`.
+- It stands beside an `:each`, never inside one.
 
 ### Acting on each object a read returned
 

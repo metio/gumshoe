@@ -877,6 +877,15 @@ mostly data:
   filled template as a line of the plan and changes nothing: a change
   whose every effect is a note needs no `:state`, is never skipped as
   done, and a note stands beside an `:each`, never inside one.
+  `[:kubectl :exec {:pod e :container e :command ["program" e …]}]` runs
+  an argv in the pod and container the data names (the namespace the
+  subject's unless `:namespace` says): the program is a literal string and
+  never a shell, `env` or `busybox`, the confirmation and `--dry-run` list
+  the kubectl command, a name Kubernetes does not allow or an argument that
+  is no string refuses before and after the confirmation, it is destructive
+  unless `:destructive? false` beside `:opt-out {:destructive "why"}`, needs
+  `:kubectl-can-exec ["pods"]`, and takes a `:state` or `:opt-out {:verify
+  "why"}`; choose the pod in `:reads` with a selected `[:list "pods" …]`.
   `[:effect <type> arg …]` names an
   effect type registered with `gumshoe.effect/register-effect-type!` and
   its `:args` (a file write, a commit), on the subject or inside an

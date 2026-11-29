@@ -160,6 +160,28 @@
                                   kubectl's default (background). An orphan
                                   delete leaves the dependents running, such
                                   as a Deployment's pods through a cutover
+     [:kubectl :exec {:pod expr :container expr :command [\"program\" expr ..]
+                      :namespace expr}]
+                                  runs the argv in the container of the pod
+                                  the data names, in the subject's namespace
+                                  unless :namespace says otherwise; the program
+                                  is a literal string and never one that runs a
+                                  command line (sh, bash, env, ..), so every
+                                  argument reaches it as one argv word. The
+                                  pod, container and namespace must evaluate to
+                                  names Kubernetes allows, every argument to a
+                                  string, or the change is refused before the
+                                  confirmation and after it; the confirmation
+                                  lists the kubectl command. It is destructive
+                                  unless :opt-out {:destructive \"why\"}, needs
+                                  :prerequisites {:kubectl-can-exec [\"pods\"]},
+                                  and its post-check is the :state, or
+                                  :opt-out {:verify \"why\"}. Choose the pod in
+                                  :reads, as [:list \"pods\" {:namespace ..
+                                  :selector .. :field-selector
+                                  \"status.phase=Running\"}], and name it as
+                                  [:read :pods :items 0 :metadata :name]. It
+                                  stands beside an :each, never inside one
      [:note \"template\"]          prints the filled template as a line of
                                   the plan - what the operator does next -
                                   and changes nothing; a change whose every
@@ -800,9 +822,13 @@
   {:patch #{:merge :resource}
    :scale #{:replicas}
    :annotate #{:annotations :overwrite}
-   :delete #{:cascade}})
+   :delete #{:cascade}
+   :exec #{:pod :container :command :namespace}})
 
-(def ^:private destructive-verbs #{:delete})
+(def ^:private destructive-verbs
+  "The kubectl verbs whose effect destroys what it acts on, or, as :exec
+   does, may change anything the program it runs can reach."
+  #{:delete :exec})
 
 (def ^:private note-no-verify
   "The :no-verify reason of a change whose every effect is a note."
@@ -895,6 +921,92 @@
     (registered-form? form) (:destructive? (effect/effect-type (second form)) true)
     (and (vector? form) (= :kubectl (first form))) (contains? destructive-verbs (second form))
     :else false))
+
+(def ^:private command-line-programs
+  "Programs that run a command line given as one string, or another program
+   named in their arguments. An exec names the program it runs and its argv
+   instead, so no word the data supplies can become shell syntax."
+  #{"sh" "bash" "dash" "zsh" "ash" "ksh" "mksh" "fish" "csh" "tcsh" "busybox" "env" "xargs" "nohup" "su" "sudo"})
+
+(def ^:private dns-subdomain
+  "A pod's name as Kubernetes allows it (RFC 1123 subdomain)."
+  #"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
+
+(def ^:private dns-label
+  "A namespace's or container's name as Kubernetes allows it (RFC 1123
+   label)."
+  #"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
+
+(defn exec-form?
+  "Whether an effect form is [:kubectl :exec {..}], which runs a program in
+   a running pod."
+  [form]
+  (and (vector? form) (= :kubectl (first form)) (= :exec (second form))))
+
+(defn- exec-name-problem
+  "Why value, the :k of the exec at path, names no object of the shape
+   pattern allows, or nil when it does. A name kubectl would read as a flag
+   (--kubeconfig=..) never matches."
+  [path k value pattern]
+  (when-not (and (string? value) (re-matches pattern value))
+    (format "the exec at %s names no %s to run in: its %s evaluated to %s"
+            (pr-str path) (name k) k (pr-str value))))
+
+(defn- exec-of
+  "The compiled [:kubectl :exec {:pod e :container e :command [\"program\" e
+   ..] :namespace e}] form at path, as {:effect (fn [env] -> effect)
+   :problem (fn [env] -> reason or nil) :program \"program\"}. The pod
+   is named by the data, never chosen by kubectl; the container too, so
+   kubectl's default container decides nothing. The command is an argv
+   whose program is a literal string the data shows, and no program that
+   runs a command line from a string; its arguments are expressions passed
+   after --, each as one argument. :namespace defaults to the subject's.
+   :problem says why the values over env name no pod, container or
+   namespace Kubernetes allows, or an argument that is not a string, and
+   is judged as a refusal before the confirmation and after it."
+  [path [_ _ opts & more :as form] place ref]
+  (when (seq more) (invalid! path (format "%s takes a verb and one map of its options" (pr-str form))))
+  (check-keys! (conj path 2) opts (verbs :exec) "the options of :exec")
+  (doseq [k [:pod :container :command] :when (not (contains? opts k))]
+    (invalid! (conj path 2) (format "an :exec names its %s - write [:kubectl :exec {:pod expr :container expr :command [\"program\" arg ..]}]" k)))
+  (let [command (:command opts)
+        _ (when-not (and (vector? command) (seq command))
+            (invalid! (conj path 2 :command)
+                      (format "an :exec's :command is the argv it runs, a vector of the program and its arguments such as [\"php\" \"admin/cli/maintenance.php\" \"--enable\"], not %s"
+                              (pr-str command))))
+        program (first command)
+        _ (when-not (and (string? program) (not (str/blank? program)))
+            (invalid! (conj path 2 :command 0)
+                      (format "the program an :exec runs is a literal string, so the data shows what runs, not %s" (pr-str program))))
+        _ (when (command-line-programs (last (str/split program #"/")))
+            (invalid! (conj path 2 :command 0)
+                      (format "%s runs a command line or another program from its arguments - name the program and its argv instead, so no value becomes shell syntax"
+                              (pr-str program))))
+        pod (expr (conj path 2 :pod) (:pod opts) place)
+        container (expr (conj path 2 :container) (:container opts) place)
+        namespace (when (contains? opts :namespace) (expr (conj path 2 :namespace) (:namespace opts) place))
+        args (vec (map-indexed (fn [i a] (expr (conj path 2 :command (inc i)) a place)) (rest command)))
+        values (fn [env]
+                 {:namespace (if namespace (namespace env) (:namespace (ref env)))
+                  :pod (pod env)
+                  :container (container env)
+                  :args (mapv #(% env) args)})]
+    {:program program
+     :problem (fn [env]
+                (let [{:keys [namespace pod container args]} (values env)]
+                  (or (exec-name-problem path :namespace namespace dns-label)
+                      (exec-name-problem path :pod pod dns-subdomain)
+                      (exec-name-problem path :container container dns-label)
+                      (first (keep-indexed (fn [i a]
+                                             (when-not (string? a)
+                                               (format "argument %d of the exec at %s evaluated to %s, and an argv holds strings"
+                                                       (inc i) (pr-str path) (pr-str a))))
+                                           args)))))
+     :effect (fn [env]
+               (let [{:keys [namespace pod container args]} (values env)]
+                 (apply effect/kubectl (get-in env [:ctx :context])
+                        (str "--namespace=" namespace) "exec" pod (str "--container=" container) "--"
+                        program args)))}))
 
 (defn- effect-of
   "An effect form at path as (fn [env] -> effect). A kubectl effect acts
@@ -1229,7 +1341,9 @@
               (each-form? f)
               (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects, not with another :each")
               (note-form? f)
-              (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects - write a [:note ..] beside the :each, as an effect of the change")))
+              (invalid! (conj path (+ offset j)) "an :each acts on objects with kubectl or registered effects - write a [:note ..] beside the :each, as an effect of the change")
+              (exec-form? f)
+              (invalid! (conj path (+ offset j)) "an :exec runs in the one pod its data names, so it stands beside the :each, never inside it")))
         max (if (contains? opts :max)
               (let [m (:max opts)]
                 (when-not (pos-int? m)
@@ -1625,10 +1739,14 @@
                                     {:each (each-of [:effect i] form (snapshot-key snapshot-prefix i) (or reads {}) (set (keys values)) scope)}
                                     (note-form? form)
                                     {:note (note-of [:effect i] form pure)}
+                                    (exec-form? form)
+                                    (let [{:keys [effect problem program]} (exec-of [:effect i] form pure #(get-in % [:ctx :ref]))]
+                                      {:subject effect :exec-problem problem :program program})
                                     :else
                                     {:subject (effect-of [:effect i] form pure #(get-in % [:ctx :ref]))}))
                                 effect))
         eaches (vec (keep :each parts))
+        execs (vec (filter :exec-problem parts))
         subject-effects? (boolean (some :subject parts))
         ;; a change whose every effect is a note changes nothing, so it has
         ;; nothing to verify and nothing to skip as done
@@ -1642,6 +1760,9 @@
                done-able? (conj :done)
                (and destructive? (nil? recovery)) (conj :recovery)
                (and destructive-effect? (false? destructive?)) (conj :destructive))]
+    (when (and (seq execs) (not (some #{"pods"} (:kubectl-can-exec prerequisites))))
+      (invalid! [:prerequisites :kubectl-can-exec]
+                "an :exec runs through pods/exec, which RBAC grants apart from reading pods - declare :prerequisites {:kubectl-can-exec [\"pods\"]}"))
     (when (and (nil? state) subject-effects? (not (contains? opt-out :verify)))
       (invalid! [:state] (str "the change declares no target :state, so it can neither verify itself nor skip a run that is already done"
                               " - declare :state, or :opt-out {:verify \"why\"}")))
@@ -1666,7 +1787,19 @@
                     parse (assoc :parse parse)
                     (:invalid target) (assoc :invalid (:invalid target))
                     (:compare target) (assoc :compare (:compare target)))
-          subject-refusal (refusal-of refuse target scope (state-judged absent? state-pred))
+          declared-refusal (refusal-of refuse target scope (state-judged absent? state-pred))
+          ;; an exec whose values name no pod, container or namespace, or
+          ;; hold an argument that is no string, refuses the change before
+          ;; the confirmation, and after it over the reads made again
+          subject-refusal (if (seq execs)
+                            (fn [ctx]
+                              (or (declared-refusal ctx)
+                                  (let [env {:ctx ctx :object (:object ctx)}]
+                                    (some #((:exec-problem %) env) execs))))
+                            declared-refusal)
+          exec-items (fn [ctx]
+                       (let [env {:ctx ctx :object (:object ctx)}]
+                         (map #(effect/describe ((:subject %) env)) execs)))
           subject-verify (when entries (post-checks-of state-checks))
           own-items (items-of items scope)
           registered-ops (vec (distinct (for [form effect
@@ -1683,7 +1816,7 @@
           ;; the confirmation lists the subject or the change's own items,
           ;; every object an :each acts on, and what each registered effect
           ;; will do as its :describe says it
-          items-fn (when (or own-items (seq eaches) registered?)
+          items-fn (when (or own-items (seq eaches) registered? (seq execs))
                      (fn [ctx]
                        (vec (concat (if own-items
                                       (own-items ctx)
@@ -1692,7 +1825,8 @@
                                     (when registered?
                                       (->> (plan-of ctx)
                                            (remove #(effect/built-in-op? (first %)))
-                                           (map effect/describe)))))))
+                                           (map effect/describe)))
+                                    (exec-items ctx)))))
           all-values (into compiled-values
                            (map (fn [each] [(:snapshot each) (fn [ctx] ((:members each) ctx))]))
                            eaches)
@@ -1742,7 +1876,8 @@
                                    (when registered?
                                      (->> (plan-of ctx)
                                           (remove #(effect/built-in-op? (first %)))
-                                          (map effect/describe))))))
+                                          (map effect/describe)))
+                                   (exec-items ctx))))
        :destructive? destructive?
        :safeguards (cond-> {:subject-pin :on
                     :strict-reads :on
@@ -1761,6 +1896,9 @@
                                     recovery :on
                                     :else {:off (:recovery opt-out)})}
                    pin (assoc :pins :on)
+                   (seq execs) (assoc :execs (mapv (fn [{:keys [program]}]
+                                                     {:program program :pod :named :argv :vector :permission :declared})
+                                                   execs))
                    registered? (assoc :effects (mapv (fn [op] {:type op :destructive? (:destructive? (effect/effect-type op))})
                                                      registered-ops))
                    (seq eaches) (assoc :each (mapv (fn [{:keys [names max]}]
@@ -2349,6 +2487,8 @@
            (cond
              (note-form? form)
              (format "note: %s" (second form))
+             (exec-form? form)
+             (format "exec %s in a pod%s" (pr-str (get-in form [2 :command 0])) (if (destructive-form? form) ", destructive" ""))
              (registered-form? form)
              (format "%s%s" (pr-str (second form)) (if (destructive-form? form) ", destructive" ""))
              :else
