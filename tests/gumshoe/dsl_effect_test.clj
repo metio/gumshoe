@@ -12,6 +12,9 @@
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [clojure.test.check :as tc]
+            [clojure.test.check.generators :as gen]
+            [clojure.test.check.properties :as prop]
             [gumshoe.announce :as announce]
             [gumshoe.change :as change]
             [gumshoe.conformance :as conformance]
@@ -98,6 +101,10 @@
 (registry/register! :gumshoe.dsl-effect-test/namespaces
                     {:fn (fn [_context] ["shop"]) :kind :candidates :args ["context"]
                      :doc "the namespaces a test offers"})
+
+(registry/register! :gumshoe.dsl-effect-test/deployments
+                    {:fn (fn [_context] ["shop/moodle"]) :kind :candidates :args ["context"]
+                     :doc "the Deployments a test offers"})
 
 (registry/register! :gumshoe.dsl-effect-test/file-says?
                     {:fn file-says? :kind :predicate :args ["dir" "file" "text"]
@@ -191,12 +198,14 @@
 
 (defn- respond
   "The process result of a kubectl call against objects: gets answer from
-   them, and a missing object is NotFound."
+   them, a missing object is NotFound, and an exec succeeds."
   [objects argv]
   (let [{:keys [flags words]} (parse-argv argv)
         [verb type name] words
         ns (get flags "namespace")]
-    (if (= "get" verb)
+    (cond
+      (= "exec" verb) {:exit 0 :out "" :err ""}
+      (= "get" verb)
       (if name
         (if-let [o (get objects [type ns name])]
           {:exit 0 :out (json/generate-string o) :err ""}
@@ -206,7 +215,7 @@
                                                        :when (and (= t type) (= n ns))]
                                                    o))})
          :err ""})
-      {:exit 1 :out "" :err (str "the fake cluster does not answer " (pr-str argv))})))
+      :else {:exit 1 :out "" :err (str "the fake cluster does not answer " (pr-str argv))})))
 
 (defn- run-change
   "Runs dsl compiled against the namespace shop. Returns the result, what
@@ -611,3 +620,168 @@
   (is (effect/built-in-op? :note))
   (is (thrown? clojure.lang.ExceptionInfo
                (effect/register-effect-type! :note {:perform (constantly true) :describe (constantly "x") :args ["text"]}))))
+
+;; --- exec ----------------------------------------------------------------------------
+
+(def ^:private enable-argv
+  ["php" "/var/www/html/admin/cli/maintenance.php" "--enable"])
+
+(def ^:private maintenance
+  "Turns Moodle's maintenance mode on through its CLI in a running webworker
+   pod the namespace selects."
+  {:gumshoe/dsl :v0-experimental
+   :description "Turns Moodle's maintenance mode on"
+   :target {:pick :one :label "namespace" :type "namespaces" :flag :namespace
+            :candidates [:call :gumshoe.dsl-effect-test/namespaces [:context]]}
+   :prerequisites {:kubectl-can-get ["pods"] :kubectl-can-exec ["pods"]}
+   :reads {:webworkers [:list "pods" {:namespace [:target]
+                                      :selector "app.kubernetes.io/component=webworker"
+                                      :field-selector "status.phase=Running"}]}
+   :confirm {:action "turn Moodle's maintenance mode on" :destructive? false}
+   :opt-out {:destructive "maintenance mode is a flag in Moodle's database that the disabling book turns off again"
+             :verify "the flag lives in Moodle's database, which only a second exec into the pod could read back"}
+   :announce false
+   :effect [[:kubectl :exec {:pod [:read :webworkers :items 0 :metadata :name]
+                             :namespace [:target]
+                             :container "webworker"
+                             :command enable-argv}]]})
+
+(def ^:private exec-argv
+  "The kubectl effect the maintenance change runs in pod moodle-web-0."
+  (into [:kubectl "ctx" "--namespace=shop" "exec" "moodle-web-0" "--container=webworker" "--"] enable-argv))
+
+(defn- exec-ctx
+  "The context of the maintenance change once its read found pods."
+  [& pods]
+  {:context "ctx" :target "shop" :opts {} :ref {:type "namespaces" :name "shop"}
+   :object (object "namespaces" nil "shop")
+   :webworkers {:ok? true :items (mapv (fn [p] {:metadata {:name p :namespace "shop"}}) pods)}})
+
+(deftest an-exec-compiles-to-the-argv-it-names-in-the-pod-it-names
+  (let [c (dsl/compile maintenance)
+        ctx (exec-ctx "moodle-web-0" "moodle-web-1")]
+    (is (= c (change/normalize c)) "normalize finds nothing to change")
+    (is (= [exec-argv] ((:effect c) ctx)) "the first pod the read listed, the argv after --")
+    (is (= ["shop" "kubectl --namespace=shop exec moodle-web-0 --container=webworker -- php /var/www/html/admin/cli/maintenance.php --enable"]
+           ((:items c) ctx))
+        "the confirmation lists the command it runs")
+    (is (nil? ((:refusal c) ctx)))
+    (is (false? (get-in c [:confirm :destructive?])) "opted out of the destructive confirmation, with a reason")
+    (is (= [] (conformance/contract-problems c)))
+    (is (= [] (conformance/guard-problems c)))
+    (is (= [{:program "php" :pod :named :argv :vector :permission :declared}] (:execs (dsl/safeguards-of c))))
+    (is (= {:off "the flag lives in Moodle's database, which only a second exec into the pod could read back"}
+           (:post-check (dsl/safeguards-of c))))))
+
+(deftest an-exec-without-a-namespace-runs-in-the-subjects
+  (let [c (dsl/compile (-> maintenance
+                           (assoc :target {:pick :namespaced :label "Deployment" :type "deployments"
+                                           :namespace-flag :namespace :name-flag :name
+                                           :candidates [:call :gumshoe.dsl-effect-test/deployments [:context]]}
+                                  :reads {:webworkers [:list "pods" {:namespace [:ref :namespace]}]})
+                           (update-in [:effect 0 2] dissoc :namespace)))
+        ctx (assoc (exec-ctx "moodle-web-0") :ref {:type "deployments" :namespace "shop" :name "moodle"})]
+    (is (= [exec-argv] ((:effect c) ctx))))
+  (testing "a cluster-scoped subject gives it none, so the change refuses"
+    (let [c (dsl/compile (update-in maintenance [:effect 0 2] dissoc :namespace))]
+      (is (= "the exec at [:effect 0] names no namespace to run in: its :namespace evaluated to nil"
+             ((:refusal c) (exec-ctx "moodle-web-0")))))))
+
+(deftest an-exec-runs-its-argv-once-and-names-it-in-the-confirmation
+  (let [objects (cluster (object "pods" "shop" "moodle-web-0"))
+        {:keys [result confirmations checks commands printed]} (run-change maintenance objects)]
+    (is (true? result) printed)
+    (is (= [{:items ["shop" "kubectl --namespace=shop exec moodle-web-0 --container=webworker -- php /var/www/html/admin/cli/maintenance.php --enable"]
+             :destructive? false}]
+           confirmations))
+    (is (empty? checks) "no post-check, as the opt-out says")
+    (is (= [(into ["kubectl" "--context=ctx" "--namespace=shop" "exec" "moodle-web-0" "--container=webworker" "--"] enable-argv)]
+           commands))))
+
+(deftest an-exec-with-no-pod-to-run-in-refuses-before-the-confirmation
+  (let [{:keys [result confirmations commands printed]} (run-change maintenance (cluster))]
+    (is (false? result))
+    (is (empty? confirmations))
+    (is (empty? commands))
+    (is (str/includes? printed "refusing: the exec at [:effect 0] names no pod to run in: its :pod evaluated to nil") printed)))
+
+(deftest a-dry-run-shows-the-exec-and-runs-nothing
+  (let [{:keys [result printed commands]} (run-change maintenance (cluster (object "pods" "shop" "moodle-web-0")) :dry-run? true)]
+    (is (true? result) printed)
+    (is (empty? commands))
+    (is (str/includes? printed "would run: kubectl --namespace=shop exec moodle-web-0 --container=webworker -- php") printed)))
+
+(deftest an-exec-is-destructive-unless-the-change-says-why-not
+  (let [c (dsl/compile (-> maintenance
+                           (update :opt-out dissoc :destructive)
+                           (update :confirm dissoc :destructive?)
+                           (assoc :recovery "turn maintenance mode off with the disabling book")))]
+    (is (true? (get-in c [:confirm :destructive?])) "the typed yes")
+    (is (change/destructive-effect? (:effect c)))
+    (is (= :on (:recovery (dsl/safeguards-of c))))))
+
+(deftest a-malformed-exec-is-refused-precisely
+  (let [exec (fn [opts] (assoc maintenance :effect [[:kubectl :exec opts]]))
+        good (get-in maintenance [:effect 0 2])]
+    (doseq [[dsl path words]
+            [[(exec (dissoc good :pod)) [:effect 0 2] "an :exec names its :pod"]
+             [(exec (dissoc good :container)) [:effect 0 2] "an :exec names its :container"]
+             [(exec (dissoc good :command)) [:effect 0 2] "an :exec names its :command"]
+             [(exec (assoc good :stdin "x")) [:effect 0 2 :stdin] "not a key of the options of :exec"]
+             [(exec (assoc good :command "php maintenance.php --enable")) [:effect 0 2 :command] "a vector of the program and its arguments"]
+             [(exec (assoc good :command [])) [:effect 0 2 :command] "a vector of the program and its arguments"]
+             [(exec (assoc good :command [[:opt :namespace] "x"])) [:effect 0 2 :command 0] "a literal string"]
+             [(exec (assoc good :command [" " "x"])) [:effect 0 2 :command 0] "a literal string"]
+             [(exec (assoc good :command ["sh" "-c" "php maintenance.php"])) [:effect 0 2 :command 0] "\"sh\" runs a command line"]
+             [(exec (assoc good :command ["/bin/bash" "-c" "x"])) [:effect 0 2 :command 0] "\"/bin/bash\" runs a command line"]
+             [(exec (assoc good :command ["/usr/bin/env" "sh" "-c" "x"])) [:effect 0 2 :command 0] "runs a command line"]
+             [(exec (assoc good :command ["php" [:nope]])) [:effect 0 2 :command 1 0] ":nope is no expression"]
+             [(exec (assoc good :pod [:each :metadata :name])) [:effect 0 2 :pod 0] "not available"]
+             [(assoc maintenance :effect [[:kubectl :exec good {}]]) [:effect 0] "one map of its options"]
+             [(assoc maintenance :prerequisites {:kubectl-can-get ["pods"]}) [:prerequisites :kubectl-can-exec] "declare :prerequisites {:kubectl-can-exec [\"pods\"]}"]
+             [(-> maintenance (update :opt-out dissoc :destructive) (update :confirm dissoc :destructive?)) [:recovery] "the change is destructive"]
+             [(-> maintenance (update :opt-out dissoc :destructive) (assoc :recovery "x"))
+              [:confirm :destructive?] "drop :destructive? false"]
+             [(update maintenance :opt-out dissoc :verify) [:state] "declares no target :state"]
+             [(assoc maintenance :effect [[:each :webworkers {:state {:holds [:some? [:each :metadata :name]] :says "{each.metadata.name} ran"}}
+                                           [:kubectl :exec good]]])
+              [:effect 0 3] "stands beside the :each, never inside it"]]]
+      (let [r (refusal-of dsl)]
+        (is (= path (:path r)) (pr-str (:effect dsl)))
+        (is (str/includes? (str (:message r)) words) (:message r))))))
+
+(def ^:private dns-subdomain #"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
+
+(deftest an-exec-runs-only-in-a-pod-name-kubernetes-allows
+  (let [c (dsl/compile maintenance)
+        gen-name (gen/one-of [gen/string gen/string-alphanumeric
+                              (gen/fmap #(str "--" %) gen/string-alphanumeric)
+                              (gen/elements ["moodle-web-0" "a" "a.b-c" "-a" "a-" "A" "--kubeconfig=/tmp/x" "" "web 0"])])]
+    (is (:pass? (tc/quick-check 300
+                                (prop/for-all [pod gen-name]
+                                  (let [ctx (exec-ctx pod)
+                                        refused ((:refusal c) ctx)]
+                                    (if (re-matches dns-subdomain pod)
+                                      (and (nil? refused)
+                                           (let [[effect] ((:effect c) ctx)]
+                                             (= pod (nth effect 4))))
+                                      (= (format "the exec at [:effect 0] names no pod to run in: its :pod evaluated to %s" (pr-str pod))
+                                         refused))))
+                                :seed 20261129)))))
+
+(deftest every-exec-argument-reaches-the-program-as-one-argv-word
+  (let [c (dsl/compile (-> maintenance
+                           (assoc :options {:message {:desc "the maintenance message"}})
+                           (assoc-in [:effect 0 2 :command] ["php" "cfg.php" "--name=maintenance_message" [:opt :message]])))]
+    (is (:pass? (tc/quick-check 200
+                                (prop/for-all [message gen/string]
+                                  (let [ctx (assoc (exec-ctx "moodle-web-0") :opts {:message message})
+                                        [effect] ((:effect c) ctx)]
+                                    (and (nil? ((:refusal c) ctx))
+                                         (= ["--" "php" "cfg.php" "--name=maintenance_message" message]
+                                            (take-last 5 effect)))))
+                                :seed 20261129))))
+  (testing "an argument that is no string refuses"
+    (let [c (dsl/compile (assoc-in maintenance [:effect 0 2 :command] ["php" [:read :webworkers :items 0 :metadata]]))]
+      (is (str/starts-with? ((:refusal c) (exec-ctx "moodle-web-0"))
+                            "argument 1 of the exec at [:effect 0] evaluated to {:name")))))
