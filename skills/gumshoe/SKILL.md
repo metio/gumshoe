@@ -652,6 +652,25 @@ mostly data:
   effect whose objects it cannot tell (pass `:touches (fn [effect] ->
   refs)` for those), or a read either callback made. Objects are compared
   by namespace and name, not by type;
+- a change whose effect patches or deletes a fixed set of objects declares
+  them as data under `:touches`, one list of refs per verb (`gumshoe.touches`):
+  `{:patch [{:type "persistentvolumeclaims" :name "data"} {:type
+  "queues.rabbitmq.com" :name "events" :if-served true}] :delete [{:type
+  "configmaps" :namespace "shop" :name "legacy"}]}`. `:patch` covers
+  `kubectl patch`, `annotate` and `label`; a ref without `:namespace` stands
+  for its object in the namespace the change acts on, and `:if-served true`
+  marks a type only some clusters serve. `change/normalize` joins the
+  checklist it derives (`touches/prerequisites`: each type under
+  `:kubectl-can-patch`, `:kubectl-can-delete` or their `-if-served` key) into
+  `:prerequisites`, so the spec does not restate those types, and
+  `playbook/all-prerequisites` joins it for every step. A declaration that
+  is not one is refused when the book loads, naming each defect, and
+  `compose` joins the declarations of its parts. `plan/covers!` and
+  `plan/check` hold a spec that declares `:touches` to it: each object a
+  `kubectl patch`, `annotate` or `label` effect touches must be declared
+  under `:patch`, each a `kubectl delete` touches under `:delete` (same name,
+  same plural, and the declared namespace where it names one), and the
+  failure lists the others as `patch persistentvolumeclaims shop/cache`;
 - a post-check fails closed. A check about the state of an object (resumed,
   schedulable, unfenced, Ready) judges it through
   `(verify/object-holds? object pred)`, which is false for nil, because a

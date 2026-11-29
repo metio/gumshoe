@@ -25,6 +25,9 @@
      {:description   \"...\"
       :options       {..cli options for the target flags..}
       :prerequisites {..}
+      :touches  {:patch [refs] :delete [refs]}   ; optional, the fixed objects the effect
+                                                  ; patches and deletes; their kubectl-can-*
+                                                  ; prerequisites derive from it (gumshoe.touches)
       :select {:mode :one | :many | :namespaced
                :label \"Node\"
                :candidates (fn [context] -> seq of names)

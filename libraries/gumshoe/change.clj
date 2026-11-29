@@ -10,6 +10,7 @@
 
    Canonical change map:
      {:title .. :description .. :options {..} :prerequisites {..}
+      :touches  {:patch [refs] :delete [refs]}
       :connect  (fn [opts] -> {:context :cluster :announce-as} or nil)
       :kube-context (fn [opts] -> a kube context name, or nil for the current one)
       :select   {:mode .. :label .. :candidates .. :empty-message \"...\" ..}
@@ -55,6 +56,12 @@
    :connect names something that is not a kube cluster, so a spec takes at
    most one of the two: with both, a :connect could hand a kubectl read an
    SSH host's context, or the kube context could hide what :connect names.
+
+:touches declares, as data, the fixed objects the effect patches and
+   deletes (see gumshoe.touches). normalize refuses a declaration that is
+   not one, and joins the kubectl-can-* prerequisites it needs into
+   :prerequisites, so the checklist names every type the declaration
+   does without the spec restating them.
 
    :reads are the live state a change rests on, each named and read
    strictly. They are read before the confirmation, after the subjects,
@@ -148,7 +155,8 @@
    :values that is not a map of keyword to function, a name the engine
    binds itself or both maps bind, a reserved name in the wrong map, and an
    :effect marked destructive beside :confirm :destructive? false (see
-   destructive). mutation/book normalizes
+   destructive), and a :touches that is not a declaration gumshoe.touches
+   takes. mutation/book normalizes
    when the book loads, so such a book fails the conformance gate.
 
    compose combines several specs - a builder's fragment and the caller's
@@ -179,6 +187,7 @@
                         a part whose :effect is marked destructive, in
                         every grouping of the parts
      :prerequisites     joined as gumshoe.prerequisites/union joins them
+     :touches           joined per verb, each ref once (gumshoe.touches/join)
      :options           joined by name; an option two parts declare with a
                         different :coerce, :alias or :default is refused
      :no-verify :no-guard  every part's reason, joined with \"; \"; refused
@@ -200,7 +209,8 @@
             [gumshoe.flags :as flags]
             [gumshoe.offline :as offline]
             [gumshoe.prerequisites :as prerequisites]
-            [gumshoe.reads.result :as result]))
+            [gumshoe.reads.result :as result]
+            [gumshoe.touches :as touches]))
 
 (def unmet
   "What a :refusal returns to refuse in the generic words of gumshoe.flow:
@@ -619,6 +629,22 @@
                 {:kube-context f}))
     f))
 
+(defn- prerequisites-of
+  "The canonical :prerequisites of spec: its own, joined with the
+   kubectl-can-* prerequisites its :touches declaration needs (see
+   gumshoe.touches/checklist). A :touches that is not a declaration is
+   refused, naming every defect."
+  [spec]
+  (when-let [problems (seq (touches/problems (:touches spec)))]
+    (invalid! (str "the spec's :touches is not a declaration of the objects its effect acts on: "
+                   (str/join "; " problems))
+              {:touches (:touches spec) :problems (vec problems)}))
+  (try
+    (touches/checklist spec)
+    (catch clojure.lang.ExceptionInfo e
+      (invalid! (str "the spec's :prerequisites cannot take what its :touches needs: " (ex-message e))
+                (ex-data e)))))
+
 (defn- check-runnable!
   [{:keys [select subjects refusal reads connect kube-context]}]
   (when (and (contains? reads recheck-entry) (nil? refusal))
@@ -649,11 +675,13 @@
         values (named-of spec :values :derive derive-entry)
         done (done-of spec)
         kube-context (kube-context-of spec)
+        prerequisites (prerequisites-of spec)
         _ (check-destructive! spec)
         canonical (cond-> (dissoc spec :subject :subjects :pin :precondition :problems :refusal
                                   :empty-message :announce? :announce :select
                                   :derive :recheck :reads :values :done :satisfied?
-                                  :kube-context)
+                                  :kube-context :prerequisites)
+                    (some? prerequisites) (assoc :prerequisites prerequisites)
                     (some? kube-context) (assoc :kube-context kube-context)
                     (seq subjects) (assoc :subjects subjects)
                     (seq reads) (assoc :reads reads)
@@ -910,6 +938,7 @@
    :subjects combine-subjects
    :confirm combine-confirm
    :prerequisites combine-prerequisites
+   :touches touches/join
    :options combine-options
    :no-verify #(reasons :no-verify %1 %2)
    :no-guard #(reasons :no-guard %1 %2)})
