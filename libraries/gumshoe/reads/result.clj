@@ -296,6 +296,29 @@
   [results]
   (filterv (comp unread? val) results))
 
+(defn all-absent?
+  "True only when every read of results answered and none found its thing:
+   the judgement behind the post-check of a purge over several refs. Holds
+   for no results, where there is nothing to find. False when any read did
+   not answer, also when every other one answered absent, so a purge never
+   verifies itself against silence.
+
+   (not (some-present? results)) is not this check, and (not (all-absent?
+   results)) is not some-present?: each negation holds on silence. A read
+   that did not answer satisfies neither all-absent? nor some-present?."
+  [results]
+  (every? absent? results))
+
+(defn some-present?
+  "True only when every read of results answered and at least one found its
+   thing: the counterpart of all-absent? for a gate that proceeds on a
+   presence (something is left to purge). False when any read did not
+   answer, also when another answered present, because a set with an
+   unanswered member is unjudged as a whole; a caller that acts on one
+   member's presence alone judges that member with present?."
+  [results]
+  (boolean (and (every? answered? results) (some present? results))))
+
 ;; ---------------------------------------------------------------------------
 ;; refusals, one per polarity: each returns a line for a :refusal or a
 ;; precondition, or nil when the caller may proceed
