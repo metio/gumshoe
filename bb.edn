@@ -239,6 +239,7 @@
                    [gumshoe.cnpg.promote-status-rights-test]
                    [gumshoe.monitoring-test]
                    [gumshoe.calico-test]
+                   [gumshoe.calico-policies-test]
                    [gumshoe.flows-test]
                    [gumshoe.discovery-test]
                    [gumshoe.dns-test]
@@ -573,6 +574,7 @@
                                                          'gumshoe.cnpg.promote-status-rights-test
                                                          'gumshoe.monitoring-test
                                                          'gumshoe.calico-test
+                                                         'gumshoe.calico-policies-test
                                                          'gumshoe.flows-test
                                                          'gumshoe.discovery-test
                                                          'gumshoe.dns-test

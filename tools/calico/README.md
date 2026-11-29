@@ -11,8 +11,30 @@ as managed by the tigera-operator.
 - **Detectives** - join the `:platform` scan scope (tigera components that are not
   Available, Degraded, or Progressing), so they also run in the cluster-wide scan.
 - **Capability** - `:calico`, detected from the tigera-operator Installation CRD.
-- **Books** - `runbooks/scan.clj` for the operator's components, and
-  `runbooks/flows.clj` for flow logs.
+- **Books** - `runbooks/scan.clj` for the operator's components,
+  `runbooks/flows.clj` for flow logs, and `runbooks/policies.clj` for the
+  NetworkPolicies of each namespace per API group.
+
+## NetworkPolicies per API group
+
+`runbooks/policies.clj` reports, per namespace, the NetworkPolicy names of each
+API group apart: native `networking.k8s.io` and Calico's `projectcalico.org/v3`.
+A namespace moving from one to the other can carry both, and both enforce side
+by side.
+
+```shell
+bb run tools/calico/runbooks/policies.clj --output json
+bb run tools/calico/runbooks/policies.clj --namespace shop
+```
+
+Each group is one list across every namespace (or in the namespace given), with
+the version named in the request (`networkpolicies.v3.projectcalico.org`), so
+Calico's v1 CRD group, its internal storage representation, is never read. A
+group whose read did not answer is `unread` in every namespace and never an
+empty one, and it is a critical finding, so the run exits 1; a group the cluster does not serve reads as empty with `unserved`
+only when the API server's discovery confirms it. The book judges no mix as
+wrong. A casebook that knows which group a namespace should end in judges the
+reading of `gumshoe.calico.policies/by-namespace` against that intent.
 
 ## Flow logs
 
