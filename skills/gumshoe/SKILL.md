@@ -862,6 +862,10 @@ mostly data:
   only (no tagged literals, at most 64 KiB and 32 levels deep, number
   literals at most 100 characters), and
   functions a casebook registers load from a plugin named in `env.edn`.
+  A change's `[:list "type" {:namespace …}]` read takes `:selector` and
+  `:field-selector` expressions as a detective's does; one that does not
+  evaluate to a non-blank string refuses the change as a read that did not
+  answer, never widening the list.
   `[:each <read> {:state … :max n} [:kubectl <verb> …] …]` acts on every
   object a `:reads` entry returned (`[:present [{:type … :name …}]]` reads
   the named objects that exist): the confirmation lists each, an object in

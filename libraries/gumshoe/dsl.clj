@@ -95,7 +95,12 @@
      [:call :ns/name arg ..]   a registered function
      strings, numbers, booleans, nil, keywords, and maps of expressions
    Reads, in :reads and :values:
-     [:list \"type\" {:namespace expr}]  {:ok? :items} of a namespaced list
+     [:list \"type\" {:namespace expr :selector expr :field-selector expr}]
+                               {:ok? :items} of a namespaced list, filtered by
+                               the optional label and field selectors; a
+                               selector that does not evaluate to a non-blank
+                               string stops the change as a read that did not
+                               answer, so it never widens to every object
      [:get \"type\" name {:namespace expr}]  one object, nil when NotFound
      [:present [{:type \"type\" :name expr :namespace expr} ..] {:namespace expr}]
                                the named objects that exist, each as {:ref
@@ -437,6 +442,31 @@
                :when object]
            {:ref ref :object object}))))
 
+(defn- text-arg
+  "The optional option k of a read at path as (fn [env] -> non-blank
+   string), throwing the unread exception when it evaluates to anything
+   else, so a selector whose flag is missing never widens the read to every
+   object: a detective's check is then unread, and a change is refused as
+   one whose reads did not answer."
+  [path opts k place]
+  (when (contains? opts k)
+    (let [f (expr (conj path k) (get opts k) place)]
+      (fn [env]
+        (let [v (f env)]
+          (if (and (string? v) (not (str/blank? v)))
+            v
+            (throw (result/unread-exception (format "its %s evaluated to %s, so it was not read" (name k) (pr-str v))))))))))
+
+(defn- list-args
+  "The kubectl arguments of a [:list ..] read's :selector and
+   :field-selector, each a (fn [env] -> string) of text-arg or nil, as
+   (fn [env] -> [arg ..])."
+  [selector field-selector]
+  (fn [env]
+    (cond-> []
+      selector (conj (str "--selector=" (selector env)))
+      field-selector (conj (str "--field-selector=" (field-selector env))))))
+
 (defn- read-of
   "The compiled read form at path, a :list, :get or :present, as a function
    of the environment returning its gumshoe.reads result."
@@ -445,9 +475,15 @@
     :list (let [[type opts] args]
             (when-not (<= 1 (count args) 2) (invalid! path "[:list \"type\" {:namespace expr}] takes a type and its options"))
             (non-blank! (conj path 1) type "a read's type")
-            (let [ns (or (namespace-arg (conj path 2) opts place)
-                         (invalid! (conj path 2) "[:list ..] reads one namespace - name it as {:namespace expr}"))]
-              (fn [env] (kubectl/get-namespaced-result (get-in env [:ctx :context]) (ns env) type))))
+            (when (some? opts)
+              (check-keys! (conj path 2) opts #{:namespace :selector :field-selector} "a read's options"))
+            (when-not (contains? opts :namespace)
+              (invalid! (conj path 2) "[:list ..] reads one namespace - name it as {:namespace expr}"))
+            (let [ns (expr (conj path 2 :namespace) (:namespace opts) place)
+                  extra (list-args (text-arg (conj path 2) opts :selector place)
+                                   (text-arg (conj path 2) opts :field-selector place))]
+              (fn [env]
+                (apply kubectl/get-namespaced-result (get-in env [:ctx :context]) (ns env) type (extra env)))))
     :get (let [[type name opts] args]
            (when-not (<= 2 (count args) 3) (invalid! path "[:get \"type\" name {:namespace expr}] takes a type, a name and its options"))
            (non-blank! (conj path 1) type "a read's type")
@@ -1761,19 +1797,6 @@
                   (if (and (string? n) (not (str/blank? n)))
                     n
                     (throw (ex-info (format "its namespace evaluated to %s, so it was not read" (pr-str n)) {})))))))))
-
-(defn- text-arg
-  "The optional option k of a read at path as (fn [env] -> non-blank
-   string), throwing when it evaluates to anything else, so a selector
-   whose flag is missing never widens the read to every object."
-  [path opts k place]
-  (when (contains? opts k)
-    (let [f (expr (conj path k) (get opts k) place)]
-      (fn [env]
-        (let [v (f env)]
-          (if (and (string? v) (not (str/blank? v)))
-            v
-            (throw (ex-info (format "its %s evaluated to %s, so it was not read" (name k) (pr-str v)) {}))))))))
 
 (defn- detective-read-of
   "A detective's read at path as (fn [env] -> value): a gumshoe.reads
