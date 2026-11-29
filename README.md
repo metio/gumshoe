@@ -973,7 +973,11 @@ The vocabulary:
   `[:opt :replicas]`, `[:value :name …]`, `[:read :name …]`, and `[:context]`
   where reads stand;
 - reads, under `:reads` (read again after the confirmation) and `:values`
-  (computed once): `[:list "type" {:namespace expr}]`, `[:get "type" name
+  (computed once): `[:list "type" {:namespace expr}]`, with an optional
+  `:selector expr` and `:field-selector expr` passed to kubectl as
+  `--selector` and `--field-selector` (one that does not evaluate to a
+  non-blank string stops the change as a read that did not answer, so a
+  missing flag never widens the list to every object), `[:get "type" name
   {:namespace expr}]`, and `[:present [{:type "type" :name expr} …]
   {:namespace expr}]`, the named objects that exist, read through
   `gumshoe.reads` so an absent object is left out and a read that did not

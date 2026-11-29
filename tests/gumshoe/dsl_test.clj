@@ -17,6 +17,7 @@
             [gumshoe.conformance :as conformance]
             [gumshoe.dsl :as dsl]
             [gumshoe.dsl.registry :as registry]
+            [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
@@ -353,6 +354,10 @@
    [(assoc base :values {:a [:opt :job] :b [:value :a]}) [:values :b 0] "not available in a :values entry"]
    [(assoc base :reads {:a [:list "pods"]}) [:reads :a 2] "reads one namespace"]
    [(assoc base :reads {:a [:list "pods" {:in "x"}]}) [:reads :a 2 :in] "not a key of a read's options"]
+   [(assoc base :reads {:a [:list "pods" {:selector "app=web"}]}) [:reads :a 2] "reads one namespace"]
+   [(assoc base :reads {:a [:list "pods" {:namespace "x" :labels "app=web"}]}) [:reads :a 2 :labels] "the keys are :field-selector :namespace :selector"]
+   [(assoc base :reads {:a [:list "pods" {:namespace "x" :selector [:each :x]}]}) [:reads :a 2 :selector 0] "not available in a :reads entry"]
+   [(assoc base :reads {:a [:get "pods" "p" {:namespace "x" :selector "app=web"}]}) [:reads :a 3 :selector] "not a key of a read's options"]
    [(assoc base :reads {:a [:list]}) [:reads :a] "takes a type"]
    [(assoc base :reads {:a [:get "pods"]}) [:reads :a] "takes a type, a name"]
    [(assoc base :reads {:a [:object]}) [:reads :a] "no read"]
@@ -563,3 +568,80 @@
                      (fn [_ _ says]
                        (fn [ctx] [{:description (says {:ctx ctx}) :timeout 1 :interval 1 :check (constantly true)}]))}
       #(is (false? (:pass? (tc/quick-check 50 (prop/for-all [dsl gen-change] (safe? dsl)) :seed seed)))))))
+
+;; --- selected lists -------------------------------------------------------------------
+
+(defn- list-argv
+  "The kubectl argv the :reads entry :x of change makes over ctx, read
+   against a cluster that answers an empty list, or the exception it throws
+   with no kubectl call made."
+  [change ctx]
+  (let [calls (atom [])]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! calls conj (vec argv))
+                                             {:exit 0 :err "" :out "{\"items\":[]}"}))
+      (try
+        ((get-in (dsl/compile change) [:reads :x]) ctx)
+        (let [[argv & more] @calls]
+          (is (nil? more) "one read")
+          argv)
+        (catch clojure.lang.ExceptionInfo e
+          (is (empty? @calls) "a selector that evaluated to nothing makes no read")
+          e)))))
+
+(def ^:private selecting
+  "base reading the pods its :app flag selects, in the picked namespace."
+  (assoc base
+         :options {:app {:desc "the app label of the pods"}}
+         :reads {:x [:list "pods" {:namespace [:target] :selector "app=web"}]}))
+
+(deftest a-change-list-read-takes-a-label-and-a-field-selector
+  (is (= ["kubectl" "--context=ctx" "--request-timeout=30s" "get" "pods" "--namespace=batch/nightly" "--selector=app=web" "--output=json"]
+         (list-argv selecting ctx))
+      "the request's own example compiles and reads with --selector")
+  (is (= ["--namespace=batch" "--selector=app=shop,tier!=cache" "--field-selector=status.phase=Running" "--output=json"]
+         (take-last 4 (list-argv (assoc selecting :reads {:x [:list "pods" {:namespace [:ref :namespace]
+                                                                           :selector [:opt :app]
+                                                                           :field-selector "status.phase=Running"}]})
+                                 (assoc ctx :opts {:app "app=shop,tier!=cache"}))))
+      "both selectors take expressions, each passed as one argument")
+  (is (= ["--namespace=batch" "--output=json"]
+         (take-last 2 (list-argv (assoc selecting :reads {:x [:list "pods" {:namespace [:ref :namespace]}]}) ctx)))
+      "a list without selectors reads the whole namespace, as before"))
+
+(deftest a-selector-that-evaluates-to-nothing-stops-the-change-unread
+  (doseq [value [nil "" "  " 3 :app]]
+    (let [e (list-argv (assoc selecting :reads {:x [:list "pods" {:namespace [:target] :selector [:opt :app]}]})
+                       (assoc ctx :opts {:app value}))]
+      (is (result/unread-exception? e) (pr-str value))
+      (is (= (format "its selector evaluated to %s, so it was not read" (pr-str value)) (ex-message e)))))
+  (let [e (list-argv (assoc selecting :reads {:x [:list "pods" {:namespace [:target] :field-selector [:opt :app]}]}) ctx)]
+    (is (result/unread-exception? e))
+    (is (= "its field-selector evaluated to nil, so it was not read" (ex-message e)))))
+
+(def ^:private gen-selector
+  "Non-blank strings without a NUL, which no process argument can carry."
+  (gen/such-that #(not (or (str/blank? %) (str/includes? % "\u0000"))) gen/string 100))
+
+(deftest a-selector-reaches-kubectl-as-the-one-argument-it-was-given
+  (check! 100
+          (prop/for-all [selector gen-selector
+                         field-selector gen-selector]
+            (let [argv (list-argv (assoc selecting
+                                         :options {:app {:desc "the label selector"} :field {:desc "the field selector"}}
+                                         :reads {:x [:list "pods" {:namespace "batch"
+                                                               :selector [:opt :app]
+                                                               :field-selector [:opt :field]}]})
+                                  (assoc ctx :opts {:app selector :field field-selector}))]
+              (and (vector? argv)
+                   (= [(str "--selector=" selector) (str "--field-selector=" field-selector) "--output=json"]
+                      (take-last 3 argv)))))))
+
+(deftest a-selector-holding-a-nul-is-a-read-that-did-not-answer
+  (let [calls (atom 0)]
+    (shell/with-runner (commands/answering (fn [& _] (swap! calls inc) {:exit 0 :err "" :out "{\"items\":[]}"}))
+      (is (= {:ok? false :items nil}
+             ((get-in (dsl/compile (assoc selecting :reads {:x [:list "pods" {:namespace "batch" :selector [:opt :app]}]})) [:reads :x])
+              (assoc ctx :opts {:app "app=web\u0000"})))
+          "never an empty list that answered"))
+    (is (zero? @calls) "the command never starts")))

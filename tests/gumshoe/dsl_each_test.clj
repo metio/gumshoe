@@ -150,6 +150,15 @@
   [o]
   (update-in o [:metadata :resourceVersion] #(str (inc (parse-long %)))))
 
+(defn- selected?
+  "Whether object o matches a kubectl label selector and field selector,
+   each nil or comma-separated key=value terms; a field key is a dotted
+   path into o."
+  [o selector field-selector]
+  (let [terms (fn [s] (when s (map #(str/split % #"=" 2) (str/split s #","))))]
+    (and (every? (fn [[k v]] (= v (get-in o [:metadata :labels (keyword k)]))) (terms selector))
+         (every? (fn [[k v]] (= v (get-in o (map keyword (str/split k #"\."))))) (terms field-selector)))))
+
 (defn- respond!
   "Answers one kubectl call from the simulated cluster in state and records
    it in log. Reads of silenced objects go unanswered."
@@ -169,7 +178,8 @@
                        (refusal/not-found type name)))
               :else {:exit 0
                      :out (json/generate-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
-                                                                    :when (and (= t type) (= n ns))]
+                                                                    :when (and (= t type) (= n ns)
+                                                                               (selected? o (get flags "selector") (get flags "field-selector")))]
                                                                 o))})
                      :err ""})
       "patch" (do (swap! log conj [:patch type ns name])
@@ -546,6 +556,32 @@
       (is (false? (:result r)))
       (is (empty? (:confirmations r)))
       (is (str/includes? (:printed r) "could not read") (:printed r)))))
+
+(deftest an-each-acts-only-on-the-objects-a-selected-list-read-returned
+  (let [labelled (fn [name labels] (object "configmaps" "shop" name :metadata {:labels labels}))
+        objects (shop (labelled "mdl-settings" {:app "moodle" :tier "web"})
+                      (labelled "mdl-cache" {:app "moodle" :tier "cache"})
+                      (labelled "shop-settings" {:app "shop" :tier "web"}))
+        selected (fn [opts] (assoc purge
+                                   :options {:app {:desc "the app label of the leftovers"}}
+                                   :reads {:leftovers [:list "configmaps" (merge {:namespace [:target]} opts)]}))]
+    (testing "a label selector"
+      (let [r (run-change (selected {:selector "app=moodle"}) {:objects objects})]
+        (is (true? (:result r)) (:printed r))
+        (is (= #{[:delete "configmaps" "shop" "mdl-settings"] [:delete "configmaps" "shop" "mdl-cache"]} (set (:mutations r))))
+        (is (contains? (:objects r) ["configmaps" "shop" "shop-settings"]) "an object the selector leaves out stays")))
+    (testing "a label selector from a flag beside a field selector"
+      (let [r (run-change (selected {:selector [:opt :app] :field-selector "metadata.name=mdl-cache"})
+                          {:objects objects :opts {:app "app=moodle"}})]
+        (is (true? (:result r)) (:printed r))
+        (is (= [[:delete "configmaps" "shop" "mdl-cache"]] (:mutations r)))))
+    (testing "a selector whose flag is missing refuses before the confirmation and deletes nothing"
+      (let [r (run-change (selected {:selector [:opt :app]}) {:objects objects})]
+        (is (false? (:result r)))
+        (is (empty? (:confirmations r)))
+        (is (empty? (:mutations r)))
+        (is (str/includes? (:printed r) "could not read what the change rests on - its selector evaluated to nil, so it was not read")
+            (:printed r))))))
 
 (deftest a-change-acting-on-its-subject-and-on-each-object-is-judged-by-both
   (let [c (dsl/compile (assoc stamp

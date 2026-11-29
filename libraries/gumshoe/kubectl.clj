@@ -1083,9 +1083,11 @@
    absent CRD - into the same empty result as 'genuinely nothing there', which is
    exactly what you must NOT do when gating on an ABSENCE (a transient failure
    then reads as 'absent' and the gate opens). This keeps the exit status, so a
-   caller can require that the read actually answered before trusting an empty."
-  [context namespace type]
-  (let [{:keys [ok? doc]} (get-json-result context type (str "--namespace=" namespace))]
+   caller can require that the read actually answered before trusting an empty.
+   args are further arguments of `kubectl get`, such as `--selector=app=web`
+   or `--field-selector=status.phase=Running`."
+  [context namespace type & args]
+  (let [{:keys [ok? doc]} (apply get-json-result context type (str "--namespace=" namespace) args)]
     {:ok? ok? :items (items-of doc)}))
 
 (defn confirmed-absent?
