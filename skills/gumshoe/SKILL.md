@@ -1310,9 +1310,12 @@ mostly data:
   for a drain, `:kubectl-can-patch ["deployments/scale"]` for `kubectl
   scale`, `:kubectl-can-update ["namespaces/finalize"]`. A type only some
   clusters serve (a CRD such as the Flux Operator's ResourceSets) goes in
-  `:kubectl-can-get-if-served`, which passes when the role may get it and
-  also when discovery confirms the cluster does not serve it, and fails
-  when discovery does not answer. `gumshoe.testing.prerequisites/undeclared-reads`
+  `:kubectl-can-get-if-served`, `:kubectl-can-patch-if-served` or
+  `:kubectl-can-delete-if-served`, which pass when the role may get, patch
+  or delete it and also when discovery confirms the cluster does not serve
+  it, and fail when discovery does not answer, so a spec naming the CRD
+  passes on a cluster without it and still fails on one serving it to a
+  role without the right. `gumshoe.testing.prerequisites/undeclared-reads`
   compares the `kubectl get` calls a test run recorded with the get
   permissions a book declares, as flux/retire's test does;
 - a `namespace/name` target splits with `(kubectl/namespace-name-map

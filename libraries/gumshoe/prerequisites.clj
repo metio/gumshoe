@@ -148,15 +148,30 @@
    \"deployments/scale\": RBAC authorises a subresource apart from its
    resource, so a book lists the one its effect writes through.
    :kubectl-can-exec stands beside them and asks create on pods/exec, and
-   :kubectl-can-get-if-served asks get on a type only some clusters serve
-   (a CRD) and also passes where discovery confirms the type is not served."
+   the keys of kubectl-served-verbs ask about a type only some clusters
+   serve."
   [[:kubectl-can-get "get"]
    [:kubectl-can-create "create"]
    [:kubectl-can-update "update"]
    [:kubectl-can-patch "patch"]
    [:kubectl-can-delete "delete"]])
 
+(def kubectl-served-verbs
+  "The permission prerequisites for a type only some clusters serve (a CRD,
+   an aggregated API), with the verb each asks `kubectl auth can-i` about,
+   in the order they are checked. Each passes when the user may use the
+   verb on the type across every namespace, and passes as well when
+   discovery confirms the cluster does not serve the type, since there is
+   then nothing to read, patch or delete. A discovery that does not answer
+   confirms nothing, so the check fails then, as it does for a served type
+   the user may not use the verb on."
+  [[:kubectl-can-get-if-served "get"]
+   [:kubectl-can-patch-if-served "patch"]
+   [:kubectl-can-delete-if-served "delete"]])
+
 (def ^:private summary-rows
+  "The list-valued prerequisite keys summary names, in the order --help
+   shows them, each with the words that introduce its values."
   [[:installed-tools "tools"]
    [:kubectl-can-get "kubectl get"]
    [:kubectl-can-get-if-served "kubectl get, where the cluster serves it"]
@@ -164,6 +179,8 @@
    [:kubectl-can-update "kubectl replace (update)"]
    [:kubectl-can-patch "kubectl patch"]
    [:kubectl-can-delete "kubectl delete"]
+   [:kubectl-can-patch-if-served "kubectl patch, where the cluster serves it"]
+   [:kubectl-can-delete-if-served "kubectl delete, where the cluster serves it"]
    [:kubectl-can-exec "kubectl exec into"]
    [:access-gopass-secrets "secrets named by"]
    [:can-ping-using-ipv4 "IPv4 reachability of"]
