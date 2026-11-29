@@ -154,3 +154,43 @@
                 (= (plural (:type declared)) (plural (:type ref)))
                 (or (nil? (:namespace declared)) (= (:namespace declared) (:namespace ref)))))
          (get touches verb))))
+
+(defn- type-parts
+  "A resource type as [plural group subresource], the group and
+   subresource nil where the type names none: \"queues.rabbitmq.com\" is
+   [\"queues\" \"rabbitmq.com\" nil], \"deployments/scale\" is
+   [\"deployments\" nil \"scale\"]."
+  [type]
+  (let [[resource sub] (str/split (str type) #"/" 2)
+        [plural group] (str/split resource #"\." 2)]
+    [(str/lower-case plural) group sub]))
+
+(defn same-type?
+  "Pure: whether a checklist entry names the resource type declared: the
+   same plural and subresource, and the same group or no group on one of
+   the two, since kubectl and RBAC resolve a plural and its plural.group to
+   one type. Two different groups are two types, and RBAC authorises a
+   subresource apart from its resource."
+  [entry declared]
+  (let [[p1 g1 s1] (type-parts entry)
+        [p2 g2 s2] (type-parts declared)]
+    (and (= p1 p2) (= s1 s2) (or (= g1 g2) (nil? g1) (nil? g2)))))
+
+(defn covers?
+  "Pure: whether checklist, a :prerequisites map, lets the change act with
+   verb on ref: the permission key ref needs (see permission-key) names its
+   type, or, for a ref marked :if-served, the unconditional key does, which
+   asks more of the role than the -if-served one."
+  [checklist verb ref]
+  (let [permission-keys (distinct [(permission-key verb ref) (get-in verbs [verb :always])])]
+    (boolean (some (fn [k] (some #(same-type? % (:type ref)) (get checklist k))) permission-keys))))
+
+(defn uncovered
+  "Pure: the refs of a declaration checklist does not cover (see covers?),
+   as {:verb :ref}, in declaration order."
+  [touches checklist]
+  (vec (for [[verb refs] (sort-by (comp str key) touches)
+             ref refs
+             :when (not (covers? checklist verb ref))]
+         {:verb verb :ref ref})))
+

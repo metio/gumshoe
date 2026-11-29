@@ -1412,7 +1412,16 @@ action, whether it is destructive, `:prerequisites`, an `:effect`, or a
 post-check without a `:no-verify "why"` reason. A declared `:pin` is called
 with a synthetic pick in its own namespace and must return a ref with a
 `:type` and a `:name`, in the picked namespace when it has one; a pin that
-returns nil there (it reads derived values) is not judged. A book whose spec
+returns nil there (it reads derived values) is not judged. Every object a
+spec declares under `:touches` must be covered by the checklist that runs
+it, the playbook's whole checklist for a playbook step: `:kubectl-can-patch`
+(or `:kubectl-can-patch-if-served` for a ref marked `:if-served`) names the
+type of each `:patch` ref and `:kubectl-can-delete` that of each `:delete`
+ref, as the plural or as plural.group (`queues` covers
+`queues.rabbitmq.com` and the reverse; another group is another type), and
+each one left out is a `spec-contract` line naming the object and the key.
+The derived checklist covers a spec gumshoe normalizes, so the line points
+at a checklist assembled without it. A book whose spec
 merges a library spec inherits its problems, and they are named once,
 against the library. A library that cannot be required is a `load` finding.
 A casebook that takes a gumshoe release before fixing or annotating its
