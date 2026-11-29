@@ -2241,6 +2241,36 @@
    "      --exit-codes  Exit codes: default (0/1), or detailed (2 = only critical"
    "                    findings); env GUMSHOE_EXIT_CODES"
    "  -h, --help        Show this help message"]},
+ "tools/calico/runbooks/policies.clj"
+ {:options
+  {:namespace
+   {:desc
+    "The namespace to report on; every namespace holding a policy when omitted",
+    :alias :n,
+    :coerce :string},
+   :output
+   {:desc
+    "Report format: text, json, edn, or a plugin-registered format",
+    :alias :o,
+    :default "text",
+    :validate {:pred :fn, :ex-msg :fn},
+    :coerce :string}},
+  :help
+  ["Reports each namespace's NetworkPolicies per API group: networking.k8s.io and projectcalico.org/v3"
+   ""
+   "Usage:"
+   "  bb <runbook> [options]"
+   ""
+   "Options:"
+   "  -n, --namespace   The namespace to report on; every namespace holding a policy"
+   "                    when omitted"
+   "  -o, --output      Report format: text, json, edn, or a plugin-registered"
+   "                    format (default: text)"
+   "      --dry-run     Show what would change without changing anything"
+   "      --no-color    Disable colored output (also honors the NO_COLOR env var)"
+   "      --exit-codes  Exit codes: default (0/1), or detailed (2 = only critical"
+   "                    findings); env GUMSHOE_EXIT_CODES"
+   "  -h, --help        Show this help message"]},
  "tools/calico/runbooks/scan.clj"
  {:options
   {:output

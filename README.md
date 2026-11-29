@@ -373,6 +373,7 @@ bb run tools/strimzi/runbooks/scan.clj        # Strimzi Kafka, Connect, connecto
 bb run tools/kueue/runbooks/scan.clj          # Kueue queues, Workloads
 bb run tools/velero/runbooks/scan.clj         # Velero storage, schedules, backups, restores
 bb run tools/calico/runbooks/scan.clj         # tigera-operator components
+bb run tools/calico/runbooks/policies.clj     # NetworkPolicy names per namespace, networking.k8s.io and projectcalico.org/v3 apart
 bb run tools/cnpg/runbooks/scan.clj           # CloudNativePG clusters, WAL archiving, connection ceiling (exec)
 bb run tools/prometheus/runbooks/scan.clj     # Prometheus, Alertmanager, ThanosRuler
 bb run tools/prometheus/runbooks/scrape_targets.clj  # why scrape targets are down, every shard read (needs get pods/proxy)
