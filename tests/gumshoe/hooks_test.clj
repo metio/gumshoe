@@ -80,3 +80,109 @@
       (binding [*err* err]
         (hooks/run-post-hooks! {:outcome :ok}))
       (is (true? @ran) "a later post-hook still runs after an Error in an earlier one"))))
+
+(defn- alive?
+  "Whether the process pid still runs."
+  [pid]
+  (boolean (some-> (java.lang.ProcessHandle/of pid) (.orElse nil) .isAlive)))
+
+(defn- gone-within?
+  "Whether the process pid has ended within ms milliseconds."
+  [pid ms]
+  (let [deadline (+ (System/currentTimeMillis) ms)]
+    (loop []
+      (cond
+        (not (alive? pid)) true
+        (< deadline (System/currentTimeMillis)) false
+        :else (do (Thread/sleep 20) (recur))))))
+
+(defn- sleeper
+  "Starts `sh -c 'sleep 300 & wait'`, a shell holding a child of its own,
+   and returns the shell's process."
+  ^Process []
+  (.start (ProcessBuilder. ^java.util.List (vec ["sh" "-c" "sleep 300 & wait"]))))
+
+(defn- grandchildren
+  "The pids of the descendants of proc."
+  [^Process proc]
+  (mapv #(.pid ^java.lang.ProcessHandle %) (iterator-seq (.iterator (.descendants proc)))))
+
+(deftest a-timed-out-pre-hook-is-interrupted-test
+  (testing "the hook's thread is interrupted at the timeout instead of left running"
+    (let [interrupted (promise)]
+      (hooks/register-pre-hook! {:hook (fn [_]
+                                         (try (Thread/sleep 5000) true
+                                              (catch InterruptedException _ (deliver interrupted true) true)))
+                                 :timeout-ms 50})
+      (binding [*err* (java.io.StringWriter.)]
+        (is (true? (:allowed? (hooks/run-pre-hooks! {} {:declared nil :unreadable nil}))) "fail-open still allows"))
+      (is (true? (deref interrupted 2000 false)) "the hung hook was interrupted"))))
+
+(deftest a-timed-out-post-hook-is-interrupted-test
+  (with-redefs [hooks/hook-timeout-ms 50]
+    (let [interrupted (promise)
+          err (java.io.StringWriter.)]
+      (hooks/register-post-hook! (fn [_]
+                                   (try (Thread/sleep 5000)
+                                        (catch InterruptedException _ (deliver interrupted true)))))
+      (binding [*err* err]
+        (hooks/run-post-hooks! {:outcome :ok}))
+      (is (true? (deref interrupted 2000 false)) "the hung hook was interrupted")
+      (is (str/includes? (str err) "post-hook timed out - stopped")))))
+
+(deftest a-timed-out-hook-has-its-processes-killed-test
+  (doseq [[label run!] [["pre-hook" (fn [hook]
+                                      (hooks/register-pre-hook! {:hook hook :timeout-ms 300})
+                                      (hooks/run-pre-hooks! {} {:declared nil :unreadable nil}))]
+                        ["post-hook" (fn [hook]
+                                       (with-redefs [hooks/hook-timeout-ms 300]
+                                         (hooks/register-post-hook! hook)
+                                         (hooks/run-post-hooks! {:outcome :ok})))]]]
+    (reset! @#'hooks/post-hooks [])
+    (reset! @#'hooks/pre-hooks [])
+    (let [started (promise)
+          ;; a hook that starts a program, ignores interruption and waits forever
+          hook (fn [_]
+                 (let [p (sleeper)]
+                   (Thread/sleep 100)
+                   (deliver started {:shell (.pid p) :children (grandchildren p)})
+                   (loop [] (try (.waitFor p) (catch InterruptedException _ nil)) (when (.isAlive p) (recur)))
+                   true))]
+      (binding [*err* (java.io.StringWriter.)]
+        (run! hook))
+      (let [{:keys [shell children]} (deref started 2000 nil)]
+        (is (some? shell) label)
+        (is (seq children) (str label ": the shell started its sleep"))
+        (is (gone-within? shell 2000) (str label ": the hook's program was killed"))
+        (doseq [pid children]
+          (is (gone-within? pid 2000) (str label ": its child was killed too")))))))
+
+(deftest processes-that-existed-before-the-hook-survive-test
+  (let [book-child (sleeper)]
+    (try
+      (hooks/register-pre-hook! {:hook (fn [_] (Thread/sleep 5000) true) :timeout-ms 50})
+      (binding [*err* (java.io.StringWriter.)]
+        (hooks/run-pre-hooks! {} {:declared nil :unreadable nil}))
+      (Thread/sleep 100)
+      (is (.isAlive book-child) "a process the book held before the hook ran is left alone")
+      (finally
+        (let [all (cons (.toHandle book-child) (vec (iterator-seq (.iterator (.descendants book-child)))))]
+          (run! #(.destroyForcibly ^java.lang.ProcessHandle %) all))))))
+
+(deftest an-interrupted-caller-stops-the-hook-test
+  (let [interrupted (promise)
+        caller (Thread. ^Runnable
+                (fn []
+                  (try
+                    (hooks/run-pre-hooks! {} {:declared nil :unreadable nil})
+                    (catch InterruptedException _ nil))))]
+    (hooks/register-pre-hook! {:hook (fn [_]
+                                       (try (Thread/sleep 10000) true
+                                            (catch InterruptedException _ (deliver interrupted true) true)))
+                               :timeout-ms 20000})
+    (.start caller)
+    (Thread/sleep 200)
+    (.interrupt caller)
+    (.join caller 2000)
+    (is (not (.isAlive caller)) "the caller returned")
+    (is (true? (deref interrupted 2000 false)) "the hook was interrupted with it")))

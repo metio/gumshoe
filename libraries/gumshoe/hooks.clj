@@ -8,7 +8,8 @@
    can push a metric, forward the recording to an audit store, update a status
    page, or trigger a follow-up. A post-hook is a pure observer: it never changes
    the outcome; a throwing one is warned about, and each is time-bounded so a slow
-   one can never block the book's exit.
+   one can never block the book's exit: one that overruns is interrupted and the
+   processes it started are killed.
 
    PRE hooks fire before every book runs and can VETO it - a global gate for
    organisation policy that applies to every book without each declaring it (a
@@ -56,21 +57,74 @@
   []
   (count @post-hooks))
 
+(defn- live-descendants
+  "The process handles of every live descendant of this process, read at
+   once: a process killed while a lazy walk is under way would hand its
+   children to init before the walk reached them."
+  []
+  (vec (iterator-seq (.iterator (.descendants (java.lang.ProcessHandle/current))))))
+
+(defn- descendant-pids
+  "The pids of every live descendant of this process."
+  []
+  (into #{} (map #(.pid ^java.lang.ProcessHandle %)) (live-descendants)))
+
+(defn- kill-started-since!
+  "Kills, forcibly, every descendant of this process whose pid is not in
+   before - the processes a hook started, with their own children. A process
+   forked while the others are killed is caught by the next round, up to
+   three rounds."
+  [before]
+  (loop [round 0]
+    (let [started (filterv #(not (contains? before (.pid ^java.lang.ProcessHandle %))) (live-descendants))]
+      (when (and (seq started) (< round 3))
+        (run! #(.destroyForcibly ^java.lang.ProcessHandle %) started)
+        (Thread/sleep 20)
+        (recur (inc round))))))
+
+(defn- stop!
+  "Stops a hook that is still running: interrupts its thread, so gumshoe.shell
+   starts no further command for it and a captured command it waits on is
+   killed with its tree, and kills every process started while it ran."
+  [running before]
+  (future-cancel running)
+  (kill-started-since! before))
+
+(defn- bounded-call
+  "Calls (f arg) on another thread and returns {:value ..}, {:error ..} for
+   anything it throws, or ::timeout once timeout-ms passed. A hook that
+   overruns, or whose caller is interrupted while it runs, is stopped (see
+   stop!) rather than left running: an abandoned hook could keep acting on a
+   cluster after the book reported its outcome. Processes that existed before
+   the call are left alone, so a port-forward the book still holds survives.
+   An interrupted caller gets the InterruptedException back."
+  [f arg timeout-ms]
+  (let [before (descendant-pids)
+        ;; Catch Throwable, not just Exception: a hook that trips an assert
+        ;; throws AssertionError (an Error), which would otherwise escape the
+        ;; future and break the never-throw guarantee of the callers.
+        running (future (try {:value (f arg)}
+                             (catch Throwable e {:error (or (ex-message e) (str e))})))]
+    (try
+      (let [result (deref running timeout-ms ::timeout)]
+        (when (= ::timeout result)
+          (stop! running before))
+        result)
+      (catch InterruptedException e
+        (stop! running before)
+        (throw e)))))
+
 (defn run-post-hooks!
   "Runs every registered post-hook with the context. Best-effort and bounded: a
-   hook that throws is warned about; one that exceeds the timeout is abandoned so
-   it can never block the book's exit. Never throws."
+   hook that throws is warned about; one that exceeds the timeout is stopped,
+   with every process it started killed, so it can never block the book's exit
+   or act after it. Never throws."
   [context]
   (doseq [hook @post-hooks]
-    ;; Catch Throwable, not just Exception: a hook that trips an assert throws
-    ;; AssertionError (an Error), which would otherwise escape the future and
-    ;; break the documented never-throw guarantee.
-    (let [result (deref (future (try (hook context) nil (catch Throwable e (or (ex-message e) (str e)))))
-                        hook-timeout-ms
-                        ::timeout)]
+    (let [result (bounded-call hook context hook-timeout-ms)]
       (cond
-        (= ::timeout result) (stdout/warn "post-hook timed out - abandoned")
-        (some? result) (stdout/warn "post-hook failed:" result)))))
+        (= ::timeout result) (stdout/warn "post-hook timed out - stopped")
+        (contains? result :error) (stdout/warn "post-hook failed:" (:error result))))))
 
 
 (defn- hook-label
@@ -186,14 +240,12 @@
                 (if (next missing) "them" "it"))))))
 
 (defn- call-hook
-  "{:value ..}, {:error ..} or ::timeout for one bounded call of a hook."
+  "{:value ..}, {:error ..} or ::timeout for one bounded call of a hook; a hook
+   that times out is stopped (see bounded-call). A hook that trips an assert
+   (AssertionError, an Error) is judged by its hook's failure mode rather than
+   crashing the run."
   [{:keys [hook timeout-ms]} context]
-  ;; Catch Throwable so a hook that trips an assert (AssertionError, an
-  ;; Error) is judged by its hook's failure mode rather than crashing the run.
-  (deref (future (try {:value (hook context)}
-                      (catch Throwable e {:error (or (ex-message e) (str e))})))
-         (or timeout-ms hook-timeout-ms)
-         ::timeout))
+  (bounded-call hook context (or timeout-ms hook-timeout-ms)))
 
 (defn- configured-policy
   []
