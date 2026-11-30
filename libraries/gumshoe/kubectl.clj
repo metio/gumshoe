@@ -9,6 +9,7 @@
   (:require [babashka.fs :as fs]
             [briko.json :as briko-json]
             [briko.lru :as lru]
+            [briko.net :as net]
             [briko.process :as briko]
             [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
@@ -1159,36 +1160,28 @@
   [context namespace type name patch]
   (apply shell/execute "kubectl" (str "--context=" context) (merge-patch-args namespace type name patch)))
 
+(def ^:private probe-timeout-ms
+  "How long a check of a local port waits for the connection. A port on
+  127.0.0.1 accepts or refuses at once; the bound covers a listener that
+  takes the connection into its backlog and never answers."
+  1000)
+
 (defn- port-open?
-  "Whether a connection to port on 127.0.0.1 opens."
-  [port]
-  (try
-    (with-open [_socket (java.net.Socket. "127.0.0.1" (int port))]
-      true)
-    (catch Exception _ false)))
+  "Whether a connection to port on 127.0.0.1 opens within
+  `probe-timeout-ms`. `opts` may give the briko.net :ports, for tests."
+  ([port] (port-open? port nil))
+  ([port opts]
+   (net/accepts? port (merge {:timeout-ms probe-timeout-ms} (select-keys opts [:ports])))))
 
 (defn bind-failure
   "Why a bind to port failed, from the BindException's message: :in-use when
    something holds the port, :permission-denied when this user may not bind
-   it, or :other. The JDK raises BindException for EADDRINUSE, EACCES and
-   EADDRNOTAVAIL alike and tells them apart only by the message, whose
-   wording differs between runtimes: the JVM says \"Address already in use\",
-   babashka's native image \"Address in use\". A message
-   naming neither cause on a port below 1024 counts as denied, since that is
-   what an unprivileged user meets there."
+   it, or :other (briko.net/bind-failure). The JDK tells EADDRINUSE, EACCES
+   and EADDRNOTAVAIL apart only by the message, whose wording differs
+   between the JVM and babashka's native image; a message naming neither
+   cause on a port below 1024 counts as denied."
   [port message]
-  (let [message (str message)]
-    (cond
-      (re-find #"(?i)\bin use\b" message) :in-use
-      (re-find #"(?i)permission denied|not permitted" message) :permission-denied
-      (and (int? port) (< port 1024)) :permission-denied
-      :else :other)))
-
-(defn- try-bind!
-  "Binds port on 127.0.0.1 and releases it at once; throws when it cannot."
-  [port]
-  (with-open [_socket (java.net.ServerSocket. (int port) 1 (java.net.InetAddress/getByName "127.0.0.1"))]
-    true))
+  (net/bind-failure port message))
 
 (defn- port-bindable?
   "Whether this process could bind port on 127.0.0.1 right now. A program
@@ -1196,17 +1189,16 @@
    connection attempt would miss it. Only a bind that failed because the
    address is in use means the port is held. A bind refused for permission
    throws ex-info with :reason :permission-denied, and any other failure is
-   thrown as itself, so neither is reported as an occupied port."
-  [port]
-  (try
-    (try-bind! port)
-    (catch java.net.BindException e
-      (case (bind-failure port (ex-message e))
-        :in-use false
-        :permission-denied (throw (ex-info (str "permission denied for port " port)
-                                           {:reason :permission-denied :port port}
-                                           e))
-        (throw e)))))
+   thrown as briko.net's ::net/bind-failed refusal, its exception as the
+   cause, so neither is reported as an occupied port. `opts` may give the
+   briko.net :ports, for tests."
+  ([port] (port-bindable? port nil))
+  ([port opts]
+   (case (net/bindable port (select-keys opts [:ports]))
+     :free true
+     :in-use false
+     :permission-denied (throw (ex-info (str "permission denied for port " port)
+                                        {:reason :permission-denied :port port})))))
 
 (defn valid-local-port?
   "Whether port can be a local port to forward to: 1 to 65535. Port 0 asks
@@ -1230,33 +1222,39 @@
               :ex-msg (fn [{:keys [value]}] (local-port-message value))}})
 
 (defn local-port-taken?
-  "Whether anything holds port on 127.0.0.1: a listener or a bind."
-  [port]
-  (or (port-open? port) (not (port-bindable? port))))
+  "Whether anything holds port on 127.0.0.1: a listener or a bind. `opts`
+   may give the briko.net :ports, for tests."
+  ([port] (local-port-taken? port nil))
+  ([port opts]
+   (or (port-open? port opts) (not (port-bindable? port opts)))))
 
 (defn local-port-problem
   "Why with-port-forward may not use port, or nil: a port outside 1-65535,
    one something already holds, one this user may not bind, or a check that
-   failed for another reason, named as itself."
-  [port]
-  (if-not (valid-local-port? port)
-    (local-port-message port)
-    (try
-      (when (local-port-taken? port)
-        (format "local port %d is already in use - pick another with --port" port))
-      (catch Exception e
-        (if (= :permission-denied (:reason (ex-data e)))
-          (format "permission denied for port %d - this user may not bind it (ports below 1024 usually need root); pick another with --port" port)
-          (format "local port %d could not be checked: %s" port (or (ex-message e) (str e))))))))
+   failed for another reason, named by its cause. `opts` may give the
+   briko.net :ports, for tests."
+  ([port] (local-port-problem port nil))
+  ([port opts]
+   (if-not (valid-local-port? port)
+     (local-port-message port)
+     (try
+       (when (local-port-taken? port opts)
+         (format "local port %d is already in use - pick another with --port" port))
+       (catch Exception e
+         (if (= :permission-denied (:reason (ex-data e)))
+           (format "permission denied for port %d - this user may not bind it (ports below 1024 usually need root); pick another with --port" port)
+           (let [cause (or (ex-cause e) e)]
+             (format "local port %d could not be checked: %s" port (or (ex-message cause) (str cause))))))))))
 
 (defn free-local-port
   "A port on 127.0.0.1 nothing holds right now, chosen by the kernel from the
-   ephemeral range. Another program can take it before kubectl binds it;
-   with-port-forward then refuses instead of running against that program,
-   because kubectl never reports it as forwarded."
-  []
-  (with-open [socket (java.net.ServerSocket. 0 1 (java.net.InetAddress/getByName "127.0.0.1"))]
-    (.getLocalPort socket)))
+   ephemeral range (briko.net/free-port). Another program can take it before
+   kubectl binds it; with-port-forward then refuses instead of running
+   against that program, because kubectl never reports it as forwarded.
+   `opts` may give the briko.net :ports, for tests."
+  ([] (free-local-port nil))
+  ([opts]
+   (net/free-port (select-keys opts [:ports]))))
 
 (defn local-port-or-free
   "The local port an operator asked for, or a free one when they asked for
