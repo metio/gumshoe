@@ -41,6 +41,7 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.ui :as ui]
             [gumshoe.verify :as verify]))
 
@@ -321,7 +322,7 @@
 (defn- ssh-read?
   "An ssh call is as much a read as the command it runs after the target."
   [args]
-  (remote-read? (next (after-dashes args))))
+  (remote-read? (second (commands/ssh-remote (cons "ssh" args)))))
 
 (def ^:private program-reads
   {"kubectl" kubectl-read?
@@ -510,8 +511,8 @@
     (is (act? {:write "/home/u/.config/gumshoe/env.edn"}))
     (is (not (act? {:write (str (fs/path (System/getProperty "java.io.tmpdir") "x" "http.yaml"))}))
         "a scratch file under the temporary directory changes nothing")
-    (is (not (read-command? ["ssh" "-q" "--" "u@h" "ceph" "osd" "out" "3"])))
-    (is (read-command? ["ssh" "-q" "--" "u@h" "ceph" "osd" "dump" "--format" "json"]))
+    (is (not (read-command? ["ssh" "-q" "--" "u@h" "ceph osd out 3"])))
+    (is (read-command? ["ssh" "-q" "--" "u@h" "ceph osd dump --format json"]))
     (is (not (read-command? ["kubectl" "exec" "p" "--" "psql" "-c" "SHOW POOLS" "-c" "DROP TABLE x"])))
     (is (read-command? ["kubectl" "--context=c" "delete" "cm" "x" "--dry-run=server"]))))
 

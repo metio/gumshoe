@@ -50,9 +50,10 @@
   {:exit 255 :out "" :err "ssh: connect to host mgr-1 port 22: Connection timed out"})
 
 (defn- remote-command
-  "The command an ssh argv runs on the far end."
+  "The host and the words of the command an ssh argv runs on the far end."
   [argv]
-  (vec (rest (drop-while #(not= "--" %) argv))))
+  (let [[host words] (commands/ssh-remote argv)]
+    (into [host] words)))
 
 (def ^:private ceph-unanswered
   {:exit 1 :out "" :err "Error initializing cluster client: ObjectNotFound('RADOS object not found (error calling conf_read_file)')"})

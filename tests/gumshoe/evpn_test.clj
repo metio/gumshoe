@@ -539,15 +539,14 @@
       (is (= "live-misadvertisement" (:classification finding))))))
 
 (defn- stub-ssh
-  "A gumshoe.shell/execute stand-in answering per remote command, recording each
-  remote argv after the ssh destination."
+  "A gumshoe.shell/execute stand-in answering per remote command line, as the
+  remote shell reads it, and recording the words of each remote command."
   [seen answers]
   (fn [& args]
     (let [argv (vec (flatten args))
-          remote (vec (drop (inc (.indexOf argv "--")) argv))
-          remote (vec (rest remote))]
+          [_ remote] (commands/ssh-remote argv)]
       (swap! seen conj remote)
-      (let [line (str/join " " remote)
+      (let [line (last argv)
             out (some (fn [[needle out]] (when (str/includes? line needle) out)) answers)]
         {:exit 0 :out (or out "") :err ""}))))
 
@@ -568,8 +567,8 @@
                                                 [4208])))
         context (get-in evidence ["evpn-fdb-context" ["upward-cobra" 4208 "02:00:0a:18:00:16"]])]
     (testing "the two reads name the conflict's VNI and MAC"
-      (is (some #{["sudo" "vtysh" "-c" "'show evpn mac vni 4208 mac 02:00:0a:18:00:16'"]} @seen))
-      (is (some #{["sudo" "vtysh" "-c" "'show bgp l2vpn evpn route vni 4208 mac 02:00:0a:18:00:16'"]}
+      (is (some #{["sudo" "vtysh" "-c" "show evpn mac vni 4208 mac 02:00:0a:18:00:16"]} @seen))
+      (is (some #{["sudo" "vtysh" "-c" "show bgp l2vpn evpn route vni 4208 mac 02:00:0a:18:00:16"]}
                 @seen)))
     (testing "no MAC without a conflict is read"
       (is (not-any? #(str/includes? (str/join " " %) "02:00:0a:18:00:13") @seen)))

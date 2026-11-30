@@ -170,7 +170,7 @@
         check-of (fn [] (let [{:keys [ok? doc]} (ceph/ceph-json-result connection "crash" "ls-new")]
                           (and ok? (empty? doc))))]
     (shell/with-runner (commands/answering (fn [& argv]
-                                             (is (= ["ceph" "crash" "ls-new" "--format" "json"] (take-last 5 argv)))
+                                             (is (= ["ceph" "crash" "ls-new" "--format" "json"] (commands/words argv)))
                                              {:exit 255 :out "" :err "ssh: connect to host mgr-1: Connection refused"}))
       (is (= {:ok? false :doc nil} (ceph/ceph-json-result connection "crash" "ls-new")))
       (is (false? (check-of))))

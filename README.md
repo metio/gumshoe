@@ -458,9 +458,15 @@ bb run tools/ceph/playbooks/upgrade.clj --host mgr-1 --target-version 17.2.9  # 
 
 SSH runs unattended (BatchMode, short connect timeout) with strict host key
 checking, so books fail fast instead of hanging on a password prompt - set up
-ssh keys beforehand. The ceph action books refuse to act on a cluster that is
-not `HEALTH_OK` unless `--force` is given, which escalates the confirmation to
-the destructive kind - and the last in-OSD can never be taken out.
+ssh keys beforehand. Every ssh command runs without a terminal, without agent
+or X11 forwarding and in a connection of its own (`-T -a -x`,
+`ControlMaster=no`), whatever `~/.ssh/config` says; casebook code that builds
+its own connection map can pass `:multiplex? true` to let the config share a
+connection again. A host that is not a plain name or IPv4 address (one
+starting with `-`, or holding whitespace) is refused before ssh starts. The
+ceph action books refuse to act on a cluster that is not `HEALTH_OK` unless
+`--force` is given, which escalates the confirmation to the destructive kind -
+and the last in-OSD can never be taken out.
 
 ## Security
 

@@ -652,7 +652,13 @@ mostly data:
   scripted runner around it with `(gumshoe.shell/with-runner
   (gumshoe.testing.commands/answering (fn [& argv] {:exit 0 :out …})) …)`,
   which answers every captured command (each kubectl and ssh read) from
-  the function, or any `briko.process.fake` runner. It runs
+  the function, or any `briko.process.fake` runner. An ssh read reaches
+  the function as `ssh <options> -- <destination> <remote command>`, the
+  remote command one argument quoted for the remote shell
+  (`gumshoe.ssh/ssh-args`, built by `briko.ssh/exec-argv`): match its
+  words through `(gumshoe.testing.commands/words argv)`, or take
+  `[destination words]` from `(gumshoe.testing.commands/ssh-remote argv)`,
+  instead of looking for a word in the argv itself. It runs
   `:derive` once, then `:items` and `:effect` over that context, and fails
   naming each object missing from the items (`secrets shop/b`), each
   effect whose objects it cannot tell (pass `:touches (fn [effect] ->

@@ -121,17 +121,10 @@
 
 ;; --- the simulated fabric -------------------------------------------------------------
 
-(defn- unquoted
-  "A token as the remote shell reads it: ssh-args single-quotes every token
-  holding a space."
-  [token]
-  (if (re-matches #"'[^']*'" token) (subs token 1 (dec (count token))) token))
-
 (defn- remote
   "[host command] of an ssh argv, as the remote shell splits the command."
   [argv]
-  (let [[host & command] (rest (drop-while #(not= "--" %) argv))]
-    [host (mapv unquoted command)]))
+  (commands/ssh-remote argv))
 
 (def ^:private timed-out
   {:exit 255 :out "" :err "ssh: connect to host secure-emu.srv.g60.bastelgenosse.de port 22: Connection timed out"})
