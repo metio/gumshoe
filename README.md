@@ -515,7 +515,12 @@ step saying `:destructive? false` beside it is refused), and `gumshoe.steps.flux
 `resume` and `reconcile` act on one Flux object of any kind. A library playbook
 whose steps run in a fixed order offers named positions where a casebook adds its
 own steps, through `playbook/with-extra`; `gumshoe.tools.flux-storage` composes
-both, and a casebook calls its `(playbook-with {:after-volumes [step]})`.
+both, and a casebook calls its `(playbook-with {:after-volumes [step]})`. Its
+parts are public as well: owner discovery (`read-owners`), the running-action
+judgement (`quiet?`), the Helm-stamped workload and claim discovery
+(`read-release-objects`, template claims included) and one fragment builder per
+step (`suspend-owner`, `suspend-release`, `delete-workloads`, `delete-volumes`,
+`delete-storage`, …), which a casebook titles, confirms and orders itself.
 
 `--help` of a playbook or a mutation book describes it from its spec: what it
 picks, every step in order with where the confirmation and the pauses fall,

@@ -1118,7 +1118,26 @@ mostly data:
   book loads. `gumshoe.tools.flux-storage` builds `(playbook-with
   {:after-volumes [step]})` this way from `positions` (`:after-suspend`,
   `:after-workloads`, `:after-volumes`, `:after-storage`, `:after-resume`),
-  refusing a destructive step at `:after-resume`;
+  refusing a destructive step at `:after-resume`. A casebook that needs only
+  some of its steps, in its own order or under its own confirmation, takes
+  the parts instead: `read-owners`, `owners-refusal` and `sole-owner` (the
+  Kustomization or ResourceSet whose `status.inventory` lists the
+  HelmRelease), `quiet?`, `quiet-revisions?` and `action-running-refusal`
+  (whether a Helm action is running: a pending revision younger than
+  `spec.timeout`; an unread storage is never quiet),
+  `read-release-objects`, `released-by?` and `claimed-from-template?` (the
+  Helm-stamped workloads and claims, and the claims StatefulSets made from
+  their `volumeClaimTemplates`), and the fragment builders
+  `report-step`, `suspend-owner`, `suspend-release`, `delete-workloads`,
+  `delete-volumes`, `delete-storage`, `resume-release` and `resume-owner`.
+  Each builder takes one `observe!` - share one `(observer)` across a run,
+  so the template claims are still found after the workloads step - and
+  returns a step without `:title` or `:confirm :action`, which the caller
+  composes in: `(change/compose {:title "…" :confirm {:action "…"
+  :destructive? true}} (storage/delete-volumes observe!))`. The deleting
+  fragments refuse on an unanswered read and while a Helm action runs, and
+  their effects are marked destructive; `{:recovery f}` as a second argument
+  replaces the default recovery text;
 - a step a runbook and a playbook share lives in a library, and the runbook
   names its description beside it, `(mutation/book (merge nodes/cordon
   {:description "…"}))`, so `./run --list` reads it without loading the book;
