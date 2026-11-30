@@ -39,6 +39,7 @@
    back from its live stderr, so the caller shows them under its own line
    once the step is done."
   (:require [babashka.process :as process]
+            [briko.exit :as exit]
             [briko.process :as briko]
             [briko.shell :as briko-shell]
             [clojure.java.io :as io]
@@ -192,7 +193,9 @@
   [args]
   (swap! recorded conj (str/join " " (map quote-token (flatten args)))))
 
-(defonce ^:private live-children (atom #{}))
+(defonce ^:private live-children
+  ;; proc -> the briko.exit handle that destroys it when the JVM exits
+  (atom {}))
 
 (defn- destroy-quietly
   "Tears down a tracked child, a babashka.process process, with its
@@ -202,27 +205,24 @@
     (process/destroy-tree child)
     (catch Throwable _ nil)))
 
-(defonce ^:private reaper
-  ;; SIGTERM and SIGHUP run shutdown hooks and then halt the JVM without
-  ;; unwinding any thread, so a finally that tears a child down never runs.
-  ;; One hook destroys every child still tracked at that moment.
-  (delay (.addShutdownHook (Runtime/getRuntime)
-                           (Thread. ^Runnable (fn [] (run! destroy-quietly @live-children))))))
-
 (defn track-child!
   "Registers a child process to be destroyed, with its descendants, when the
    JVM shuts down on a signal before the code that started it could tear it
    down. Returns proc. Pair it with untrack-child! where the child is torn
    down normally."
   [proc]
-  @reaper
-  (swap! live-children conj proc)
+  ;; SIGTERM and SIGHUP run shutdown hooks and then halt the JVM without
+  ;; unwinding any thread, so a finally that tears a child down never runs;
+  ;; briko.exit's one hook destroys every child still tracked then.
+  (swap! live-children assoc proc
+         (exit/register! #(destroy-quietly proc) {:name "gumshoe.shell: destroy a streamed child"}))
   proc)
 
 (defn untrack-child!
   "Forgets a child registered with track-child!, once it is torn down."
   [proc]
-  (swap! live-children disj proc)
+  (let [[before _] (swap-vals! live-children dissoc proc)]
+    (some-> (get before proc) exit/unregister!))
   nil)
 
 (defn live-children-count
