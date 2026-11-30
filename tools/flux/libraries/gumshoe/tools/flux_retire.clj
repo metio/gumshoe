@@ -71,7 +71,8 @@
    Collection (read-record, read-owners and the post-checks) is apart from
    judgement (decode-release, manifest-claims, the writer predicates,
    problems, the plan and its four predicates), which is pure."
-  (:require [briko.json :as briko-json]
+  (:require [briko.compress :as compress]
+            [briko.json :as briko-json]
             [clj-yaml.core :as yaml]
             [clojure.string :as str]
             [gumshoe.deletes :as deletes]
@@ -83,9 +84,7 @@
             [gumshoe.select :as select]
             [gumshoe.tools.flux :as flux]
             [gumshoe.tools.flux-storage :as storage])
-  (:import (java.io ByteArrayInputStream ByteArrayOutputStream)
-           (java.util Base64)
-           (java.util.zip GZIPInputStream)))
+  (:import (java.util Base64)))
 
 (def flux-finalizer
   "The finalizer helm-controller sets on a HelmRelease."
@@ -128,20 +127,18 @@
        (= (unchecked-byte 0x8b) (aget bs 1))))
 
 (defn- inflate
-  "The bytes the gzip stream bs inflates to, {:too-large true} past limit, or
-   nil when bs is not a gzip stream."
+  "The bytes the gzip stream bs inflates to through briko.compress,
+   {:too-large true} past limit, or nil when bs is not a whole gzip stream.
+   No ratio cap applies: the payload is already bounded by
+   max-payload-chars, so limit bounds what is held."
   [^bytes bs limit]
   (try
-    (with-open [in (GZIPInputStream. (ByteArrayInputStream. bs))]
-      (let [out (ByteArrayOutputStream.)
-            buffer (byte-array 65536)]
-        (loop [total 0]
-          (let [n (.read in buffer)]
-            (cond
-              (neg? n) (.toByteArray out)
-              (< limit (+ total n)) {:too-large true}
-              :else (do (.write out buffer 0 n) (recur (+ total n))))))))
-    (catch java.io.IOException _ nil)))
+    (compress/decode-bytes bs :gzip {:max-bytes limit :max-ratio nil})
+    (catch clojure.lang.ExceptionInfo e
+      (case (:type (ex-data e))
+        ::compress/too-large {:too-large true}
+        (::compress/corrupt ::compress/truncated) nil
+        (throw e)))))
 
 (defn decode-release
   "Pure: the manifest a Helm storage Secret's .data.release holds, as
