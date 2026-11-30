@@ -21,7 +21,7 @@
    (gumshoe.pick-books-test/write-golden!) and review its diff."
   (:require [briko.text :as text]
             [babashka.cli :as cli]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -59,9 +59,9 @@
                                            (or (nil? namespace)
                                                (= namespace (get-in % [:metadata :namespace]))))
                                      items))]
-        {:exit 0 :out (json/generate-string object) :err ""}
+        {:exit 0 :out (json/write-string object) :err ""}
         {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type maybe-name)})
-      {:exit 0 :out (json/generate-string {:items items}) :err ""})))
+      {:exit 0 :out (json/write-string {:items items}) :err ""})))
 
 (defn- answer
   "The answer of the fake cluster to argv: kubectl reads come from the objects, other commands are recorded in commands and answer with exec."

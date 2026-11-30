@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.detectives-test
-  (:require [cheshire.core]
+  (:require [briko.json]
             [clojure.string]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -230,7 +230,7 @@
     (let [out (with-out-str
                 (binding [*err* (java.io.StringWriter.)]
                   (detective/report! sample-detectives [] "json")))
-          parsed (cheshire.core/parse-string out true)]
+          parsed (briko.json/parse-string out {:keys :keyword})]
       (is (= #{"dns-transports" "dns-nameservers"}
              (set (map :name (:checked parsed)))))
       (is (= {:critical 0 :warning 0 :info 0} (:summary parsed)))))

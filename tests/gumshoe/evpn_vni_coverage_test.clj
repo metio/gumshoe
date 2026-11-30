@@ -11,7 +11,7 @@
   extern_learn` row and one `vlan 1 … master` bridge row. BGP answers the
   path count for that VTEP in VNI 4200 with prefixes and no paths, as FRR
   printed it. The hosts answer over a stubbed ssh, so nothing is contacted."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.clear-orphan-fdb-test :as clear-test]
@@ -62,7 +62,7 @@
 (defn- links-json
   "What `ip -j link show type vxlan` prints for one vxlan device per VNI in vnis."
   [vnis]
-  (json/generate-string
+  (json/write-string
    (for [vni vnis]
      {:ifindex (+ 100 vni) :ifname (str "lo." vni)
       :linkinfo {:info_kind "vxlan" :info_data {:id vni :local "10.21.2.71" :port 4789}}})))
@@ -72,7 +72,7 @@
   in its own `linkinfo.info_slave_data`, as iproute2 prints them. A link
   without `:slave` is no bridge port."
   [links]
-  (json/generate-string
+  (json/write-string
    (for [{:keys [ifname master kind slave-kind slave]} links]
      (cond-> {:ifindex 7 :ifname ifname :flags ["BROADCAST" "MULTICAST" "UP" "LOWER_UP"] :mtu 1500}
        master (assoc :master master)
@@ -217,7 +217,7 @@
           (is (some #(str/starts-with? (:hint %) "its fdb table names lo.4200") (get by-host host))))))))
 
 (deftest a-device-without-a-vni-leaves-what-it-carries-unjudged
-  (let [external (json/generate-string [{:ifname "vxlan0" :linkinfo {:info_kind "vxlan" :info_data {:external true}}}])
+  (let [external (json/write-string [{:ifname "vxlan0" :linkinfo {:info_kind "vxlan" :info_data {:external true}}}])
         hosts {emu {:links external :fdb (table emu 0)}}
         fs (findings (:evidence (collect hosts configured {})) "evpn-vni-coverage")]
     (is (= [{:severity :warning

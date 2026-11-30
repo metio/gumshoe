@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.flows-test
-  (:require [cheshire.core]
+  (:require [briko.json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.calico.flows :as flows]
             [gumshoe.detective :as detective]
@@ -102,7 +102,7 @@
                                     ["items" {:items [cert-manager-deny]} nil]
                                     ["flows" {:flows [cert-manager-deny]} nil]]]
       (is (= 1 (count (flows/parse-body body json-body))) label)))
-  (let [line (cheshire.core/generate-string cert-manager-deny)]
+  (let [line (briko.json/write-string cert-manager-deny)]
     (is (= 1 (count (flows/parse-body line nil))) "newline-delimited")
     (is (= 1 (count (flows/parse-body (str "data: " line) nil))) "server-sent event")))
 
@@ -135,7 +135,7 @@
   (set (map :name (filter :unread (detective/mark-unread detectives/detectives evidence)))))
 
 (deftest window-flows-is-nil-unless-the-api-answered-2xx-test
-  (let [line (cheshire.core/generate-string cert-manager-deny)]
+  (let [line (briko.json/write-string cert-manager-deny)]
     (is (nil? (flows/window-flows {:reachable false :error "refused"} nil nil)) "unreachable")
     (is (nil? (flows/window-flows {:reachable true :status 401} "nope" nil)) "401")
     (is (nil? (flows/window-flows {:reachable true :status 500} line nil)) "500 with a flow body")

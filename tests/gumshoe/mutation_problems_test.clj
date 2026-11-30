@@ -10,7 +10,7 @@
    beside :precondition; and the banner names the step a refusal stopped.
    Runs go through the real flow/change! against a recorded cluster."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -46,7 +46,7 @@
   "The fake kubectl answer for key k in objects: the object as JSON, or NotFound when absent."
   [objects k]
   (if-let [o (get objects k)]
-    {:exit 0 :out (json/generate-string o) :err ""}
+    {:exit 0 :out (json/write-string o) :err ""}
     {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" (first k) (last k))}))
 
 (def ^:private settings-key ["configmaps" "batch" "settings"])

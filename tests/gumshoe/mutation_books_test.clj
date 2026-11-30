@@ -30,7 +30,7 @@
    Regenerate the file after an intended change with
    (gumshoe.mutation-books-test/write-golden!) and review its diff."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -127,9 +127,9 @@
       (some #{"--output=name"} argv)
       {:exit 0 :out (str/join "\n" (for [[t o] objects :when (matches [t o])] (str t "/" (-> o :metadata :name)))) :err ""}
       name (if-let [[_ o] (first (filter matches objects))]
-             {:exit 0 :out (json/generate-string o) :err ""}
+             {:exit 0 :out (json/write-string o) :err ""}
              (not-found type name))
-      :else {:exit 0 :out (json/generate-string {:items (map second (filter matches objects))}) :err ""})))
+      :else {:exit 0 :out (json/write-string {:items (map second (filter matches objects))}) :err ""})))
 
 (defn- bump-generation
   "objects after a write that raised their generation and changed nothing

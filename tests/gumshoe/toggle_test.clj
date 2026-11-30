@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.toggle-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
@@ -37,7 +37,7 @@
           :subject {:type widget-type}}
    :refusal refusal
    :items (fn [{:keys [object]} wanted] [(format "%s %s" (if wanted "hold" "release") (-> object :metadata :name))])
-   :patch (fn [wanted] (json/generate-string {:spec {:held wanted}}))
+   :patch (fn [wanted] (json/write-string {:spec {:held wanted}}))
    :applied? (fn [object wanted] (= wanted (held? object)))
    :verify {:timeout 30 :interval 3}
    :on {:verb "hold" :empty-message "every Widget is held already" :confirm {:action "hold a Widget"}
@@ -53,8 +53,8 @@
     (let [[_ _ name] (drop-while #(not= "get" %) argv)
           by-name (first (filter #(= name (-> % :metadata :name)) objects))]
       (cond
-        (some #{"--all-namespaces"} argv) {:exit 0 :out (json/generate-string {:items objects}) :err ""}
-        by-name {:exit 0 :out (json/generate-string by-name) :err ""}
+        (some #{"--all-namespaces"} argv) {:exit 0 :out (json/write-string {:items objects}) :err ""}
+        by-name {:exit 0 :out (json/write-string by-name) :err ""}
         :else {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" widget-type name)}))))
 
 (def ^:private objects

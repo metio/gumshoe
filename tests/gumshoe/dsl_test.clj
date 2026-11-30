@@ -6,7 +6,7 @@
    every key, word, name and argument it does not know, and the property
    that every change it accepts is pinned and fails closed unless it opts
    out with a reason."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -231,7 +231,7 @@
         commands (atom [])]
     (shell/with-runner (commands/answering (fn [& argv]
                                              (swap! commands conj (vec argv))
-                                             {:exit 0 :err "" :out (json/generate-string (if (some #{"nightly"} argv) cronjob listed))}))
+                                             {:exit 0 :err "" :out (json/write-string (if (some #{"nightly"} argv) cronjob listed))}))
       (let [c (dsl/compile (assoc base :reads {:pods [:list "pods" {:namespace [:ref :namespace]}]
                                                :one [:get "cronjobs" [:ref :name] {:namespace "batch"}]
                                                :node [:get "nodes" "n1"]}))]

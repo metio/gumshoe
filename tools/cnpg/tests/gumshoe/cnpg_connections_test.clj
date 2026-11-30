@@ -8,7 +8,7 @@
    instance pod of that name carries cnpg.io/instanceRole=primary, and the
    Postgres container is called postgres. Readings have the shape
    gumshoe.postgres/parse-connections returns."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -348,7 +348,7 @@
                                              (swap! argvs conj (vec argv))
                                              (cond
                                                (some #{"get"} argv)
-                                               {:exit 0 :out (json/generate-string {:items [pg]}) :err ""}
+                                               {:exit 0 :out (json/write-string {:items [pg]}) :err ""}
                                                :else {:exit 1 :out "" :err "Forbidden"})))
       (binding [kubectl/*read-cache* nil]
         (let [result (connections/collector "ctx" connections/evidence-key)]
@@ -392,7 +392,7 @@
 (deftest the-json-findings-are-pinned
   (let [actual (reports)]
     (if (System/getenv "GUMSHOE_RECORD_GOLDEN")
-      (spit golden-path (str (json/generate-string actual {:pretty true}) "\n"))
+      (spit golden-path (str (json/write-string actual {:pretty? true}) "\n"))
       (is (= (json/parse-string (slurp golden-path)) actual)))))
 
 ;; --- no unanswered read yields zero or a pass -----------------------------------------

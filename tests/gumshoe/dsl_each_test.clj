@@ -8,7 +8,7 @@
    call and applies patches and deletes, shaped like a stamp of the objects
    a chart adopts in place and a purge of the leftovers it supersedes."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -172,12 +172,12 @@
       "get" (cond
               (some #(% [type ns name]) silent) unanswered
               name (if-let [o (get objects k)]
-                     {:exit 0 :out (json/generate-string o) :err ""}
+                     {:exit 0 :out (json/write-string o) :err ""}
                      (if (get flags "ignore-not-found")
                        {:exit 0 :out "" :err ""}
                        (refusal/not-found type name)))
               :else {:exit 0
-                     :out (json/generate-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
+                     :out (json/write-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
                                                                     :when (and (= t type) (= n ns)
                                                                                (selected? o (get flags "selector") (get flags "field-selector")))]
                                                                 o))})
@@ -185,7 +185,7 @@
       "patch" (do (swap! log conj [:patch type ns name])
                   (if (contains? objects k)
                     (do (swap! state update-in [:objects k]
-                               #(bump (deep-merge % (json/parse-string (get flags "patch") true))))
+                               #(bump (deep-merge % (json/parse-string (get flags "patch") {:keys :keyword}))))
                         {:exit 0 :out "patched" :err ""})
                     (refusal/not-found type name)))
       "delete" (do (swap! log conj (cond-> [:delete type ns name]

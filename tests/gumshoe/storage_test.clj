@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.storage-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
@@ -172,7 +172,7 @@
       "the wait for the orphan finalizer is bounded by kubectl's own timeout")
   (let [[op context manifest & args] (:effect (nth steps 4))]
     (is (= [:kubectl-stdin "ctx" ["apply" "--filename" "-"]] [op context (vec args)]))
-    (is (= (storage/recreate-manifest statefulset "data" "80Gi") (json/parse-string manifest true))
+    (is (= (storage/recreate-manifest statefulset "data" "80Gi") (json/parse-string manifest {:keys :keyword}))
         "the manifest applied is the recreate manifest of the StatefulSet the steps were built from")
     (is (= manifest (:manifest (nth steps 4))) "the step names its manifest for the recovery"))
   (is (every? effect/effect? (storage/plan-of steps)) "every step carries exactly one effect"))
@@ -268,7 +268,7 @@
 
 (deftest the-template-check-holds-only-for-the-new-capacity
   (let [[_ template-check pods-check] (storage/statefulset-checks "ctx" "cluster" "databases" "postgres" "data" "80Gi" two-claims)
-        answer (fn [object] (fn [& _] {:exit 0 :out (json/generate-string object) :err ""}))]
+        answer (fn [object] (fn [& _] {:exit 0 :out (json/write-string object) :err ""}))]
     (shell/with-runner (commands/answering (answer (assoc-in statefulset [:spec :volumeClaimTemplates 0 :spec :resources :requests :storage] "80Gi")))
       (is (true? ((:check template-check)))))
     (shell/with-runner (commands/answering (answer statefulset))

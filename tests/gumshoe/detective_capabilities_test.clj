@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.detective-capabilities-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -140,7 +140,7 @@
 (deftest machine-output-carries-the-capability-and-the-mark
   (let [out (with-out-str (binding [*err* (java.io.StringWriter.)]
                             (detective/report! scanned [] "json")))
-        checked (:checked (json/parse-string out true))]
+        checked (:checked (json/parse-string out {:keys :keyword}))]
     (is (= {:name "argocd-applications" :description "Applications are healthy" :capabilities ["argocd"] :unread true}
            (last checked)))
     (is (= {:name "nodes" :description "Nodes are Ready"} (first checked)) "no keys added where nothing applies")))
@@ -233,9 +233,9 @@
     (is (not (str/includes? both "passed")))))
 
 (deftest machine-output-marks-a-run-that-checked-nothing
-  (is (true? (:nothing-checked (json/parse-string (:out (report-streams blind [] "json")) true))))
+  (is (true? (:nothing-checked (json/parse-string (:out (report-streams blind [] "json")) {:keys :keyword}))))
   (is (true? (:nothing-checked (read-string (:out (report-streams blind [] "edn"))))))
-  (is (not (contains? (json/parse-string (:out (report-streams scanned [] "json")) true) :nothing-checked))
+  (is (not (contains? (json/parse-string (:out (report-streams scanned [] "json")) {:keys :keyword}) :nothing-checked))
       "a run where something read carries no mark"))
 
 (deftest one-check-that-read-keeps-the-run-a-pass
@@ -246,4 +246,4 @@
         warning [{:severity :warning :detective "records" :component "a.example" :summary "high TTL"}]]
     (is (false? (:result (report-streams blind critical "json"))))
     (is (true? (:result (report-streams blind warning "json"))) "a finding is evidence something was read")
-    (is (not (contains? (json/parse-string (:out (report-streams blind warning "json")) true) :nothing-checked)))))
+    (is (not (contains? (json/parse-string (:out (report-streams blind warning "json")) {:keys :keyword}) :nothing-checked)))))

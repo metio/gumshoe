@@ -12,7 +12,7 @@
    synthetic JSON at test time."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.flow :as flow]
@@ -50,7 +50,7 @@
   "A storage Secret's .data.release for release, as Helm writes it: the
    Secret's base64 over Helm's base64 over gzip over JSON."
   [release]
-  (b64 (.getBytes (b64 (gzipped (json/generate-string release))) "UTF-8")))
+  (b64 (.getBytes (b64 (gzipped (json/write-string release))) "UTF-8")))
 
 (def ^:private manifest
   (str "---\n# Source: wiki/templates/settings.yaml\n"
@@ -69,13 +69,13 @@
   (is (= {:manifest manifest} (retire/decode-release release-payload)))
   (testing "a payload of plain JSON, as very old Helm versions wrote it"
     (is (= {:manifest "x: 1"}
-           (retire/decode-release (b64 (.getBytes (b64 (.getBytes (json/generate-string {"manifest" "x: 1"}) "UTF-8")) "UTF-8")))))))
+           (retire/decode-release (b64 (.getBytes (b64 (.getBytes (json/write-string {"manifest" "x: 1"}) "UTF-8")) "UTF-8")))))))
 
 (deftest a-payload-past-its-bounds-is-a-problem
   (is (re-find #"more than the 10 a Helm release can be"
                (:problem (retire/decode-release release-payload {:max-chars 10}))))
   (testing "a gzip stream that inflates past the bound is cut off, never held"
-    (let [bomb (b64 (.getBytes (b64 (gzipped (json/generate-string {"manifest" (apply str (repeat 100000 "a"))}))) "UTF-8"))]
+    (let [bomb (b64 (.getBytes (b64 (gzipped (json/write-string {"manifest" (apply str (repeat 100000 "a"))}))) "UTF-8"))]
       (is (< (count bomb) 2000) "the fixture compresses well, as a bomb does")
       (is (re-find #"inflates to more than 4096 bytes" (:problem (retire/decode-release bomb {:max-bytes 4096})))))))
 
@@ -278,7 +278,7 @@
   (fn [& args]
     (let [argv (mapv str (filter string? (flatten args)))
           {:keys [objects storage owners answering?]} @state
-          out (fn [x] {:exit 0 :out (if (string? x) x (json/generate-string x)) :err ""})]
+          out (fn [x] {:exit 0 :out (if (string? x) x (json/write-string x)) :err ""})]
       (swap! state update :commands (fnil conj []) argv)
       (cond
         (not answering?)

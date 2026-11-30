@@ -8,7 +8,7 @@
    zero-width characters, or unbounded text to the operator or to an agent
    reading the json."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -92,7 +92,7 @@
 
 (deftest the-json-report-carries-only-printable-bounded-strings
   (let [[_ out] (quietly #(detective/report! [careless] (findings) "json"))
-        data (json/parse-string out true)
+        data (json/parse-string out {:keys :keyword})
         strings (strings-in (:findings data))]
     (is (= 2 (count (:findings data))))
     (is (every? clean-string? strings))
@@ -133,7 +133,7 @@
     (let [[_ text] (quietly #(detective/report! [careless] (findings) "text"))
           [_ out] (quietly #(detective/report! [careless] (findings) "json"))]
       (is (str/includes? text "\u001b[2J"))
-      (is (not (every? clean-string? (strings-in (:findings (json/parse-string out true)))))))))
+      (is (not (every? clean-string? (strings-in (:findings (json/parse-string out {:keys :keyword})))))))))
 
 (deftest a-clean-finding-is-unchanged
   (let [finding {:severity :warning

@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.argocd-actions-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.argocd-actions :as actions]))
 

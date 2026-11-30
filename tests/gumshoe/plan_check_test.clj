@@ -10,7 +10,7 @@
    reads at run time."
   (:require [briko.text :as text]
             [babashka.process :as process]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :as test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -69,13 +69,13 @@
 
 (deftest a-manifest-on-stdin-touches-the-objects-it-holds
   (is (= [{:type "Backup" :namespace "db" :name "pg-now"}]
-         (refs (effect/kubectl-stdin "ctx" (json/generate-string {:kind "Backup" :metadata {:namespace "db" :name "pg-now"}})
+         (refs (effect/kubectl-stdin "ctx" (json/write-string {:kind "Backup" :metadata {:namespace "db" :name "pg-now"}})
                                      "create" "-f" "-"))))
   (is (= [{:type "ConfigMap" :namespace "web" :name "a"} {:type "Secret" :namespace "other" :name "b"}]
          (refs (effect/kubectl-stdin "ctx" "kind: ConfigMap\nmetadata:\n  name: a\n---\nkind: Secret\nmetadata:\n  name: b\n  namespace: other\n"
                                      "-n" "web" "apply" "-f" "-"))))
   (is (= [{:type "ConfigMap" :namespace "web" :name "a"}]
-         (refs (effect/kubectl-stdin "ctx" (json/generate-string {:kind "List" :items [{:kind "ConfigMap" :metadata {:namespace "web" :name "a"}}]})
+         (refs (effect/kubectl-stdin "ctx" (json/write-string {:kind "List" :items [{:kind "ConfigMap" :metadata {:namespace "web" :name "a"}}]})
                                      "apply" "-f" "-")))))
 
 (deftest tools-gumshoe-books-call-touch-what-they-name
@@ -106,7 +106,7 @@
   (testing "a file, several types, a generated name, a type without a name"
     (is (unidentified? (effect/kubectl "ctx" "apply" "-f" "manifests/")))
     (is (unidentified? (effect/kubectl "ctx" "delete" "pods,services" "web")))
-    (is (unidentified? (effect/kubectl-stdin "ctx" (json/generate-string {:kind "DeleteBackupRequest" :metadata {:generateName "x-"}})
+    (is (unidentified? (effect/kubectl-stdin "ctx" (json/write-string {:kind "DeleteBackupRequest" :metadata {:generateName "x-"}})
                                              "create" "-f" "-")))
     (is (unidentified? (effect/kubectl "ctx" "delete" "pods"))))
   (testing "programs and verbs it does not know"
@@ -170,7 +170,7 @@
           names (nth answers (min (dec n) (dec (count answers))))]
       (if (= :unanswered names)
         {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-        {:exit 0 :out (json/generate-string {:items (map secret names)}) :err ""}))))
+        {:exit 0 :out (json/write-string {:items (map secret names)}) :err ""}))))
 
 (defn- secrets-in
   "The names of the secrets in the shop namespace on context's cluster."

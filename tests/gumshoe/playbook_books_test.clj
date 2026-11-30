@@ -28,7 +28,7 @@
    (gumshoe.playbook-books-test/write-golden!) and review its diff."
   (:require [briko.text :as text]
             [babashka.cli :as cli]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -121,9 +121,9 @@
       (arg-value argv "--output=jsonpath=") {:exit 0 :out (helm-listing objects matches) :err ""}
       (some #{"--output=name"} argv) {:exit 0 :out (str/join "\n" (for [[t o] found] (str t "/" (-> o :metadata :name)))) :err ""}
       name (if-let [[_ o] (first found)]
-             {:exit 0 :out (json/generate-string o) :err ""}
+             {:exit 0 :out (json/write-string o) :err ""}
              {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
-      :else {:exit 0 :out (json/generate-string {:items (map second found)}) :err ""})))
+      :else {:exit 0 :out (json/write-string {:items (map second found)}) :err ""})))
 
 (defn- deep-merge
   "A JSON merge patch: maps merge, a nil value removes the key."
@@ -155,7 +155,7 @@
     (case verb
       "patch" (let [patch (or (arg-value argv "--patch=")
                               (second (drop-while #(not= "--patch" %) argv)))]
-                (update-object objects type namespace name #(deep-merge % (json/parse-string patch true))))
+                (update-object objects type namespace name #(deep-merge % (json/parse-string patch {:keys :keyword}))))
       "annotate" (update-object objects type namespace name
                                 (fn [o] (reduce (fn [o kv]
                                                   (let [[k v] (str/split kv #"=" 2)]

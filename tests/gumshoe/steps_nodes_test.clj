@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.steps-nodes-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
@@ -43,7 +43,7 @@
   (fn [& argv]
     (let [doc (if (some #{"nodes"} argv) node pods)]
       (if doc
-        {:exit 0 :out (json/generate-string doc) :err ""}
+        {:exit 0 :out (json/write-string doc) :err ""}
         {:exit 1 :out "" :err "Unable to connect to the server"}))))
 
 (def ^:private pods

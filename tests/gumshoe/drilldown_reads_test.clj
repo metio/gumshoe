@@ -7,7 +7,7 @@
    events of one object, and lookups of related objects whose read was
    refused."
   (:require [briko.text :as text]
-            [cheshire.core :as cheshire]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.fuzzy-finder :as fuzzy]
@@ -23,7 +23,7 @@
 
 (defn- answered
   "A clean kubectl result whose output is doc as JSON."
-  [doc] {:exit 0 :out (cheshire/generate-string doc) :err ""})
+  [doc] {:exit 0 :out (json/write-string doc) :err ""})
 
 (def ^:private empty-list (answered {:items []}))
 

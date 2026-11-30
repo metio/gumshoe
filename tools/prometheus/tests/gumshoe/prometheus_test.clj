@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.prometheus-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
@@ -73,7 +73,7 @@
 (defn- patch-of
   "The JSON patch carried by the last argument of `effect`, parsed with keyword keys."
   [effect]
-  (json/parse-string (subs (last effect) (count "--patch=")) true))
+  (json/parse-string (subs (last effect) (count "--patch=")) {:keys :keyword}))
 
 (deftest the-prometheus-is-paused-resized-orphan-deleted-and-unpaused-in-that-order
   (is (= [:pause :claims :claims :delete :unpause] (mapv :stage steps)))
@@ -134,7 +134,7 @@
         answer (fn [& phases]
                  (fn [& argv]
                    {:exit 0 :err ""
-                    :out (json/generate-string
+                    :out (json/write-string
                           (if (some #{"statefulsets"} argv)
                             {:items [{:metadata {:uid "uid-sts"}}]}
                             {:items (for [phase phases]
@@ -151,7 +151,7 @@
     (shell/with-runner (commands/answering (fn [& argv]
                                              (reset! seen (vec argv))
                                              {:exit 0 :err ""
-                                              :out (json/generate-string
+                                              :out (json/write-string
                                                     {:items [{:metadata {:namespace "monitoring" :name "a"}}
                                                              {:metadata {:namespace "other" :name "b"}}]})}))
       (is (= ["a"] (map #(get-in % [:metadata :name]) (:items (prometheus/pods-of "ctx" "monitoring" "k8s"))))))

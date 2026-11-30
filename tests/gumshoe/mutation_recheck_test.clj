@@ -5,7 +5,7 @@
   "The :recheck key of a mutation spec, the live state :refusal and
    :precondition judge read again after the confirmation, against a stubbed
    shell/execute."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
@@ -42,7 +42,7 @@
                                                (cond
                                                  (= :unread answer) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
                                                  (nil? answer) {:exit 1 :out "" :err (str "Error from server (NotFound): configmaps \"" name "\" not found")}
-                                                 :else {:exit 0 :out (json/generate-string answer) :err ""}))))
+                                                 :else {:exit 0 :out (json/write-string answer) :err ""}))))
       (with-redefs [kubectl/current-context (constantly "ctx")
                     kubectl/current-cluster (constantly "cluster")
                     flow/change! (fn [config]

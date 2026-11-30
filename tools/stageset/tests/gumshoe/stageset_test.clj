@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.stageset-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.capabilities :as capabilities]
             [gumshoe.effect :as effect]
@@ -246,7 +246,7 @@
         ctx {:context "ctx" :target "apps/site" :ref {:namespace "apps" :name "site"} :token "T"
              :opts {:update-now true}}
         [check] ((:verify spec) ctx)
-        serving (fn [object] (fn [& _] {:exit 0 :out (json/generate-string object) :err ""}))]
+        serving (fn [object] (fn [& _] {:exit 0 :out (json/write-string object) :err ""}))]
     (is (= [[:kubectl "ctx" "--namespace=apps" "annotate" stageset/stageset-type "site"
              "reconcile.fluxcd.io/requestedAt=T" "stages.metio.wtf/update-now=T" "--overwrite"]]
            (effect/collect ((:effect spec) ctx))))

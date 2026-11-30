@@ -7,7 +7,7 @@
    and verifies only when every pod deleted the metric; set_capacity plans
    against the claims of the Prometheus' own namespace."
   (:require [briko.process.fake :as fake]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.http :as http]
@@ -106,7 +106,7 @@
                 "pods" [(pod "prometheus-k8s-0") (pod "prometheus-k8s-1")
                         (pod "prometheus-other-0" :instance "other")]
                 [])]
-    {:exit 0 :out (json/generate-string {:items items}) :err ""}))
+    {:exit 0 :out (json/write-string {:items items}) :err ""}))
 
 (defn- run-book!
   "Runs delete_metric against two pods of Prometheus monitoring/k8s, with
@@ -205,7 +205,7 @@
         reads (atom [])]
     (shell/with-runner (commands/answering (fn [& argv]
                                              (swap! reads conj (vec argv))
-                                             {:exit 0 :out (json/generate-string {:items []}) :err ""}))
+                                             {:exit 0 :out (json/write-string {:items []}) :err ""}))
       (binding [*err* (java.io.StringWriter.)]
         (planned "ctx" "cluster" "mon" "k8s" "50Gi")))
     (let [claim-reads (filter #(some #{"persistentvolumeclaims"} %) @reads)]

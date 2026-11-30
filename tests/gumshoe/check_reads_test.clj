@@ -6,7 +6,7 @@
    verify/eventually against a kubectl that does not answer, or that answers
    that the object is gone. Each would read nil and hold if its reads were
    lax, or if it judged a missing object as being in the state it waits for."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.ceph :as ceph]
             [gumshoe.cnpg.operations :as operations]
@@ -94,7 +94,7 @@
   (fn [& argv]
     (cond
       (some #{"--ignore-not-found"} argv) {:exit 0 :out (if object "found/it" "") :err ""}
-      object {:exit 0 :out (json/generate-string object) :err ""}
+      object {:exit 0 :out (json/write-string object) :err ""}
       :else {:exit 1 :out "" :err "Error from server (NotFound): x \"y\" not found"})))
 
 (defn- holds-against

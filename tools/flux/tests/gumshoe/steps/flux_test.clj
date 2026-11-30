@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.steps.flux-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
             [gumshoe.effect :as effect]
@@ -25,7 +25,7 @@
 (defn- serving
   "A kubectl that answers every get with `object`."
   [object]
-  (fn [& _] {:exit 0 :out (json/generate-string object) :err ""}))
+  (fn [& _] {:exit 0 :out (json/write-string object) :err ""}))
 
 (def ^:private suspend (flux-steps/suspend {:object :object :none "nothing to suspend" :timeout 30 :interval 5}))
 (def ^:private resume (flux-steps/resume {:object :object :none "nothing to resume" :timeout :wait :interval 15}))

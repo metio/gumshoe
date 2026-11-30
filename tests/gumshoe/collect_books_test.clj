@@ -11,7 +11,7 @@
    value, its stdout and stderr, the collector calls it made and the evidence
    its detectives were handed. Set GUMSHOE_RECORD_GOLDEN=1 to rewrite it."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -314,7 +314,7 @@
 (deftest loki-discovers-the-namespace-its-workloads-run-in
   (let [deployment (fn [name] {:metadata {:namespace "loki" :name name}})
         listing {:exit 0 :err ""
-                 :out (json/generate-string {:items [(deployment "loki-distributor")
+                 :out (json/write-string {:items [(deployment "loki-distributor")
                                                               (deployment "loki-querier")]})}
         {:keys [path opts stubs evidence]} (get scenarios "loki")
         {:keys [calls]} (run-book path (assoc (dissoc opts :namespace) :output "text")

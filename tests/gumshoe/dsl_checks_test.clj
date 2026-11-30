@@ -8,7 +8,7 @@
    clock the post-checks wait by, so each check is shown judged within its
    own :timeout and :interval without sleeping."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -231,17 +231,17 @@
     (case verb
       "get" (if name
               (if-let [o (get objects k)]
-                {:exit 0 :out (json/generate-string o) :err ""}
+                {:exit 0 :out (json/write-string o) :err ""}
                 (refusal/not-found type name))
               {:exit 0
-               :out (json/generate-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
+               :out (json/write-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
                                                               :when (and (= t type) (= n ns))]
                                                           o))})
                :err ""})
       "patch" (do (swap! log conj [:patch type ns name @clock])
                   (if (contains? objects k)
                     (do (swap! state update-in [:objects k]
-                               #(-> (deep-merge % (json/parse-string (get flags "patch") true))
+                               #(-> (deep-merge % (json/parse-string (get flags "patch") {:keys :keyword}))
                                     (update-in [:metadata :resourceVersion] (fn [v] (str (inc (parse-long v)))))))
                         {:exit 0 :out "patched" :err ""})
                     (refusal/not-found type name)))

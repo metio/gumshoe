@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.verify-test
-  (:require [cheshire.core]
+  (:require [briko.json]
             [clojure.string]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
@@ -210,4 +210,4 @@
       (is (every? #(= 1 (:exit %)) unanswered) "nothing answers")
       (is (= [1 0 0 0 1 1] (map :exit absent)))
       (is (re-find #"\(NotFound\)" (:err (first absent))))
-      (is (= [] (:items (cheshire.core/parse-string (:out (second absent)) true))) "a listing answers empty"))))
+      (is (= [] (:items (briko.json/parse-string (:out (second absent)) {:keys :keyword}))) "a listing answers empty"))))

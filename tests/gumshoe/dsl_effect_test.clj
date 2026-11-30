@@ -9,7 +9,7 @@
    each object of a read, against a fake cluster."
   (:require [briko.text :as text]
             [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -208,10 +208,10 @@
       (= "get" verb)
       (if name
         (if-let [o (get objects [type ns name])]
-          {:exit 0 :out (json/generate-string o) :err ""}
+          {:exit 0 :out (json/write-string o) :err ""}
           {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
         {:exit 0
-         :out (json/generate-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
+         :out (json/write-string {:items (vec (for [[[t n] o] (map (fn [[[t n _] o]] [[t n] o]) objects)
                                                        :when (and (= t type) (= n ns))]
                                                    o))})
          :err ""})

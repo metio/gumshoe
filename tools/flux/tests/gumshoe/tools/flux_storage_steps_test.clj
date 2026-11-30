@@ -7,7 +7,7 @@
    recovery text, for a full, an empty and an unanswered observation. The
    steps are built from the shared step library, so a change there that
    alters a single word of what the playbook shows fails here."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -196,7 +196,7 @@
         (some #{"--ignore-not-found"} argv)
         {:exit 0 :out (if (present [type name]) (str type "/" name) "") :err ""}
         :else (if-let [object (get-in objects [type name])]
-                {:exit 0 :out (json/generate-string object) :err ""}
+                {:exit 0 :out (json/write-string object) :err ""}
                 {:exit 1 :out "" :err "Error from server (NotFound)"})))))
 
 (defn- revision

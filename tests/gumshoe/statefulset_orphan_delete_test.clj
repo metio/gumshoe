@@ -5,7 +5,7 @@
   "Where an orphan-deleted StatefulSet stands when the resize stopped at its
    delete: being deleted, still there, gone or unread, each read through
    kubectl as the recovery text needs it."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
@@ -24,12 +24,12 @@
 
 (deftest a-statefulset-marked-for-deletion-is-being-deleted
   (is (= :deleting (state-when {:exit 0 :err ""
-                                :out (json/generate-string {:metadata {:name "web" :deletionTimestamp "2026-11-26T10:00:00Z"
+                                :out (json/write-string {:metadata {:name "web" :deletionTimestamp "2026-11-26T10:00:00Z"
                                                                        :finalizers ["orphan"]}})}
                                nil))))
 
 (deftest a-statefulset-without-a-deletion-timestamp-is-present
-  (is (= :present (state-when {:exit 0 :err "" :out (json/generate-string {:metadata {:name "web"}})} nil))))
+  (is (= :present (state-when {:exit 0 :err "" :out (json/write-string {:metadata {:name "web"}})} nil))))
 
 (deftest a-statefulset-the-cluster-says-is-gone-is-gone
   (is (= :gone (state-when {:exit 1 :out "" :err "Error from server (NotFound): statefulsets.apps \"web\" not found"}

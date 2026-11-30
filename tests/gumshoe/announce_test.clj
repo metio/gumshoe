@@ -3,7 +3,7 @@
 
 (ns gumshoe.announce-test
   (:require [briko.http.fake :as fake]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]

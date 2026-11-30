@@ -9,7 +9,7 @@
    package provides, the test run list - stay here."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [gumshoe.conformance :as conformance]))
 
 (def ^:private all-clj-files
@@ -200,3 +200,55 @@
                                                     "tests/gumshoe/conformance_library_test.clj"])]
     (is (not (str/includes? (slurp file) "split-namespace-name"))
         (str file " calls the deprecated split-namespace-name; use namespace-name-map"))))
+
+;; --- JSON goes through briko.json --------------------------------------------
+
+(defn- cheshire-symbols
+  "The symbols in forms that name cheshire or one of its namespaces, as a
+   require (cheshire.core) or a qualified call (cheshire.core/parse-string).
+   A call through an alias is caught by the require that made the alias."
+  [forms]
+  (->> (tree-seq coll? #(if (map? %) (mapcat identity %) (seq %)) forms)
+       (filter symbol?)
+       (filter #(re-matches #"cheshire(\..*)?" (or (namespace %) (name %))))
+       distinct))
+
+(defn- cheshire-findings
+  "One finding per parsed file that uses cheshire directly, and one per file
+   that does not parse, since such a file could hide a use."
+  [parsed allowed]
+  (for [{:keys [file forms error]} parsed
+        :let [file (str/replace (str file) "\\" "/")
+              found (when-not error (cheshire-symbols forms))]
+        :when (or error (and (seq found) (not (contains? allowed file))))]
+    {:file file
+     :check :cheshire
+     :message (if error
+                (str "does not parse, so its JSON use cannot be checked: " error)
+                (str "uses " (str/join ", " found)
+                     "; read and write JSON through briko.json, which bounds what it reads and escapes hidden code points"))}))
+
+(def ^:private cheshire-allowed
+  "Files that may name cheshire, each with the reason."
+  {"tests/gumshoe/kuberc_test.clj"
+   "the fake kubectl it writes runs in a fresh bb whose classpath holds no briko"})
+
+(deftest no-file-uses-cheshire-directly
+  (let [files (conformance/clj-files ["tests" "libraries" "runbooks" "playbooks" "firebooks"
+                                      "tools" "examples" "casebook-example"])]
+    (assert-none (cheshire-findings (parsed files) (set (keys cheshire-allowed))))
+    (testing "every allowed file still names cheshire, so the list does not outlive its reason"
+      (doseq [file (keys cheshire-allowed)]
+        (is (seq (cheshire-symbols (forms-of file))) file)))))
+
+(deftest the-cheshire-check-finds-a-require-and-a-qualified-call
+  (let [dir (fs/create-temp-dir {:prefix "gumshoe-cheshire-check"})
+        write (fn [name text] (let [f (str (fs/path dir name))] (spit f text) f))]
+    (try
+      (let [required (write "required.clj" "(ns a (:require [cheshire.core :as j])) (j/generate-string {})")
+            qualified (write "qualified.clj" "(ns b) (cheshire.core/parse-string \"{}\")")
+            mentioned (write "mentioned.clj" "(ns c \"cheshire.core is named here only in text\") ;; cheshire.core/parse-string\n(def s \"cheshire.core\")")
+            found (cheshire-findings (parsed [required qualified mentioned]) #{})]
+        (is (= #{required qualified} (set (map :file found))))
+        (is (empty? (cheshire-findings (parsed [required]) #{required})) "an allowed file passes"))
+      (finally (fs/delete-tree dir)))))

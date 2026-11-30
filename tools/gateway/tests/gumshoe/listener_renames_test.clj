@@ -9,7 +9,7 @@
    controller accepts a route once its section exists. The negative
    controls show that each kind of test fails when the property it guards
    is broken."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -278,8 +278,8 @@
         types (filter #(= group (group-of %)) served)]
     (cond
       (empty? types) {:exit 1 :out "" :err "Error from server (NotFound): the server could not find the requested resource"}
-      (nil? version) {:exit 0 :out (json/generate-string {:versions [{:version "v1"}]}) :err ""}
-      :else {:exit 0 :out (json/generate-string {:resources (vec (for [t types] {:name (plural-of t)}))}) :err ""})))
+      (nil? version) {:exit 0 :out (json/write-string {:versions [{:version "v1"}]}) :err ""}
+      :else {:exit 0 :out (json/write-string {:resources (vec (for [t types] {:name (plural-of t)}))}) :err ""})))
 
 (defn- answer
   "The answer of the fake cluster to argv, over the state map."
@@ -306,13 +306,13 @@
         {:exit 1 :out "" :err (format "error: the server doesn't have a resource type \"%s\"" (plural-of type))}
 
         (nil? name)
-        {:exit 0 :out (json/generate-string
+        {:exit 0 :out (json/write-string
                        {:items (vec (for [[[t _ _] o] (sort-by key objects) :when (= t type)]
                                       (if (renames/kind-of-type t) o (status o))))})
          :err ""}
 
         (get objects [type ns name])
-        {:exit 0 :out (json/generate-string (get objects [type ns name])) :err ""}
+        {:exit 0 :out (json/write-string (get objects [type ns name])) :err ""}
 
         (some #{"--ignore-not-found"} argv)
         {:exit 0 :out "" :err ""}
@@ -349,7 +349,7 @@
   (if (not= :kubectl op)
     true
     (let [[_ ns _patch type name] args
-          ops (json/parse-string (last args) true)
+          ops (json/parse-string (last args) {:keys :keyword})
           k [type ns name]]
       (swap! state update :patched (fnil conj []) k)
       (if-let [patched (some-> (get-in @state [:objects k]) (json-patch ops))]

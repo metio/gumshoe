@@ -23,7 +23,7 @@
    (gumshoe.change-books-test/write-golden!) and review its diff."
   (:require [briko.text :as text]
             [babashka.cli :as cli]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -68,8 +68,8 @@
       (not answering?) unanswered
       (#{["exit" "0"] ["-n" "true"]} command) {:exit 0 :out "" :err ""}
       (and (false? ceph-answering?) (= "ceph" (first command))) ceph-unanswered
-      (= ["ceph" "osd" "dump" "--format" "json"] command) {:exit 0 :out (json/generate-string {:osds osds}) :err ""}
-      (= ["ceph" "crash" "ls-new" "--format" "json"] command) {:exit 0 :out (json/generate-string (or crashes [])) :err ""}
+      (= ["ceph" "osd" "dump" "--format" "json"] command) {:exit 0 :out (json/write-string {:osds osds}) :err ""}
+      (= ["ceph" "crash" "ls-new" "--format" "json"] command) {:exit 0 :out (json/write-string (or crashes [])) :err ""}
       :else {:exit 0 :out "" :err ""})))
 
 (defn- answer-kubectl
@@ -79,7 +79,7 @@
   [{:keys [objects answering?]} argv]
   (let [[_ type] (drop-while #(not= "get" %) argv)]
     (if answering?
-      {:exit 0 :out (json/generate-string {:items (get objects type [])}) :err ""}
+      {:exit 0 :out (json/write-string {:items (get objects type [])}) :err ""}
       {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"})))
 
 (defn- answer

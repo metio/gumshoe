@@ -10,7 +10,7 @@
    gumshoe.detectives.nodes reproduced from data on the same evidence."
   (:require [briko.text :as text]
             [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -160,10 +160,10 @@
         name (if-let [o (first (filter #(and (= name (get-in % [:metadata :name]))
                                              (= (get flags "namespace") (get-in % [:metadata :namespace])))
                                        (get objects type)))]
-               {:exit 0 :out (json/generate-string o) :err ""}
+               {:exit 0 :out (json/write-string o) :err ""}
                {:exit 0 :out "" :err ""})
         :else {:exit 0
-               :out (json/generate-string {:kind "List"
+               :out (json/write-string {:kind "List"
                                            :items (vec (filter #(or (get flags "all-namespaces")
                                                                     (nil? (get flags "namespace"))
                                                                     (= (get flags "namespace") (get-in % [:metadata :namespace])))
@@ -192,7 +192,7 @@
 (defn- report
   "The JSON of the output of the process result r, parsed with keyword keys."
   [r]
-  (json/parse-string (:out r) true))
+  (json/parse-string (:out r) {:keys :keyword}))
 
 (defn- shop
   "The objects of a simulated shop namespace by type: a settings ConfigMap

@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.rightsizing-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.http :as http]
@@ -157,7 +157,7 @@
 
 (deftest an-answered-empty-pods-read-reports-no-usage
   (let [{:keys [result out reads]} (run-right-size {:namespace "shop"}
-                                                   {:exit 0 :out (json/generate-string {:items []}) :err ""})]
+                                                   {:exit 0 :out (json/write-string {:items []}) :err ""})]
     (is (true? result))
     (is (str/includes? out "no container usage over 7d that matches a running pod"))
     (is (some #(some #{"--namespace=shop"} %) reads) "the namespace narrows the read")))
@@ -196,7 +196,7 @@
         answer {:status "success" :data {:resultType "vector"
                                          :result [{:metric {:namespace "shop" :pod "web-a" :container "app"} :value [1 "0.3"]}]}}
         pods {:items [(pod "web-a" :owner ["ReplicaSet" "web-1"] :hash "1" :containers [["app" "lots" "512Mi"]])]}]
-    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string pods) :err ""}))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string pods) :err ""}))
       (with-redefs [http/fetch (fn [& _] {:reachable true :status 200 :json answer})
                     promql/credentials (fn [& _] {})
                     kubectl/current-context (constantly "ctx")]

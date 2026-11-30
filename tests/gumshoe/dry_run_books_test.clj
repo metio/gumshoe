@@ -27,7 +27,7 @@
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http-client]
             [babashka.process :as process]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -121,14 +121,14 @@
     (cond
       (and (some #{"get"} argv) (not-any? #{"exec"} argv))
       (case (output-format argv)
-        "json" (json/generate-string (if name
+        "json" (json/write-string (if name
                                        (generic-object type)
                                        {:apiVersion "v1" :kind "List" :items [(generic-object type)]}))
         "name" (str type "/" object-name "\n")
         "")
 
       (and (some #{"config"} argv) (some #{"view"} argv))
-      (json/generate-string {:current-context "ctx"
+      (json/write-string {:current-context "ctx"
                              :contexts [{:name "ctx" :context {:cluster "cluster" :namespace namespace-name}}]})
 
       (and (some #{"auth"} argv) (some #{"can-i"} argv)) "yes\n"

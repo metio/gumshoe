@@ -8,7 +8,7 @@
    carry right before the effect, and otherwise waited for until the
    timeout fails the run. statefulset-checks confirms the claims of the
    running replicas by their capacity, as before."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
@@ -178,8 +178,8 @@
   (let [answer (fn [& argv]
                  (let [argv (vec (filter string? argv))]
                    (cond
-                     (some #{"events"} argv) {:exit 0 :out (json/generate-string {:items [old-event]}) :err ""}
-                     (some #{"data-web-3"} argv) {:exit 0 :out (json/generate-string untouched) :err ""}
+                     (some #{"events"} argv) {:exit 0 :out (json/write-string {:items [old-event]}) :err ""}
+                     (some #{"data-web-3"} argv) {:exit 0 :out (json/write-string untouched) :err ""}
                      :else {:exit 1 :out "" :err "Error from server (NotFound): persistentvolumeclaims \"data-web-9\" not found"})))
         recorded (shell/with-runner (commands/answering answer)
                    (storage/kept-claims-baseline "ctx" "db" ["data-web-3" "data-web-9"]))]
@@ -207,7 +207,7 @@
   [claims events]
   (fn [& argv]
     (let [argv (vec (filter string? argv))
-          json (fn [x] {:exit 0 :out (json/generate-string x) :err ""})]
+          json (fn [x] {:exit 0 :out (json/write-string x) :err ""})]
       (cond
         (some #{"events"} argv) (if events (json {:items events}) {:exit 1 :out "" :err "Unable to connect to the server"})
         (some #{"statefulsets"} argv) (json statefulset)

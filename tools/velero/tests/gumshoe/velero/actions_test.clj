@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.velero.actions-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.velero.action-books :as books]
@@ -61,8 +61,8 @@
            (actions/pause-items (schedule :paused true) false)))))
 
 (deftest pause-patch-sets-spec-paused
-  (is (= {:spec {:paused true}} (json/parse-string (actions/pause-patch true) true)))
-  (is (= {:spec {:paused false}} (json/parse-string (actions/pause-patch false) true))))
+  (is (= {:spec {:paused true}} (json/parse-string (actions/pause-patch true) {:keys :keyword})))
+  (is (= {:spec {:paused false}} (json/parse-string (actions/pause-patch false) {:keys :keyword}))))
 
 ;; --- backup now ------------------------------------------------------------------
 

@@ -22,7 +22,7 @@
    (gumshoe.resize-books-test/write-golden!) and review its diff."
   (:require [briko.text :as text]
             [babashka.cli :as cli]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -101,9 +101,9 @@
     (cond
       (or (not answering?) (contains? unanswered-types type)) unanswered
       name (if-let [object (first (filter #(named? name %) found))]
-             {:exit 0 :out (json/generate-string object) :err ""}
+             {:exit 0 :out (json/write-string object) :err ""}
              {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
-      :else {:exit 0 :out (json/generate-string {:items found}) :err ""})))
+      :else {:exit 0 :out (json/write-string {:items found}) :err ""})))
 
 (defn- fails?
   "Whether the scenario fails this mutation: :fail names [verb type name]
@@ -134,7 +134,7 @@
         [(update-in state [:objects type]
                     (fn [objects]
                       (mapv #(if (and (named? name %) (in-scope? flags %))
-                               (patched state type % (json/parse-string (get flags "patch") true))
+                               (patched state type % (json/parse-string (get flags "patch") {:keys :keyword}))
                                %)
                             objects)))
          {:exit 0 :out (str type "/" name " patched") :err ""}])
@@ -188,7 +188,7 @@
           [state {:exit 0 :out "" :err ""}]))
 
       "apply"
-      (let [manifest (json/parse-string stdin true)
+      (let [manifest (json/parse-string stdin {:keys :keyword})
             name (get-in manifest [:metadata :name])]
         (if (fails? state "apply" "statefulsets" name)
           [state (denied (str "applying statefulsets " name))]
@@ -215,7 +215,7 @@
       (answer-get @state parsed)
       (let [[next-state result] (mutate @state parsed stdin)]
         (swap! log conj (cond-> {:argv (vec argv) :exit (:exit result)}
-                          stdin (assoc :stdin (json/parse-string stdin true))))
+                          stdin (assoc :stdin (json/parse-string stdin {:keys :keyword}))))
         (reset! state (if (zero? (:exit result))
                         ((or (:settle next-state) identity) next-state)
                         next-state))

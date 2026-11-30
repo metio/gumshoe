@@ -11,7 +11,7 @@
    The book runs whole against a stubbed SSH collection and a stubbed
    env.edn, from a shell with no kubectl context, so nothing is contacted."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
