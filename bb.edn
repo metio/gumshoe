@@ -185,6 +185,7 @@
                    [gumshoe.tools.flux-progress-test]
                    [gumshoe.tools.flux-storage-test]
                    [gumshoe.tools.flux-storage-steps-test]
+                   [gumshoe.tools.flux-storage-parts-test]
                    [gumshoe.steps.flux-test]
                    [gumshoe.steps-objects-test]
                    [gumshoe.certificates-test]
@@ -520,6 +521,7 @@
                                                          'gumshoe.tools.flux-progress-test
                                                          'gumshoe.tools.flux-storage-test
                                                          'gumshoe.tools.flux-storage-steps-test
+                                                         'gumshoe.tools.flux-storage-parts-test
                                                          'gumshoe.steps.flux-test
                                                          'gumshoe.steps-objects-test
                                                          'gumshoe.certificates-test
