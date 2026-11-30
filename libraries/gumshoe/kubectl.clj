@@ -8,6 +8,7 @@
    is a pure transformation over already-fetched data, so it stays testable."
   (:require [babashka.fs :as fs]
             [briko.json :as briko-json]
+            [briko.clock :as clock]
             [briko.lru :as lru]
             [briko.net :as net]
             [briko.process :as briko]
@@ -509,19 +510,18 @@
    asks once, short enough that a recovered API is asked again later."
   60000)
 
-(defn- now-ms
-  "The clock of the discovery cache: monotonic milliseconds."
-  [] (lru/monotonic-ms))
-
 (def ^:private kube-contexts-cached
   "How many kube contexts' discoveries the cache keeps; the least recently
    used beyond that is asked again."
   256)
 
 (defn- kinds-cache
-  "An empty cache of discoveries by kube context, timed by now-ms."
-  []
-  (lru/cache kube-contexts-cached {:clock (fn [] (now-ms))}))
+  "An empty cache of discoveries by kube context, whose entries expire on
+   clock, a briko.clock Clock: the system's monotonic clock unless a test
+   hands in briko.clock.fake."
+  ([] (kinds-cache clock/system))
+  ([c]
+   (lru/cache kube-contexts-cached {:clock c})))
 
 (defonce ^:private resource-kinds-cache (kinds-cache))
 

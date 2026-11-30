@@ -7,7 +7,8 @@
    only for a short window, a custom resource type whose list failed is named as unread, and
    the capability detectors count only for the context they probe and next
    to an answered CRD read."
-  (:require [briko.json :as json]
+  (:require [briko.clock.fake :as fake]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.apiversions :as apiversions]
@@ -74,9 +75,11 @@
 ;; --- resource kinds ---------------------------------------------------------------
 
 (defn- with-empty-kind-cache
-  "Calls f with an empty resource-kind cache in place of the run's."
+  "Calls (f clock) with an empty resource-kind cache in place of the run's,
+   timed by clock, a briko.clock.fake clock."
   [f]
-  (with-redefs-fn {#'kubectl/resource-kinds-cache (#'kubectl/kinds-cache)} f))
+  (let [clock (fake/clock)]
+    (with-redefs-fn {#'kubectl/resource-kinds-cache (#'kubectl/kinds-cache clock)} #(f clock))))
 
 (defn- answering
   "A runner that counts its commands and answers each from results in
@@ -92,55 +95,46 @@
 
 (deftest a-failed-discovery-stands-for-a-while-then-is-asked-again
   (with-empty-kind-cache
-    (fn []
-      (let [calls (atom 0)
-            clock (atom 0)]
+    (fn [clock]
+      (let [calls (atom 0)]
         (shell/with-runner (answering calls [{:exit 1 :out "" :err "timeout"} {:exit 0 :out discovery}])
-          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
-            (fn []
-              (is (nil? (kubectl/resource-kind "pods")) "the failed discovery names no Kind")
-              (is (nil? (kubectl/resource-kind "nodes")))
-              (is (nil? (kubectl/resource-kind "widgets.example.org")))
-              (is (= 1 @calls) "labels built together trigger one call against an unreachable API")
-              (swap! clock + 60001)
-              (is (= "Pod" (kubectl/resource-kind "pods")) "a later call asks again and gets the answer")
-              (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
-              (swap! clock + 600000)
-              (is (= "Pod" (kubectl/resource-kind "pods")))
-              (is (= 2 @calls) "a complete discovery is cached for the run"))))))))
+          (is (nil? (kubectl/resource-kind "pods")) "the failed discovery names no Kind")
+          (is (nil? (kubectl/resource-kind "nodes")))
+          (is (nil? (kubectl/resource-kind "widgets.example.org")))
+          (is (= 1 @calls) "labels built together trigger one call against an unreachable API")
+          (fake/advance! clock 60001)
+          (is (= "Pod" (kubectl/resource-kind "pods")) "a later call asks again and gets the answer")
+          (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
+          (fake/advance! clock 600000)
+          (is (= "Pod" (kubectl/resource-kind "pods")))
+          (is (= 2 @calls) "a complete discovery is cached for the run"))))))
 
 (deftest a-discovery-that-exits-0-with-nothing-is-asked-again-after-a-while
   (with-empty-kind-cache
-    (fn []
-      (let [calls (atom 0)
-            clock (atom 0)]
+    (fn [clock]
+      (let [calls (atom 0)]
         (shell/with-runner (answering calls [{:exit 0 :out ""}])
-          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
-            (fn []
-              (is (= {} (kubectl/resource-kinds)))
-              (is (= {} (kubectl/resource-kinds)))
-              (is (= 1 @calls))
-              (swap! clock + 60001)
-              (is (= {} (kubectl/resource-kinds)))
-              (is (= 2 @calls)))))))))
+          (is (= {} (kubectl/resource-kinds)))
+          (is (= {} (kubectl/resource-kinds)))
+          (is (= 1 @calls))
+          (fake/advance! clock 60001)
+          (is (= {} (kubectl/resource-kinds)))
+          (is (= 2 @calls)))))))
 
 (deftest a-partial-discovery-names-the-kinds-it-read
   (with-empty-kind-cache
-    (fn []
+    (fn [clock]
       (let [calls (atom 0)
-            clock (atom 0)
             half {:exit 1 :out discovery
                      :err "error: unable to retrieve the complete list of server APIs: metrics.k8s.io/v1beta1: the server is currently unable to handle the request"}]
         (shell/with-runner (answering calls [half])
-          (with-redefs-fn {#'kubectl/now-ms (fn [] @clock)}
-            (fn []
-              (is (= "Pod" (kubectl/resource-kind "pods")) "one unavailable aggregated API does not hide the rest")
-              (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
-              (is (nil? (kubectl/resource-kind "nodes.metrics.k8s.io")))
-              (is (= 1 @calls) "every label of one prerequisite list shares the call")
-              (swap! clock + 60001)
-              (kubectl/resource-kind "pods")
-              (is (= 2 @calls) "an incomplete answer is not kept for the whole run"))))))))
+          (is (= "Pod" (kubectl/resource-kind "pods")) "one unavailable aggregated API does not hide the rest")
+          (is (= "Widget" (kubectl/resource-kind "widgets.example.org")))
+          (is (nil? (kubectl/resource-kind "nodes.metrics.k8s.io")))
+          (is (= 1 @calls) "every label of one prerequisite list shares the call")
+          (fake/advance! clock 60001)
+          (kubectl/resource-kind "pods")
+          (is (= 2 @calls) "an incomplete answer is not kept for the whole run"))))))
 
 ;; --- custom resources -------------------------------------------------------------
 
