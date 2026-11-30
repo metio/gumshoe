@@ -13,4 +13,4 @@
 ;; `bb test` in this directory runs the backend's tests against it.
 {:paths ["libraries"]
  :deps {io.github.metio/gumshoe-core {:local/root "../.."}
-        de.timokramer/charm.clj {:mvn/version "0.2.71"}}}
+        de.timokramer/charm.clj {:mvn/version "0.2.125"}}}
