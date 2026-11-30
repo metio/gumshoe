@@ -3642,6 +3642,61 @@
    "      --exit-codes  Exit codes: default (0/1), or detailed (2 = only critical"
    "                    findings); env GUMSHOE_EXIT_CODES"
    "  -h, --help        Show this help message"]},
+ "tools/flux/runbooks/flux/uninstall.clj"
+ {:options
+  {:name
+   {:desc
+    "The name of the HelmRelease - interactive selection when omitted",
+    :coerce :string,
+    :alias :N},
+   :namespace
+   {:desc
+    "The namespace of the HelmRelease - interactive selection when omitted",
+    :coerce :string,
+    :alias :n}},
+  :help
+  ["Uninstalls a Flux-managed Helm release for good and leaves its HelmRelease and owner suspended"
+   ""
+   "What it does:"
+   "  picks one HelmRelease by namespace and name (--namespace and --name, or interactively), then:"
+   "  1/7 🔬 Read the HelmRelease, its owner and its storage - reads and reports"
+   "  - asks once to confirm every step below (destructive - type yes)"
+   "  2/7 ⏸  Suspend the owner (Kustomization or ResourceSet) that renders the HelmRelease - suspend the owner that renders the HelmRelease, verified"
+   "  3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish - suspend the HelmRelease, verified"
+   "  4/7 🗑  Delete the release's workloads - delete the release's workloads (destructive), verified"
+   "  5/7 🗑  Delete the release's volumes - delete the release's volumes - their data is lost (destructive), verified, asks again"
+   "  6/7 🗑  Uninstall the Helm release - uninstall the Helm release (destructive), verified, skipped when already done"
+   "  7/7 🗑  Delete what is left of the Helm storage and confirm it is empty - delete the release's Helm storage (destructive), verified"
+   ""
+   "Needs:"
+   "  tools: kubectl, fzf, helm"
+   "  kubectl get: helmreleases.helm.toolkit.fluxcd.io, kustomizations.kustomize.toolkit.fluxcd.io, persistentvolumeclaims, deployments, statefulsets, daemonsets, jobs, cronjobs"
+   "  kubectl patch: helmreleases.helm.toolkit.fluxcd.io"
+   "  kubectl delete: deployments, statefulsets, daemonsets, jobs, cronjobs, persistentvolumeclaims, secrets"
+   "  cluster capabilities: flux"
+   ""
+   "Usage:"
+   "  bb <runbook> [options]"
+   ""
+   "Options:"
+   "  -n, --namespace   The namespace of the HelmRelease - interactive selection"
+   "                    when omitted"
+   "  -N, --name        The name of the HelmRelease - interactive selection when"
+   "                    omitted (deprecated alias: -r, -s)"
+   "      --dry-run     Show what would change without changing anything"
+   "      --no-color    Disable colored output (also honors the NO_COLOR env var)"
+   "      --exit-codes  Exit codes: default (0/1), or detailed (2 = only critical"
+   "                    findings); env GUMSHOE_EXIT_CODES"
+   "  -h, --help        Show this help message"],
+  :parsed
+  {"--name web" {:opts {:name "web"}, :notes []},
+   "-N web" {:opts {:name "web"}, :notes []},
+   "-r web"
+   {:opts {:name "web"},
+    :notes ["-r is a deprecated alias of --name; use -N"]},
+   "-s web"
+   {:opts {:name "web"},
+    :notes ["-s is a deprecated alias of --name; use -N"]}}},
  "tools/flux/runbooks/gitops.clj"
  {:options
   {:output

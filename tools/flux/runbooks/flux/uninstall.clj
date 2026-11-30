@@ -21,4 +21,6 @@
   (:require [gumshoe.playbook :as playbook]
             [gumshoe.tools.flux-uninstall :as uninstall]))
 
-(playbook/book uninstall/playbook)
+(playbook/book
+ (merge uninstall/playbook
+        {:description "Uninstalls a Flux-managed Helm release for good and leaves its HelmRelease and owner suspended"}))
