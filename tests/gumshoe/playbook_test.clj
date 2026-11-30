@@ -581,8 +581,7 @@
          extra))
 
 (deftest a-playbook-without-recovery-names-what-the-earlier-steps-applied
-  (with-redefs [gumshoe.shell/run-with-output (fn [& argv] (if (some #{"drain"} argv) 1 0))
-                gumshoe.shell/run-attributed (fn [& argv] (if (some #{"drain"} argv) 1 0))]
+  (gumshoe.shell/with-runner (commands/streaming (fn [& argv] (if (some #{"drain"} argv) 1 0)) gumshoe.shell/*runner*)
     (let [{:keys [ok? err]} (printed-outcome {:select {:mode :one} :confirm {:action "maintain"}
                                               :steps [(cmd-change "cordon") (cmd-change "drain")]})]
       (is (false? ok?))

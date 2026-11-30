@@ -235,12 +235,9 @@
                  (offline/check! argv)
                  (let [argv (vec argv)]
                    (when-not (some #{"get"} argv) (swap! writes conj argv))
-                   (respond objects argv)))
-        streamed (fn [& argv] (:exit (apply shell! argv)))]
+                   (respond objects argv)))]
     (with-redefs-fn
-      {#'shell/run-attributed streamed
-       #'shell/run-with-output streamed
-       #'interact/confirm! (fn [request] (swap! confirmations conj request) true)
+      {#'interact/confirm! (fn [request] (swap! confirmations conj request) true)
        #'announce/announce! (constantly nil)
        #'verify/eventually (fn [check]
                              (swap! checks conj (:description check))

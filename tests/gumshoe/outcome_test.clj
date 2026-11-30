@@ -4,6 +4,8 @@
 (ns gumshoe.outcome-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.effect :as effect]
             [gumshoe.outcome :as outcome]
             [gumshoe.verify :as verify]))
@@ -93,8 +95,7 @@
          (banner {:changes? true :outcome :error} {:applied 3}))))
 
 (deftest the-effect-interpreter-records-what-it-applied-and-where-it-stopped
-  (with-redefs [gumshoe.shell/run-with-output (fn [& args] (if (some #{"fail"} args) 1 0))
-                gumshoe.shell/run-attributed (fn [& args] (if (some #{"fail"} args) 1 0))]
+  (shell/with-runner (commands/streaming (fn [& args] (if (some #{"fail"} args) 1 0)) shell/*runner*)
     (is (= {:applied 2 :stopped "echo fail"}
            (recorded #(effect/run! [[:cmd "echo" "a"] [:cmd "echo" "b"] [:cmd "echo" "fail"] [:cmd "echo" "c"]]))))))
 

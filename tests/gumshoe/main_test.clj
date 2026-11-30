@@ -11,7 +11,8 @@
             [gumshoe.flags :as flags]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.main :as main]
-            [gumshoe.shell :as shell]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]))
 
 (def ^:private guided #'main/guided)
 
@@ -85,9 +86,9 @@
 (defmacro ^:private with-fake-catalog
   [launched & body]
   `(with-redefs [gumshoe.catalog/books (fn [& _#] fake-catalog)
-                 gumshoe.catalog/casebook-root (fn [] "/nonexistent-casebook")
-                 shell/run-with-output (fn [& args#] (reset! ~launched (vec args#)) 0)]
-     ~@body))
+                 gumshoe.catalog/casebook-root (fn [] "/nonexistent-casebook")]
+     (shell/with-runner (commands/streaming (fn [& args#] (reset! ~launched (vec args#)) 0) shell/*runner*)
+       ~@body)))
 
 (deftest a-listed-path-launches-its-book-test
   (let [launched (atom nil)]

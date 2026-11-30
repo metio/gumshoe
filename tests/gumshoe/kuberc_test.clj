@@ -19,36 +19,26 @@
             [gumshoe.reproducer :as reproducer]
             [gumshoe.shell :as shell]))
 
-;; --- in process: every wrapper hands babashka.process or briko.process the setting -----------------------
+;; --- in process: every wrapper hands briko.process the setting -------------------------
 
 (deftest every-shell-wrapper-starts-its-child-with-kuberc-off
-  (let [seen (atom [])
-        record (fn [opts & _] (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
-                 (delay {:exit 0 :out "" :err ""}))
-        ;; captured commands run through the briko.process runner
-        runner (fake/runner [[(constantly true) (fn [_argv opts]
-                                                  (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
-                                                  {})]])]
-    (with-redefs [process/process record
-                  process/shell (fn [opts & args] @(apply record opts args))
-                  ;; and children started alongside through briko.process/start
-                  briko/start (fn [_argv opts]
-                                (swap! seen conj (get-in opts [:extra-env "KUBERC"]))
-                                {:pid nil :launched? false})]
-      (shell/with-runner runner
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (binding [*err* (java.io.StringWriter.)]
         (shell/execute "kubectl" "get" "pods")
         (shell/execute-with-stdin "{}" "kubectl" "apply" "-f" "-")
         (shell/execute-env {"PGPASSWORD" "x"} "kubectl" "exec" "p")
         (shell/stdout-of "kubectl" "version")
-        (shell/exit-code-of "kubectl" "auth" "can-i" "get" "pods"))
-      (shell/run-with-output "kubectl" "delete" "pod" "p")
-      (shell/run-with-output-env {"A" "b"} "kubectl" "port-forward" "svc/s" "1:1")
-      (shell/capture-line "gum" "input")
-      (shell/pipe-to! "x" "wl-copy")
-      (shell/start {} "kubectl" "port-forward" "svc/s" "1:1")
-      (shell/start-alongside ["kubectl" "port-forward" "svc/s" "1:1"] {:extra-env {"KUBERC" "/home/op/.kube/kuberc"}}))
-    (is (= 11 (count @seen)))
-    (is (every? #{"off"} @seen) (pr-str @seen))))
+        (shell/exit-code-of "kubectl" "auth" "can-i" "get" "pods")
+        (shell/run-with-output "kubectl" "delete" "pod" "p")
+        (shell/run-with-output-env {"A" "b"} "kubectl" "port-forward" "svc/s" "1:1")
+        (shell/run-attributed "kubectl" "label" "pod" "p" "a=b")
+        (shell/capture-line "gum" "input")
+        (shell/pipe-to! "x" "wl-copy")
+        (briko/close (shell/start-alongside ["kubectl" "port-forward" "svc/s" "1:1"] {:extra-env {"KUBERC" "/home/op/.kube/kuberc"}}))))
+    (let [seen (map #(get-in % [:opts :extra-env "KUBERC"]) (fake/calls runner))]
+      (is (= 11 (count seen)))
+      (is (every? #{"off"} seen) (pr-str seen)))))
 
 (deftest a-caller-cannot-hand-a-child-its-own-kuberc
   (let [runner (fake/runner [[(constantly true) {}]])]
@@ -64,8 +54,9 @@
 
 (defn- spawn-sites
   "The spawn calls in one source file outside gumshoe.shell: a babashka.process
-   start under whatever alias the file gives it, the fully qualified form, a
-   java.lang.ProcessBuilder, Runtime.exec or clojure.java.shell."
+   start or a briko.process run or start under whatever alias the file gives
+   it, the fully qualified form, a java.lang.ProcessBuilder, Runtime.exec or
+   clojure.java.shell."
   [text]
   (let [aliases (into #{"babashka.process"}
                       (map second (re-seq #"\[babashka\.process\s+:as\s+([\w.-]+)" text)))]
@@ -73,6 +64,10 @@
      (for [alias aliases
            [_ f] (re-seq (re-pattern (str "(?<![\\w.-])" (java.util.regex.Pattern/quote alias) "/([\\w$*-]+)")) text)
            :when (spawning-fns f)]
+       (str alias "/" f))
+     (for [alias (into #{"briko.process"}
+                       (map second (re-seq #"\[briko\.process\s+:as\s+([\w.-]+)" text)))
+           [_ f] (re-seq (re-pattern (str "(?<![\\w.-])" (java.util.regex.Pattern/quote alias) "/(run|start)(?![\\w!?*-])")) text)]
        (str alias "/" f))
      (re-seq #"ProcessBuilder\.|\.exec\s*\(|\(\.exec\b|clojure\.java\.shell" text))))
 
@@ -96,7 +91,7 @@
                              :when (not (some-> (allowed f) (re-find text)))]
                          [f (vec found)]))]
     (is (< 100 (count files)) "the scan read the source tree")
-    (is (= {} sites) "start children through gumshoe.shell (shell/start for a managed one), so KUBERC=off applies")))
+    (is (= {} sites) "start children through gumshoe.shell (start-alongside for one that runs beside the caller), so KUBERC=off applies")))
 
 (deftest the-scan-finds-each-way-of-spawning
   (is (seq (spawn-sites "(:require [babashka.process :as p]) (p/process [\"kubectl\"])")))
@@ -105,6 +100,9 @@
   (is (seq (spawn-sites "(.start (ProcessBuilder. [\"kubectl\"]))")))
   (is (seq (spawn-sites "(.exec (Runtime/getRuntime) \"kubectl\")")))
   (is (seq (spawn-sites "(:require [clojure.java.shell :as sh])")))
+  (is (seq (spawn-sites "(:require [briko.process :as briko]) (briko/run [\"kubectl\"] {})")))
+  (is (seq (spawn-sites "(briko.process/start [\"kubectl\"] {})")))
+  (is (empty? (spawn-sites "(:require [briko.process :as briko]) (briko/alive? h) (briko/close h) (briko/wait-ready h re)")))
   (is (empty? (spawn-sites "(:require [babashka.process :as process]) (process/alive? p) (process/destroy-tree p)"))))
 
 ;; --- end to end: a fake kubectl that honours a kuberc -----------------------------------

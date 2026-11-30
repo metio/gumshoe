@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gumshoe.effect :as effect]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.spec :as spec]))
 
 (deftest a-plugin-effect-keeps-every-flag-after-the-plugin-name
@@ -24,10 +25,8 @@
 
 (deftest a-plugin-effect-runs-kubectl-with-the-plugin-first
   (let [seen (atom nil)]
-    (with-redefs [shell/run-with-output (fn [& args] (reset! seen args) 0)
-                  shell/run-attributed (fn [& args] (reset! seen args) 0)]
+    (shell/with-runner (commands/streaming (fn [& args] (reset! seen args) 0) shell/*runner*)
       (is (true? (effect/run! (effect/plan (effect/kubectl-plugin "staging" "netshoot" "debug" "web" "--namespace" "shop")))))
       (is (= ["kubectl" "netshoot" "debug" "web" "--namespace" "shop" "--context=staging"] @seen)))
-    (with-redefs [shell/run-with-output (constantly 1)
-                  shell/run-attributed (constantly 1)]
+    (shell/with-runner (commands/streaming (constantly 1) shell/*runner*)
       (is (false? (effect/run! (effect/plan (effect/kubectl-plugin "staging" "cnpg" "promote" "pg" "pg-2"))))))))

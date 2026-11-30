@@ -123,9 +123,9 @@
           plan (objects/delete-effect "ctx" [{:type "deployments" :namespace "apps" :name "web"}
                                              {:type "statefulsets" :namespace "apps" :name "db"}]
                                       "nothing")]
-      (with-redefs [shell/run-attributed (fn [& argv]
-                                           (swap! ran conj (vec argv))
-                                           (:exit (fake-kubectl present argv)))]
+      (shell/with-runner (commands/streaming (fn [& argv]
+                                               (swap! ran conj (vec argv))
+                                               (:exit (fake-kubectl present argv))) shell/*runner*)
         (is (true? (effect/run! plan))))
       (is (= 2 (count @ran)) "the second delete ran")
       (is (= #{} @present))))
@@ -136,9 +136,9 @@
                      (objects/delete-effect "ctx" [{:type "deployments" :namespace "apps" :name "web"}
                                                    {:type "statefulsets" :namespace "apps" :name "db"}]
                                             "nothing"))]
-      (with-redefs [shell/run-attributed (fn [& argv]
-                                           (swap! ran conj (vec argv))
-                                           (:exit (fake-kubectl present argv)))]
+      (shell/with-runner (commands/streaming (fn [& argv]
+                                               (swap! ran conj (vec argv))
+                                               (:exit (fake-kubectl present argv))) shell/*runner*)
         (is (false? (effect/run! plan))))
       (is (= 1 (count @ran)))
       (is (= #{"db"} @present)))))

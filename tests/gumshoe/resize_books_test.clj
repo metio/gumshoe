@@ -261,18 +261,6 @@
     (with-redefs-fn
       {#'storage/resize-preflights (atom (if preflight [preflight] []))
        #'watch/resize-watcher-builders (atom [])
-       ;; run-with-output streams what the command prints, where execute
-       ;; captures it: the command inherits both streams
-       #'shell/run-with-output (fn [& argv]
-                                 (let [{:keys [exit out err]} (shell! nil argv)]
-                                   (when-not (str/blank? out) (println out))
-                                   (when-not (str/blank? err) (binding [*out* *err*] (println err)))
-                                   exit))
-       #'shell/run-attributed (fn [& argv]
-                                (let [{:keys [exit out err]} (shell! nil argv)]
-                                  (when-not (str/blank? out) (println out))
-                                  (when-not (str/blank? err) (binding [*out* *err*] (println err)))
-                                  exit))
        #'kubectl/current-context (constantly "ctx")
        #'kubectl/current-cluster (constantly "cluster")
        #'fuzzy/select-single (constantly nil)
@@ -290,8 +278,16 @@
         (let [result (binding [*out* out *err* err
                                outcome/*record* record
                                flow/*dry-run* (boolean dry-run?)
-                               shell/*runner* (commands/answering (fn [& argv] (shell! nil argv))
-                                                                  (fn [stdin & argv] (shell! stdin argv)))]
+                               ;; a streamed command prints what it writes, where a
+                               ;; captured one hands it back: it inherits both streams
+                               shell/*runner* (commands/streaming
+                                               (fn [& argv]
+                                                 (let [{:keys [exit out err]} (shell! nil argv)]
+                                                   (when-not (str/blank? out) (println out))
+                                                   (when-not (str/blank? err) (binding [*out* *err*] (println err)))
+                                                   exit))
+                                               (commands/answering (fn [& argv] (shell! nil argv))
+                                                                   (fn [stdin & argv] (shell! stdin argv))))]
                        (attempt (fn [] ((:action config) opts {:announcement-data nil}))))
               {:keys [tone text]} (outcome/banner {:changes? true
                                                    :dry-run? (boolean dry-run?)

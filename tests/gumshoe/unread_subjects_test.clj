@@ -61,11 +61,11 @@
         commands (atom [])
         streamed (atom [])]
     (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv)))
-      (with-redefs [shell/run-with-output (fn [& argv] (swap! streamed conj (vec argv)) 0)
-                    kubectl/current-context (constantly "ctx")
+      (with-redefs [kubectl/current-context (constantly "ctx")
                     select/pick (fn [& _] "kube-system/etcd-a")]
-        (merge (captured #((:action config) opts {}))
-               {:commands @commands :streamed @streamed})))))
+        (shell/with-runner (commands/streaming (fn [& argv] (swap! streamed conj (vec argv)) 0) shell/*runner*)
+          (merge (captured #((:action config) opts {}))
+                 {:commands @commands :streamed @streamed}))))))
 
 (defn- listing?
   "True when argv lists keys, which a named-key read never does."

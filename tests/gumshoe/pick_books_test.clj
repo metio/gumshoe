@@ -107,25 +107,24 @@
         seen (atom nil)]
     (shell/with-runner (commands/answering (fn [& argv] (answer state commands (vec argv)))
                                            (fn [_ & argv] (answer state commands (vec argv))))
-      (with-redefs [shell/run-with-output (fn [& argv] (swap! commands conj (vec argv)) 0)
-                    shell/run-attributed (fn [& argv] (swap! commands conj (vec argv)) 0)
-                    kubectl/current-context (constantly "ctx")
+      (with-redefs [kubectl/current-context (constantly "ctx")
                     kubectl/current-cluster (constantly "cluster")
                     kubectl/with-port-forward (fn [spec f] (swap! commands conj [:port-forward spec]) (f))
                     fuzzy/select-single (constantly nil)
                     fuzzy/select-multi (constantly nil)
                     announce/announce! (fn [system _ message] [system message])
                     flow/change! (fn [config] (reset! seen config) true)]
-        (let [{:keys [result out stdout]} (capture #(attempt (fn [] ((:action config) opts {:announcement-data nil}))))
-              {:keys [confirmation effect announce!]} @seen]
-          (cond-> {:result result :out out :commands @commands}
-            stdout (assoc :stdout stdout)
-            @seen (assoc :change (printable
-                                  (cond-> {:action (:action confirmation)
-                                           :target (:target confirmation)
-                                           :items (vec (:items confirmation))}
-                                    effect (assoc :plan (vec effect))
-                                    announce! (assoc :announce (announce!)))))))))))
+        (shell/with-runner (commands/streaming (fn [& argv] (swap! commands conj (vec argv)) 0) shell/*runner*)
+          (let [{:keys [result out stdout]} (capture #(attempt (fn [] ((:action config) opts {:announcement-data nil}))))
+                {:keys [confirmation effect announce!]} @seen]
+            (cond-> {:result result :out out :commands @commands}
+              stdout (assoc :stdout stdout)
+              @seen (assoc :change (printable
+                                    (cond-> {:action (:action confirmation)
+                                             :target (:target confirmation)
+                                             :items (vec (:items confirmation))}
+                                      effect (assoc :plan (vec effect))
+                                      announce! (assoc :announce (announce!))))))))))))
 
 (defn surface
   "What the book declares outside a run, and the opts its options parse argv

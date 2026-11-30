@@ -167,21 +167,20 @@
         eventually verify/eventually]
     (binding [ssh/*user-config* nil]
       (shell/with-runner (commands/answering (fn [& argv] (answer state (vec argv))))
-        (with-redefs [shell/run-with-output (constantly 0)
-                      shell/run-attributed (constantly 0)
-                      kubectl/current-context (constantly "ctx")
+        (with-redefs [kubectl/current-context (constantly "ctx")
                       kubectl/current-cluster (constantly "cluster")
                       interact/confirm! (constantly true)
                       announce/announce! (fn [_ _ _] nil)
                       verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-          (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record]
-                                                        (attempt (fn [] ((:action config) opts {:announcement-data nil})))))
-                {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
-            (cond-> {:result result
-                     :out (str/split-lines (text/strip-escapes out))
-                     :banner text
-                     :recovery (vec (outcome/recovery-lines tone @record))}
-              stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout))))))))))
+          (shell/with-runner (commands/streaming (constantly 0) shell/*runner*)
+            (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record]
+                                                          (attempt (fn [] ((:action config) opts {:announcement-data nil})))))
+                  {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]
+              (cond-> {:result result
+                       :out (str/split-lines (text/strip-escapes out))
+                       :banner text
+                       :recovery (vec (outcome/recovery-lines tone @record))}
+                stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout)))))))))))
 
 (defn surface
   "What the book declares outside a run, and the opts its options parse argv

@@ -255,17 +255,17 @@
         catalog [{:path "/pin/runbooks/team/suspend.edn" :id "runbooks/team/suspend.edn" :name "team/suspend"
                   :description "Suspends"}]]
     (with-redefs [catalog/books (fn [& _] catalog)
-                  catalog/casebook-root (fn [] "/nonexistent-casebook")
-                  shell/run-with-output (fn [& args] (reset! launched (vec args)) 0)]
-      (testing "bb run"
-        (is (zero? (main/run ["runbooks/team/suspend.edn" "--job" "nightly"])))
-        (is (= ["bb" "-m" "gumshoe.edn-book" "/pin/runbooks/team/suspend.edn" "--job" "nightly"] @launched)))
-      (testing "bb gumshoe"
-        (reset! launched nil)
-        (is (zero? (main/front-door ["runbooks/team/suspend.edn" "--help"])))
-        (is (= ["bb" "-m" "gumshoe.edn-book" "/pin/runbooks/team/suspend.edn" "--help"] @launched)))
-      (testing "--list prints it like any book"
-        (is (= "runbooks/team/suspend.edn\tSuspends\n" (with-out-str (main/run ["--list"]))))))))
+                  catalog/casebook-root (fn [] "/nonexistent-casebook")]
+      (shell/with-runner (commands/streaming (fn [& args] (reset! launched (vec args)) 0) shell/*runner*)
+        (testing "bb run"
+          (is (zero? (main/run ["runbooks/team/suspend.edn" "--job" "nightly"])))
+          (is (= ["bb" "-m" "gumshoe.edn-book" "/pin/runbooks/team/suspend.edn" "--job" "nightly"] @launched)))
+        (testing "bb gumshoe"
+          (reset! launched nil)
+          (is (zero? (main/front-door ["runbooks/team/suspend.edn" "--help"])))
+          (is (= ["bb" "-m" "gumshoe.edn-book" "/pin/runbooks/team/suspend.edn" "--help"] @launched)))
+        (testing "--list prints it like any book"
+          (is (= "runbooks/team/suspend.edn\tSuspends\n" (with-out-str (main/run ["--list"])))))))))
 
 ;; --- conformance ---------------------------------------------------------------
 

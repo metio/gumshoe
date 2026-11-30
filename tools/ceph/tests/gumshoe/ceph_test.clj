@@ -357,13 +357,13 @@
                                                ((answering status-result))
                                                ((answering {:out "dump"})))))
       (with-redefs [ssh/check-connection? (constantly true)
-                    shell/run-with-output (fn [& args] (swap! streamed conj (vec args)) 0)
                     gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)
                     babashka.fs/create-dirs (fn [& _] nil)
                     spit (fn [& _] nil)]
-        (let [result (with-out-str-and-err
-                       #((:action upgrade-book) {:host "ceph-1.example.org" :target-version "17.2.9"} {}))]
-          {:result result :streamed @streamed :asked @asked})))))
+        (shell/with-runner (commands/streaming (fn [& args] (swap! streamed conj (vec args)) 0) shell/*runner*)
+          (let [result (with-out-str-and-err
+                         #((:action upgrade-book) {:host "ceph-1.example.org" :target-version "17.2.9"} {}))]
+            {:result result :streamed @streamed :asked @asked}))))))
 
 (deftest upgrade-refuses-a-cluster-whose-health-was-not-read-test
   (doseq [[label result] [["ssh failed" {:exit 255 :out ""}]
@@ -398,11 +398,11 @@
       (with-redefs [ssh/check-connection? (constantly true)
                     ceph/daemons (constantly [{:daemon_name "osd.1" :status_desc "running"}])
                     ceph/daemon-list (constantly {:daemons [{:daemon_name "osd.1" :status_desc "running"}]})
-                    shell/run-with-output (fn [& _] 0)
                     gumshoe.interact/choose-one (fn [_ _ provided] provided)
                     gumshoe.interact/confirm! (fn [& _] (swap! asked inc) false)]
-        {:result (with-out-str-and-err #((:action book) opts {}))
-         :asked @asked}))))
+        (shell/with-runner (commands/streaming (fn [& _] 0) shell/*runner*)
+          {:result (with-out-str-and-err #((:action book) opts {}))
+           :asked @asked})))))
 
 (deftest single-changes-refuse-an-unread-health-status-test
   (doseq [[path opts] [["tools/ceph/runbooks/restart_daemon.clj" {:host "ceph-1" :daemon "osd.1"}]

@@ -148,9 +148,7 @@
         runner (commands/answering (fn [& argv] (run-command argv))
                                    (fn [stdin & argv]
                                      (run-command (concat argv [(str "<stdin " (count (get (json/parse-string stdin {:keys :keyword}) :items)) " items>")]))))
-        result (with-redefs [shell/run-with-output (fn [& argv] (:exit (run-command argv)))
-                             shell/run-attributed (fn [& argv] (:exit (run-command argv)))
-                             kubectl/current-context (constantly "ctx")
+        result (with-redefs [kubectl/current-context (constantly "ctx")
                              kubectl/current-cluster (constantly "cluster")
                              interact/confirm! (fn [request]
                                                  (swap! confirmations conj (select-keys request [:action :target :items :destructive?]))
@@ -162,7 +160,7 @@
                                                  (eventually (assoc check :timeout 0)))]
                  (binding [*out* out *err* err
                            ssh/*user-config* nil
-                           shell/*runner* runner
+                           shell/*runner* (commands/streaming (fn [& argv] (:exit (run-command argv))) runner)
                            flow/*dry-run* (boolean dry-run?)
                            outcome/*record* record]
                    (try ((:action config) opts {:announcement-data {:cluster "cluster"}})
