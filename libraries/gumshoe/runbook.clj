@@ -12,6 +12,7 @@
      opt-in detailed contract a read-only run that only reported critical
      findings exits 2 (gumshoe.outcome/detailed-exit-code)"
   (:require [babashka.cli :as cli]
+            [briko.git :as git]
             [clojure.string :as str]
             [gumshoe.command :as command]
             [gumshoe.config :as config]
@@ -417,13 +418,35 @@
     (or (empty? items)
         (progress/checklist items {:stop-on-failure? false}))))
 
+(defn- git-options
+  "The options of the briko.git queries of a run's provenance: through
+   gumshoe.shell/*runner* when a test binds one, the local runner otherwise."
+  [untracked]
+  (cond-> {:untracked untracked}
+    (nil? untracked) (dissoc :untracked)
+    shell/*runner* (assoc :runner shell/*runner*)))
+
 (defn- git-commit
-  "The short hash of the checked-out commit, or DIRTY when the working tree
-   has changes."
+  "The short hash of the checked-out commit, DIRTY when the working tree
+   has changes, untracked files included, or \"\" when the working
+   directory is in no repository or git cannot answer."
   []
-  (if (empty? (shell/stdout-of "git" "status" "--porcelain"))
-    (shell/stdout-of "git" "log" "--max-count=1" "--format=%h")
-    "DIRTY"))
+  (try
+    (if (git/clean? "." (git-options :normal))
+      (shell/stdout-of "git" "log" "--max-count=1" "--format=%h")
+      "DIRTY")
+    (catch clojure.lang.ExceptionInfo e
+      (if (git/refusal? e) "" (throw e)))))
+
+(defn- git-branch
+  "The branch checked out in the working directory, HEAD when it is
+   detached, or \"\" when the working directory is in no repository or git
+   cannot answer."
+  []
+  (try
+    (or (git/current-branch "." (git-options nil)) "HEAD")
+    (catch clojure.lang.ExceptionInfo e
+      (if (git/refusal? e) "" (throw e)))))
 
 (defn- hostname
   "The name of this machine, from hostname or else hostnamectl."
@@ -442,7 +465,7 @@
   []
   (let [username (shell/stdout-of "whoami")
         host (hostname)]
-    {:git-branch (shell/stdout-of "git" "rev-parse" "--abbrev-ref" "HEAD")
+    {:git-branch (git-branch)
      :git-commit (git-commit)
      :username username
      :hostname host

@@ -43,7 +43,6 @@
             [briko.fs :as bfs]
             [briko.paths :as paths]
             [clojure.instant :as instant]
-            [clojure.pprint :as pprint]
             [clojure.string :as str]))
 
 (def primary-path
@@ -465,14 +464,18 @@
             (map (partial line "REMOVES") removed))))
 
 (defn render
-  "Pretty EDN for an env.edn map, with the license header."
+  "Pretty EDN for an env.edn map, with the license header, written by
+   briko.edn/write-pretty: the print vars of the caller cannot change it, a
+   hidden code point in a string is written as \\uXXXX, and a value
+   env.edn could not read back (a record, an object, a keyword that would
+   not read as itself) is refused rather than written."
   [config]
   ;; REUSE-IgnoreStart -- the strings below are the license header written INTO a
   ;; generated env.edn, not a license declaration for this source file.
   (str ";; SPDX-FileCopyrightText: The gumshoe Authors\n"
        ";; SPDX-License-Identifier: 0BSD\n\n"
        ";; Written by runbooks/setup/init.clj - edit freely.\n"
-       (with-out-str (pprint/pprint (dissoc config ::unread-clusters ::unreadable)))))
+       (edn/write-pretty (dissoc config ::unread-clusters ::unreadable) {:width 72})))
 ;; REUSE-IgnoreEnd
 
 (defn backup-dir

@@ -8,6 +8,7 @@
    is a pure transformation over already-fetched data, so it stays testable."
   (:require [babashka.fs :as fs]
             [briko.json :as briko-json]
+            [briko.lru :as lru]
             [briko.process :as briko]
             [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
@@ -501,8 +502,6 @@
                       group (conj [(str resource "." group) kind]))]
           entry)))
 
-(defonce ^:private resource-kinds-cache (atom nil))
-
 (def ^:private incomplete-discovery-ttl-ms
   "How long a discovery that did not fully answer stands for the run before
    the next call asks again. Long enough that building one prerequisite list
@@ -510,12 +509,24 @@
   60000)
 
 (defn- now-ms
-  "The current time in milliseconds since the epoch."
-  [] (System/currentTimeMillis))
+  "The clock of the discovery cache: monotonic milliseconds."
+  [] (lru/monotonic-ms))
+
+(def ^:private kube-contexts-cached
+  "How many kube contexts' discoveries the cache keeps; the least recently
+   used beyond that is asked again."
+  256)
+
+(defn- kinds-cache
+  "An empty cache of discoveries by kube context, timed by now-ms."
+  []
+  (lru/cache kube-contexts-cached {:clock (fn [] (now-ms))}))
+
+(defonce ^:private resource-kinds-cache (kinds-cache))
 
 (defn- kinds-discovery
-  "One `kubectl api-resources` call, as {:kinds .. :complete? .. :at ..},
-   against context, or the current kube context when it is nil.
+  "One `kubectl api-resources` call, as {:kinds .. :complete? ..}, against
+   context, or the current kube context when it is nil.
    kubectl exits non-zero while still printing every group it did read when
    one aggregated API is unavailable, so the output is parsed whatever the
    exit; only an exit 0 with kinds counts as a complete answer."
@@ -526,14 +537,13 @@
                                                          "--request-timeout=5s"]))
         kinds (parse-api-resources out)]
     {:kinds kinds
-     :complete? (and (= 0 exit) (boolean (seq kinds)))
-     :at (now-ms)}))
+     :complete? (and (= 0 exit) (boolean (seq kinds)))}))
 
-(defn- fresh-discovery?
-  "Whether a cached discovery may still be used: a complete one always, an
-   incomplete one until incomplete-discovery-ttl-ms has passed."
-  [{:keys [complete? at]}]
-  (or complete? (< (- (now-ms) at) incomplete-discovery-ttl-ms)))
+(defn- discovery-ttl-ms
+  "How long a discovery stands: a complete one for the run, an incomplete
+   one for incomplete-discovery-ttl-ms."
+  [{:keys [complete?]}]
+  (when-not complete? incomplete-discovery-ttl-ms))
 
 (defn resource-kinds
   "A map from resource name to Kind, discovered from `kubectl api-resources`.
@@ -543,13 +553,13 @@
    what it read for incomplete-discovery-ttl-ms, so the labels of one
    prerequisite list trigger at most one call against an unreachable or
    partly unavailable API, and a later call asks again once that time has
-   passed. Each kube context has its own entry; nil is the current one."
+   passed. Each kube context has its own entry; nil is the current one.
+   Concurrent callers for one context wait for the discovery in flight
+   instead of starting their own."
   ([] (resource-kinds nil))
   ([context]
-   (let [cached (get @resource-kinds-cache context)]
-     (:kinds (if (and cached (fresh-discovery? cached))
-               cached
-               (get (swap! resource-kinds-cache assoc context (kinds-discovery context)) context))))))
+   (:kinds (lru/through resource-kinds-cache context #(kinds-discovery context)
+                        {:ttl-ms discovery-ttl-ms}))))
 
 (defn resource-kind
   "The Kind the cluster reports for a resource name - \"pods\" -> \"Pod\",
@@ -584,7 +594,7 @@
   false)
 
 (def ^:dynamic *read-cache*
-  "nil, or an atom from read-cache that serves each read once while it is
+  "nil, or a cache from read-cache that serves each read once while it is
    bound. A read is keyed by its whole kubectl argv - context, namespace,
    type, name, selectors and output format - so it is served only to a read
    of exactly the same thing. Only a read that answered is kept: one that
@@ -609,10 +619,16 @@
    change and none around its post-checks, which poll the cluster."
   nil)
 
+(def ^:private reads-cached
+  "How many distinct reads one *read-cache* keeps. A unit of work reads far
+   fewer; the bound only keeps a runaway loop from holding every answer it
+   ever read."
+  16384)
+
 (defn read-cache
-  "A fresh cache for *read-cache*."
+  "A fresh cache for *read-cache*: a briko.lru cache of reads by argv."
   []
-  (atom {}))
+  (lru/cache reads-cached))
 
 (defn- did-not-answer
   "The ::unread exception a strict read throws for a kubectl get that did not
@@ -643,20 +659,15 @@
   "The result of running the kubectl get argv, served from *read-cache* when
    it is bound and holds an answer for argv. Within one cache the first
    caller of an argv runs it and every concurrent caller waits for its
-   result; a result that did not answer is dropped from the cache once
-   delivered, so the next caller reads again. Inside
+   result (briko.lru/through); a result that did not answer is delivered to
+   them but not kept, so the next caller reads again. Inside
    gumshoe.offline/forbidding it refuses before the cache is consulted, so
    code that may not read is refused for a read the cache would have
    served as well as for one that would start kubectl."
   [argv]
   (offline/check! argv)
   (if-let [cache *read-cache*]
-    (let [pending (delay (apply shell/execute argv))
-          entry (get (swap! cache #(if (contains? % argv) % (assoc % argv pending))) argv)
-          result @entry]
-      (when-not (answered-read? argv result)
-        (swap! cache #(if (identical? entry (get % argv)) (dissoc % argv) %)))
-      result)
+    (lru/through cache argv #(apply shell/execute argv) {:keep? #(answered-read? argv %)})
     (apply shell/execute argv)))
 
 (defn- read-result

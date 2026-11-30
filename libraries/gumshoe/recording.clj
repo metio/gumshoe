@@ -10,9 +10,9 @@
    Secret-looking option values never touch disk: they are redacted here."
   (:require [babashka.fs :as fs]
             [briko.fs :as bfs]
-            [clojure.pprint :as pprint]
             [clojure.string :as str]
             [gumshoe.interact :as interact]
+            [gumshoe.render :as render]
             [gumshoe.shell :as shell]))
 
 (def base-directory "recordings")
@@ -47,21 +47,23 @@
    changes the run skipped as already done under :skipped. Each file is
    written by briko.fs/atomic-write!, so a recording file holds a whole
    write or none, and a second run within the same second replaces each
-   file whole."
+   file whole. The .edn files are written by gumshoe.render/edn-pretty, so
+   they read back with gumshoe.render/edn-readers whatever the run put in
+   them."
   [{:keys [book-file description opts outcome meta skipped]}]
   (try
     (let [dir (fs/path base-directory (book-slug book-file) (timestamp))]
       (fs/create-dirs dir)
       (bfs/atomic-write! (str (fs/path dir "meta.edn"))
-            (with-out-str (pprint/pprint (merge {:book (book-slug book-file)
+            (render/edn-pretty (merge {:book (book-slug book-file)
                                                  :description description
                                                  :outcome outcome}
                                                 (when (seq skipped) {:skipped (vec skipped)})
-                                                meta))))
+                                                meta)))
       (bfs/atomic-write! (str (fs/path dir "input.edn"))
-            (with-out-str (pprint/pprint (redact opts))))
+            (render/edn-pretty (redact opts)))
       (bfs/atomic-write! (str (fs/path dir "selections.edn"))
-            (with-out-str (pprint/pprint (interact/recorded-selections))))
+            (render/edn-pretty (interact/recorded-selections)))
       (bfs/atomic-write! (str (fs/path dir "commands.sh"))
             (str "#!/usr/bin/env sh\n"
                  "# CLI calls made by this run - review before replaying.\n\n"

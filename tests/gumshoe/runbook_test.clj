@@ -4,13 +4,15 @@
 (ns gumshoe.runbook-test
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
+            [briko.process.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [gumshoe.config :as config]
             [gumshoe.flags :as flags]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.prerequisites :as prerequisites]
-            [gumshoe.runbook :as runbook]))
+            [gumshoe.runbook :as runbook]
+            [gumshoe.shell :as shell]))
 
 ;; The prerequisites registry is a process-wide atom; reset it around each test.
 (use-fixtures :each (fn [t]
@@ -342,3 +344,41 @@
       (let [config (book-config path)]
         (is (or (not (false? (:announce? config))) (contains? config :change?))
             (str path " changes something through flow/change! but posts nothing and declares no :change?, so pre-hooks would see a read-only book"))))))
+
+;; --- git provenance ---------------------------------------------------------
+
+(defn- git-answering
+  "A runner answering git status, symbolic-ref and log with the given
+   responses, by subcommand."
+  [{:keys [status symbolic-ref log]}]
+  (let [has? (fn [word] (fn [argv] (some #{word} argv)))]
+    (fake/runner (vec (for [[word response] [["status" status] ["symbolic-ref" symbolic-ref] ["log" log]]
+                            :when response]
+                        [(has? word) response])))))
+
+(def ^:private git-commit #'runbook/git-commit)
+(def ^:private git-branch #'runbook/git-branch)
+
+(deftest the-provenance-names-the-commit-and-the-branch
+  (shell/with-runner (git-answering {:status {:exit 0 :out ""}
+                                     :symbolic-ref {:exit 0 :out "refs/heads/release/1\n"}
+                                     :log {:exit 0 :out "abc1234\n"}})
+    (is (= "abc1234" (git-commit)))
+    (is (= "release/1" (git-branch)))))
+
+(deftest an-untracked-file-makes-the-tree-dirty
+  (let [runner (git-answering {:status {:exit 0 :out "?? new.txt\u0000"}})]
+    (shell/with-runner runner
+      (is (= "DIRTY" (git-commit))))
+    (is (some #(= "--untracked-files=normal" %) (:argv (first (fake/calls runner))))
+        "untracked files count as git status --porcelain counts them")))
+
+(deftest a-detached-head-is-named-head
+  (shell/with-runner (git-answering {:symbolic-ref {:exit 1 :out ""}})
+    (is (= "HEAD" (git-branch)))))
+
+(deftest outside-a-repository-the-provenance-is-empty
+  (shell/with-runner (git-answering {:status {:exit 128 :err "fatal: not a git repository"}
+                                     :symbolic-ref {:exit 128 :err "fatal: not a git repository"}})
+    (is (= "" (git-commit)))
+    (is (= "" (git-branch)))))
