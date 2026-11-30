@@ -756,10 +756,10 @@
                [])))
 
 (defn- interactive?
-  "True only on a real terminal - the drill-down is never offered in a pipe, a
-   cron job, or a json/edn run."
+  "True only when an operator is at the terminal (gumshoe.stdout/attended?) -
+   the drill-down is never offered in a pipe, a cron job, or a json/edn run."
   []
-  (some? (System/console)))
+  (stdout/attended?))
 
 (defn- offer-drill-down!
   "After a scan, offers to drill into one or more findings - TAB picks several,

@@ -194,6 +194,14 @@
   []
   (:terminal (output)))
 
+(defn attended?
+  "Whether an operator is at the terminal to answer a question or drive a
+   picker: stdin and stderr are both terminals (briko.terminal/attended?
+   over `terminal`). Where their kind cannot be told, as without /proc, the
+   runtime's console decides, so an operator on macOS is still asked."
+  []
+  (terminal/attended? {:terminal (terminal) :when-unknown :console}))
+
 (defn stdout-terminal?
   "Whether stdout is a terminal this run."
   []

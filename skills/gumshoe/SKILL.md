@@ -16,7 +16,8 @@ agent, run the read-only books (detectives and scans) freely with
 `--output json`, and prepare every change with `--dry-run`. The change itself
 runs only after a human confirms it at their own terminal, because every
 change asks for approval on standard input and a destructive one asks for
-the typed word `yes` (or, where the estate's env.edn sets `:confirmations
+the typed word `yes` read from the terminal itself, which no pipe can
+answer (or, where the estate's env.edn sets `:confirmations
 {:destructive :picker}`, a picker that starts on No and names the consequence).
 Never pipe an answer into that prompt; give the human the command
 instead.
@@ -118,7 +119,8 @@ An agent's shell has no terminal, so give a book everything it would
 otherwise ask for:
 
 - **Pass every selecting flag.** A book picks a missing or invalid node,
-  namespace or object with fzf, which fails at once without a terminal.
+  namespace or object in fzf (or a numbered list without it), and without
+  a terminal it picks nothing and warns "no terminal to choose".
   `--help` names the flags (`--node`, `--namespace`, `--pod`, `--host`, …).
   A selecting flag has one short alias in every book (`-n` namespace and
   node, `-N` name, `-p` pick, …; `gumshoe.flags/aliases` holds the list).

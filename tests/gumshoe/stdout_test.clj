@@ -203,7 +203,7 @@
   #{#'stdout/fixed-width #'stdout/choose-width #'stdout/*width* #'stdout/width
     #'stdout/results-wrap-width #'stdout/disable-colors! #'stdout/colors-enabled?
     #'stdout/no-color-requested? #'stdout/with-terminal #'stdout/observe #'stdout/terminal
-    #'stdout/with-run-terminal #'stdout/call-with-run-terminal
+    #'stdout/with-run-terminal #'stdout/call-with-run-terminal #'stdout/attended?
     #'stdout/stdout-terminal? #'stdout/stderr-animates? #'stdout/*output*
     #'stdout/hanging #'stdout/shorten-path #'stdout/red #'stdout/green #'stdout/yellow
     #'stdout/blue #'stdout/bold #'stdout/animate? #'stdout/data-table #'stdout/table #'stdout/context

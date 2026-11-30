@@ -119,8 +119,10 @@
    it, [[position step] ..], and `with-extra` splices in a map of position ->
    steps, refusing an unknown position as the book loads."
   (:refer-clojure :exclude [run!])
-  (:require [clojure.string :as str]
+  (:require [briko.prompt :as prompt]
+            [clojure.string :as str]
             [gumshoe.change :as change]
+            [gumshoe.console :as console]
             [gumshoe.effect :as effect]
             [gumshoe.flags :as flags]
             [gumshoe.flow :as flow]
@@ -308,16 +310,25 @@
                                     steps)))})
 
 (defn- attended?
+  "Whether an operator is at the terminal to wait for (see
+   gumshoe.stdout/attended?)."
   []
-  (some? (System/console)))
+  (stdout/attended?))
 
 (defn- wait-for-operator!
+  "Shows what the operator must do and waits at the terminal for ENTER.
+   Any line counts as done, also one briko.prompt refuses as too long or
+   holding control characters; the end of input, or nobody left at the
+   terminal, does not."
   [what]
   (stdout/print-banner stdout/yellow (str "⏸  " what))
-  (binding [*out* *err*]
-    (print "Press ENTER once that is done: ")
-    (flush))
-  (some? (read-line)))
+  (try
+    (prompt/ask "Press ENTER once that is done:" (console/options))
+    true
+    (catch clojure.lang.ExceptionInfo e
+      (case (:type (ex-data e))
+        (:briko.prompt/too-long :briko.prompt/invalid-answer) true
+        (if (prompt/refusal? e) false (throw e))))))
 
 (defn- pause!
   [{:keys [pause verify unattended] :as step} ctx wait?]

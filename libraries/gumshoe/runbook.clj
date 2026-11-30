@@ -694,7 +694,7 @@
                     ;; the exact CLI calls behind a read-only run's output are safe to replay
                     (reproducer/offer! description)
                     ;; the findings themselves, as Markdown, for a shared pad or a ticket
-                    (when (offers-share? {:output (:output opts) :console? (some? (System/console))})
+                    (when (offers-share? {:output (:output opts) :console? (stdout/attended?)})
                       (summary/offer! description))
                     ;; something turned up - offer a shared terminal to investigate together
                     (when (= :failed outcome)

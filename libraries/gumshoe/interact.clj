@@ -7,10 +7,11 @@
    Every runbook resolves its target the same way: a valid CLI flag value is
    used as-is, anything else falls back to fuzzy selection. Every change to a
    running system is confirmed by the user before it happens."
-  (:require [briko.terminal :as terminal]
+  (:require [briko.prompt :as prompt]
             [briko.text :as text]
             [clojure.string :as str]
             [gumshoe.command :as command]
+            [gumshoe.console :as console]
             [gumshoe.config :as config]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.shell :as shell]
@@ -47,12 +48,22 @@
     (stdout/selected label value))
   (record-only! label value))
 
+(defn ask-line
+  "Asks question at the terminal and returns the trimmed answer, or nil for
+   an empty one, the end of input, an answer briko.prompt refuses, or nobody
+   at a terminal to answer."
+  [question]
+  (try
+    (not-empty (str/trim (prompt/ask question (console/options))))
+    (catch clojure.lang.ExceptionInfo e
+      (if (prompt/refusal? e) nil (throw e)))))
+
 (defn ask-text
   "Prompts for a free-text value. The question is always printed to the terminal
    first, so it is visible no matter which input tool answers it - gum's input
    box (whose widget renders to stderr, which must stay on the terminal) when
-   available, a plain readline otherwise. Returns nil for an empty answer. The
-   value is recorded like any other selection."
+   available, a line read from the terminal otherwise. Returns nil for an empty
+   answer. The value is recorded like any other selection."
   [label prompt]
   (binding [*out* *err*] (println prompt) (flush))
   (record-selection!
@@ -61,8 +72,7 @@
      (ask prompt)
      (if (command/installed? "gum")
        (shell/capture-line "gum" "input" "--prompt" (str (theme/glyph :info) " "))
-       (do (binding [*out* *err*] (print (str (theme/glyph :info) " ")) (flush))
-           (not-empty (some-> (read-line) str/trim)))))))
+       (ask-line (theme/glyph :info))))))
 
 (defn valid-choice?
   "Whether choice is one of candidates."
@@ -136,12 +146,17 @@
                          (map #(str "  - " %) items))))
 
 (defn- typed-yes?
-  "The strong ritual: the user types the literal word."
+  "The strong ritual: the operator types the literal word at the terminal.
+   Nobody at a terminal (a pipe, cron) cannot approve, so an answer piped
+   into stdin never stands in for a person."
   []
-  (binding [*out* *err*]
-    (print "Type 'yes' to proceed: ")
-    (flush))
-  (= "yes" (some-> (read-line) str/trim str/lower-case)))
+  (try
+    (prompt/typed? "Type 'yes' to proceed:" "yes" (console/options))
+    (catch clojure.lang.ExceptionInfo e
+      (if (prompt/refusal? e)
+        (do (stdout/error (str "cannot ask for the typed 'yes': " (ex-message e)))
+            false)
+        (throw e)))))
 
 (defn- gum-yes?
   "Arrow-key yes/no via gum, defaulting to No."
@@ -186,17 +201,9 @@
            (when (> n 1) (format " (%d items)" n))))))
 
 (defn- attended?
-  "Whether the operator answers at a terminal: stdin and stderr, where a
-   picker reads keys and draws itself, are both terminals
-   (briko.terminal/terminal-device?: /dev/null and pipes are not). Where the
-   terminal cannot tell, only a console counts."
+  "Whether the operator answers at a terminal (see gumshoe.stdout/attended?)."
   []
-  (let [t (stdout/terminal)
-        in (terminal/tty? t :stdin)
-        err (terminal/tty? t :stderr)]
-    (if (and (some? in) (some? err))
-      (and in err)
-      (some? (System/console)))))
+  (stdout/attended?))
 
 (defn- confirm-options
   "The options map a backend declaring :confirm-options? receives."

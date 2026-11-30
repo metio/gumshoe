@@ -214,12 +214,13 @@
 
 (def ^:private every-path
   "Reads, can-i, effects of every kubectl kind, a shell wrapper, a
-   port-forward, a caller's own KUBERC and a picker, each the way books
-   reach them."
+   port-forward and a caller's own KUBERC, each the way books reach them.
+   The picker runs only at a terminal; fuzzy_finder_test shows it gets
+   child-env."
   (pr-str
    '(do
       (require '[gumshoe.kubectl :as kubectl] '[gumshoe.effect :as effect]
-               '[gumshoe.shell :as shell] '[gumshoe.fuzzy-finder :as fuzzy])
+               '[gumshoe.shell :as shell])
       (kubectl/get-json "ctx" "configmaps" "--namespace=shop")
       (kubectl/can-i? "delete" "configmaps")
       (effect/run! [(effect/kubectl "ctx" "--namespace=shop" "delete" "configmaps" "web")])
@@ -231,9 +232,6 @@
                                   :local-port (with-open [s (java.net.ServerSocket. 0)] (.getLocalPort s))
                                   :remote-port 80}
         (fn [] :forwarded))
-      (try (fuzzy/select-single "Object" ["a" "b"] {:auto-select? false
-                                                    :preview "kubectl describe {}"})
-           (catch Exception _ nil))
       (println "DONE"))))
 
 (deftest every-kubectl-call-sees-kuberc-off-even-with-a-kuberc-in-place
@@ -252,8 +250,7 @@
           (is (some #(= "cnpg" (first %)) argvs) "a plugin")
           (is (some #(= ["get" "namespaces"] %) argvs) "a shell wrapper")
           (is (some #(= ["get" "nodes"] %) argvs) "a caller's own KUBERC")
-          (is (some #(some #{"port-forward"} %) argvs) "a port-forward")
-          (is (seq (calls "fzf")) "the picker, whose preview runs kubectl"))
+          (is (some #(some #{"port-forward"} %) argvs) "a port-forward"))
         (is (= #{"off"} (set (map :kuberc log))) (pr-str log))
         (is (not (str/includes? (str out err) "Do you want to continue")) "no delete prompted")))))
 
