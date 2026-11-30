@@ -346,7 +346,8 @@ Others roll back Helm releases, stamp or strip Helm's ownership on objects a
 chart must adopt in place (`runbooks/kubernetes/helm/stamp_ownership.clj` and
 `unstamp_ownership.clj`, see below), retire a HelmRelease without an
 uninstall so the objects another writer took over survive
-(`tools/flux/runbooks/flux/retire.clj`, see below), rename a ListenerSet's listeners to
+(`tools/flux/runbooks/flux/retire.clj`, see below), uninstall a Flux-managed
+Helm release for good (`tools/flux/runbooks/flux/uninstall.clj`, see below), rename a ListenerSet's listeners to
 the section names its routes attach to
 (`tools/gateway/runbooks/rename_listeners.clj --pick "ListenerSet <ns>/<name>"`,
 see below), drive CronJobs, remove finalizers, delete
@@ -1294,6 +1295,25 @@ mostly data:
   and the strip what holds when none acts on the delete.
   `gumshoe.tools.flux-retire` keeps the plan, its four ordering predicates
   and the payload decoding pure;
+- a release that is retired together with everything it deployed is
+  uninstalled with `tools/flux/runbooks/flux/uninstall.clj --namespace <ns>
+  --name <name>`, the terminal counterpart to `flux/clear-helm-storage`. It
+  suspends the Kustomization or ResourceSet whose inventory lists the
+  HelmRelease, then the HelmRelease, waiting up to `spec.timeout` for a
+  running Helm action to end; deletes the release's workloads, then its
+  claims (Helm-stamped ones and those its StatefulSets made from
+  `volumeClaimTemplates`, confirmed again separately since their data goes
+  with them); runs `helm uninstall --wait`; and deletes whatever Helm
+  storage is left, confirming it empty. It never resumes the HelmRelease or
+  its owner: both stay suspended until you remove them from their source.
+  Every deleting step refuses while the owner or the HelmRelease is not
+  suspended, while a Helm action is running and on any read that did not
+  answer; the report refuses two owners. `--dry-run` prints the plan in that
+  order. A casebook adds its own steps through
+  `gumshoe.tools.flux-uninstall/playbook-with` at `:after-suspend`,
+  `:after-workloads`, `:after-volumes`, `:after-uninstall` or
+  `:after-storage`, or composes `suspension-refusal`, the `uninstall`
+  fragment and the flux-storage fragments itself;
 - a route that reports `Accepted=False`/`NoMatchingParent` on a ListenerSet
   names a section no listener carries, often because an adopted ListenerSet
   kept numbered listeners (`https-0`) while the chart's routes ask for

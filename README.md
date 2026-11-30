@@ -521,6 +521,10 @@ judgement (`quiet?`), the Helm-stamped workload and claim discovery
 (`read-release-objects`, template claims included) and one fragment builder per
 step (`suspend-owner`, `suspend-release`, `delete-workloads`, `delete-volumes`,
 `delete-storage`, …), which a casebook titles, confirms and orders itself.
+`tools/flux/runbooks/flux/uninstall.clj` is the terminal counterpart built from
+those parts: it suspends the owner and the HelmRelease, waits out a running Helm
+action, deletes the workloads, then the volumes, runs `helm uninstall`, drops what
+is left of the Helm storage, and resumes nothing.
 
 `--help` of a playbook or a mutation book describes it from its spec: what it
 picks, every step in order with where the confirmation and the pauses fall,

@@ -3,8 +3,9 @@
 
 (ns gumshoe.playbook-books-test
   "Characterises the playbooks end to end against a recorded cluster that
-   applies what the run writes: node maintenance, clear-helm-storage, and a
-   casebook-style extension of clear-helm-storage built with playbook-with.
+   applies what the run writes: node maintenance, clear-helm-storage, a
+   casebook-style extension of clear-helm-storage built with playbook-with,
+   and flux uninstall.
 
    Each scenario runs the whole playbook, its selection included, with the
    real flow/change! and effect interpreter. gumshoe.shell answers kubectl
@@ -12,7 +13,9 @@
    annotate, delete, cordon, uncordon and drain. A scenario's :react plays the
    controllers, such as helm-controller installing once the HelmRelease
    resumes. A frozen cluster accepts every write and changes nothing, so a
-   post-check does not hold; :fail names the write that fails.
+   post-check does not hold; :fail names the write that fails. A scenario's
+   :objects may be a function, called when the scenario runs, for objects
+   stamped with the time of the run.
 
    The operator is recorded: every confirmation the run asks for, with its
    items, answered by the scenario's :answers in turn; the fuzzy finder picks
@@ -48,6 +51,7 @@
             [gumshoe.steps.objects :as objects]
             [gumshoe.testing.commands :as commands]
             [gumshoe.tools.flux-storage :as storage]
+            [gumshoe.tools.flux-uninstall :as uninstall]
             [gumshoe.verify :as verify]))
 
 (def golden-path "tests/golden/playbook_books.edn")
@@ -228,7 +232,7 @@
          :or {answering? true}}]
   (let [{:keys [options action]} (book-config spec)
         opts (cli/parse-opts argv {:spec options})
-        cluster (atom {:objects objects :answering? answering? :frozen? frozen? :fail fail :react react :writes []
+        cluster (atom {:objects (if (fn? objects) (objects) objects) :answering? answering? :frozen? frozen? :fail fail :react react :writes []
                        :denied denied})
         asked (atom [])
         answers (atom answers)
@@ -384,7 +388,12 @@
   (update object :metadata merge {:annotations {:meta.helm.sh/release-name "podinfo"
                                                  :meta.helm.sh/release-namespace "apps"}}))
 
-(def ^:private now-seconds (quot (System/currentTimeMillis) 1000))
+(defn- now-seconds
+  "The clock, read when a scenario runs: a revision stamped when the
+   namespace loads ages past spec.timeout in a slow full run and stops
+   counting as a running action."
+  []
+  (quot (System/currentTimeMillis) 1000))
 
 (defn- revision
   "Helm's Secret for revision `version` of apps/podinfo, last changed at
@@ -442,9 +451,16 @@
    (if (and (some #{"patch"} argv) (some #{helmrelease-type} argv)
             (some #(and (string? %) (str/includes? % "\"suspend\":false")) argv))
      (-> (update-object objects helmrelease-type "apps" "podinfo" #(update % :status merge (condition "True" "InstallSucceeded")))
-         (conj ["secrets" (revision 1 "deployed" now-seconds)]))
+         (conj ["secrets" (revision 1 "deployed" (now-seconds))]))
      objects)
    argv))
+
+(defn- in-flight-cluster
+  "release-cluster with its pending revision written now: a Helm action
+   still running."
+  []
+  (conj (vec (remove #(= "sh.helm.release.v1.podinfo.v2" (-> % second :metadata :name)) (release-cluster)))
+        ["secrets" (revision 2 "pending-upgrade" (now-seconds))]))
 
 (def ^:private storage-scenarios
   {:cleared {:objects (release-cluster) :argv ["--namespace" "apps" "--name" "podinfo"] :react helm-controller}
@@ -454,8 +470,7 @@
               :argv ["--namespace" "apps" "--name" "podinfo"] :react helm-controller}
    :two-owners {:objects (conj (release-cluster) [resourceset-type (owner "ResourceSet")])
                 :argv ["--namespace" "apps" "--name" "podinfo"]}
-   :in-flight {:objects (conj (vec (remove #(= "sh.helm.release.v1.podinfo.v2" (-> % second :metadata :name)) (release-cluster)))
-                              ["secrets" (revision 2 "pending-upgrade" now-seconds)])
+   :in-flight {:objects (fn [] (in-flight-cluster))
                :argv ["--namespace" "apps" "--name" "podinfo"]}
    :declined {:objects (release-cluster) :argv ["--namespace" "apps" "--name" "podinfo"] :answers [false]}
    :volumes-declined {:objects (release-cluster) :argv ["--namespace" "apps" "--name" "podinfo"] :answers [true false]}
@@ -510,6 +525,58 @@
    :failing-db-delete {:objects casebook-cluster :argv ["--namespace" "apps" "--name" "podinfo"]
                        :fail (writes-matching #"delete databases.kinda.rocks")}})
 
+;; --- flux uninstall ------------------------------------------------------------------
+
+(defn- helm-uninstaller
+  "helm uninstall of apps/podinfo deleting the release's revisions, as Helm
+   does once the objects its manifest lists are gone."
+  [objects argv]
+  (if (and (some #{"helm"} argv) (some #{"uninstall"} argv))
+    (vec (remove (fn [[t o]] (and (= "secrets" t)
+                                  (= "helm" (-> o :metadata :labels :owner))
+                                  (= "podinfo" (-> o :metadata :labels :name))))
+                 objects))
+    objects))
+
+(defn- owner-resumed-by-someone
+  "Somebody resumes the Kustomization right after the run suspended the
+   HelmRelease, so the deleting steps find the owner reconciling again."
+  [objects argv]
+  (if (and (some #{"patch"} argv) (some #{helmrelease-type} argv)
+           (some #(and (string? %) (str/includes? % "\"suspend\":true")) argv))
+    (update-object objects kustomization-type "flux-system" "apps" #(assoc-in % [:spec :suspend] false))
+    objects))
+
+(def ^:private uninstall-argv ["--namespace" "apps" "--name" "podinfo"])
+
+(def ^:private suspended-cluster
+  "release-cluster with the HelmRelease and its Kustomization suspended
+   already, as a source that suspends the release leaves them."
+  (-> (release-cluster)
+      (update-object helmrelease-type "apps" "podinfo" #(assoc-in % [:spec :suspend] true))
+      (update-object kustomization-type "flux-system" "apps" #(assoc-in % [:spec :suspend] true))))
+
+(def ^:private uninstall-scenarios
+  {:uninstalled {:objects (release-cluster) :argv uninstall-argv :react helm-uninstaller}
+   :resourceset-owner {:objects (release-cluster [resourceset-type (owner "ResourceSet")])
+                       :argv uninstall-argv :react helm-uninstaller}
+   :no-owner {:objects (vec (remove #(= kustomization-type (first %)) (release-cluster)))
+              :argv uninstall-argv :react helm-uninstaller}
+   :storage-left-behind {:objects (release-cluster) :argv uninstall-argv}
+   :two-owners {:objects (conj (release-cluster) [resourceset-type (owner "ResourceSet")]) :argv uninstall-argv}
+   :in-flight {:objects (fn [] (in-flight-cluster)) :argv uninstall-argv}
+   :owner-resumed-midway {:objects (release-cluster) :argv uninstall-argv :react owner-resumed-by-someone}
+   :declined {:objects (release-cluster) :argv uninstall-argv :answers [false]}
+   :volumes-declined {:objects (release-cluster) :argv uninstall-argv :answers [true false]}
+   :dry-run {:objects (release-cluster) :argv uninstall-argv :dry-run? true}
+   :dry-run-suspended {:objects suspended-cluster :argv uninstall-argv :dry-run? true}
+   :already-suspended {:objects suspended-cluster :argv uninstall-argv :react helm-uninstaller}
+   :unpicked {:objects (release-cluster) :argv ["--namespace" "apps" "--name" "nope"]}
+   :empty {:objects [] :argv uninstall-argv}
+   :unanswered {:objects (release-cluster) :argv uninstall-argv :answering? false}
+   :failing-uninstall {:objects (release-cluster) :argv uninstall-argv :fail (writes-matching #"helm .*uninstall")}
+   :frozen {:objects (release-cluster) :argv uninstall-argv :frozen? true}})
+
 ;; --- the playbooks ---------------------------------------------------------------------
 
 (defn- load-book
@@ -532,7 +599,11 @@
 
    "casebook: clear_helm_storage playbook-with"
    {:spec casebook-spec
-    :scenarios casebook-scenarios}})
+    :scenarios casebook-scenarios}
+
+   "tools/flux/runbooks/flux/uninstall.clj"
+   {:spec #(assoc (load-book "tools/flux/runbooks/flux/uninstall.clj") :steps (uninstall/steps))
+    :scenarios uninstall-scenarios}})
 
 (defn transcripts
   "Every playbook's surface and scenario transcripts, as a sorted map keyed by playbook name."
@@ -564,4 +635,9 @@
 (deftest the-clear-helm-storage-book-runs-the-flux-storage-steps
   (let [book (load-book "tools/flux/runbooks/flux/clear_helm_storage.clj")]
     (is (= (map :title (:steps book)) (map :title (storage/steps)))
+        "the harness's fresh steps are the book's")))
+
+(deftest the-uninstall-book-runs-the-flux-uninstall-steps
+  (let [book (load-book "tools/flux/runbooks/flux/uninstall.clj")]
+    (is (= (map :title (:steps book)) (map :title (uninstall/steps)))
         "the harness's fresh steps are the book's")))

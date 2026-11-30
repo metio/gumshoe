@@ -237,6 +237,7 @@
                    [gumshoe.cnpg.reload-unobservable-test]
                    [gumshoe.tools.flux-storage-owner-rights-test]
                    [gumshoe.tools.flux-retire-test]
+                   [gumshoe.tools.flux-uninstall-test]
                    [gumshoe.cnpg.promote-status-rights-test]
                    [gumshoe.monitoring-test]
                    [gumshoe.calico-test]
@@ -573,6 +574,7 @@
                                                          'gumshoe.cnpg.reload-unobservable-test
                                                          'gumshoe.tools.flux-storage-owner-rights-test
                                                          'gumshoe.tools.flux-retire-test
+                                                         'gumshoe.tools.flux-uninstall-test
                                                          'gumshoe.cnpg.promote-status-rights-test
                                                          'gumshoe.monitoring-test
                                                          'gumshoe.calico-test
