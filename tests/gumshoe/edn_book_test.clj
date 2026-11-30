@@ -9,7 +9,7 @@
    mirrors."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.catalog :as catalog]
@@ -431,7 +431,7 @@
     (scratch-casebook! dir)
     (let [edn (str (fs/absolutize "tests/edn-books/runbooks/kubernetes/nodes/cordoned.edn"))
           run (bb-run dir edn "--output" "json")
-          report (json/parse-string (:out run) true)]
+          report (json/parse-string (:out run) {:keys :keyword})]
       (is (zero? (:exit run)) (str (:out run) (:err run)))
       (is (= (edn-book/experimental-note edn) (first (str/split-lines (:err run)))))
       (is (= [{:severity "info" :component "w1" :summary "node is cordoned (unschedulable)"

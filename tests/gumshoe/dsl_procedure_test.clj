@@ -10,7 +10,7 @@
    leftovers, under one confirmation."
   (:require [briko.text :as text]
             [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -225,19 +225,19 @@
     (case verb
       "get" (cond
               name (if-let [o (get objects k)]
-                     {:exit 0 :out (json/generate-string o) :err ""}
+                     {:exit 0 :out (json/write-string o) :err ""}
                      (if (get flags "ignore-not-found")
                        {:exit 0 :out "" :err ""}
                        (refusal/not-found type name)))
               :else {:exit 0
-                     :out (json/generate-string {:items (vec (for [[[t n _] o] objects
+                     :out (json/write-string {:items (vec (for [[[t n _] o] objects
                                                                     :when (and (= t type) (= n ns))]
                                                                 o))})
                      :err ""})
       "patch" (do (swap! log conj [:patch type ns name])
                   (if (contains? objects k)
                     (do (swap! state update-in [:objects k]
-                               #(bump (deep-merge % (json/parse-string (get flags "patch") true))))
+                               #(bump (deep-merge % (json/parse-string (get flags "patch") {:keys :keyword}))))
                         {:exit 0 :out "patched" :err ""})
                     (refusal/not-found type name)))
       "delete" (do (swap! log conj [:delete type ns name])
@@ -695,7 +695,7 @@
   [dir]
   (let [adoptees [{:type "persistentvolumeclaims" :name "data"} {:type routes :name "moodle"}]
         leftovers [{:type "services" :name "moodle-tideways"} {:type "configmaps" :name "mdl-settings"}]
-        patch (json/generate-string {:metadata {:labels {"app.kubernetes.io/managed-by" "Helm"}
+        patch (json/write-string {:metadata {:labels {"app.kubernetes.io/managed-by" "Helm"}
                                                 :annotations {"meta.helm.sh/release-name" "moodle"}}})]
     {:description "Adopts a namespace's objects into a Helm release"
      :select {:mode :one :label "namespace" :flag :namespace :candidates (fn [_] ["shop"])}

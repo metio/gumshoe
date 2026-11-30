@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.tools.flux-storage-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -184,9 +184,9 @@
         (= :fail objects) {:exit 1 :out "" :err "Unable to connect to the server"}
         (= :no-type objects) {:exit 1 :out "" :err (str "error: the server doesn't have a resource type \"" type "\"")}
         name (if-let [object (first (filter #(= name (-> % :metadata :name)) objects))]
-               {:exit 0 :out (json/generate-string object) :err ""}
+               {:exit 0 :out (json/write-string object) :err ""}
                {:exit 1 :out "" :err (str "Error from server (NotFound): " type " \"" name "\" not found")})
-        :else {:exit 0 :out (json/generate-string {:items (or objects [])}) :err ""}))))
+        :else {:exit 0 :out (json/write-string {:items (or objects [])}) :err ""}))))
 
 (defn- quietly
   "The value of (f), with what it prints kept off the test output."

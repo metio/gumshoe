@@ -7,7 +7,7 @@
    only for a short window, a custom resource type whose list failed is named as unread, and
    the capability detectors count only for the context they probe and next
    to an answered CRD read."
-  (:require [cheshire.core :as cheshire]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.apiversions :as apiversions]
@@ -162,7 +162,7 @@
           answer (get by-type type)]
       (if (= :fail answer)
         {:exit 1 :out "" :err "conversion webhook for example.org/v1 failed: Post \"https://conv.svc:443\": connection refused"}
-        {:exit 0 :out (cheshire/generate-string answer)}))))
+        {:exit 0 :out (json/write-string answer)}))))
 
 (def ^:private failing-widget
   {:kind "Widget" :apiVersion "example.org/v1" :metadata {:namespace "a" :name "w"}

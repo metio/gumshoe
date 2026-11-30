@@ -9,7 +9,7 @@
    through the real flow/change! against a recorded cluster whose kubectl
    counts every get with the phase it ran in."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -48,7 +48,7 @@
   (let [o (get objects k)]
     (cond
       (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-      o {:exit 0 :out (json/generate-string o) :err ""}
+      o {:exit 0 :out (json/write-string o) :err ""}
       :else {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" (first k) (last k))})))
 
 (defn- run

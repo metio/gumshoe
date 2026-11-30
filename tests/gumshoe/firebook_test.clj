@@ -4,7 +4,7 @@
 (ns gumshoe.firebook-test
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing are]]
             [gumshoe.change :as change]
@@ -137,7 +137,7 @@
         [[op context stdin & args]] (effect/collect (effect/as-plan ((:effect ignite) ctx)))]
     (testing "the ignite applies the namespace and the manifests as one list"
       (is (= [:kubectl-stdin "ctx" ["apply" "--filename" "-"]] [op context (vec args)]))
-      (is (= ["Namespace" "Deployment"] (map :kind (:items (json/parse-string stdin true))))))
+      (is (= ["Namespace" "Deployment"] (map :kind (:items (json/parse-string stdin {:keys :keyword}))))))
     (testing "the extinguish deletes the drill namespace without waiting, so a namespace stuck Terminating fails the bounded gone check instead of hanging kubectl"
       (is (= [[:kubectl "ctx" "delete" "namespace" "fire-drill" "--ignore-not-found" "--interactive=false" "--wait=false"]]
              (effect/collect (effect/as-plan ((:effect extinguish) ctx))))))))

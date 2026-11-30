@@ -9,7 +9,7 @@
    against a recorded cluster whose kubectl answers from an atom."
   (:require [briko.text :as text]
             [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -46,7 +46,7 @@
   (let [o (get objects k)]
     (cond
       (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-      o {:exit 0 :out (json/generate-string o) :err ""}
+      o {:exit 0 :out (json/write-string o) :err ""}
       :else {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" (first k) (last k))})))
 
 (def ^:private cronjob-key ["cronjobs" "batch" "nightly"])

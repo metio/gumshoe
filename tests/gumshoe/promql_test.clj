@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.promql-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.promql :as promql]
@@ -98,7 +98,7 @@
                                   (reset! seen {:uri (:uri req) :query (:query-string req)
                                                 :tenant (get-in req [:headers "x-scope-orgid"])})
                                   {:status 200 :headers {"Content-Type" "application/json"}
-                                   :body (json/generate-string {:status "success"
+                                   :body (json/write-string {:status "success"
                                                                 :data {:resultType "vector"
                                                                        :result [{:metric {:node "n1"} :value [1 "8"]}]}})})
                                 {:port 0 :legacy-return-value? false})

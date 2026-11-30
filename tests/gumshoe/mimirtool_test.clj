@@ -4,7 +4,7 @@
 (ns gumshoe.mimirtool-test
   (:require [briko.text :as text]
             [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.mimirtool :as mimirtool]
@@ -75,7 +75,7 @@
       (shell/with-runner (commands/answering-env (fn [_env _tool _analyze kind & args]
                                                    (swap! ran conj kind)
                                                    (let [output (subs (last args) (count "--output="))]
-                                                     (spit output (json/generate-string (get answers kind)))
+                                                     (spit output (json/write-string (get answers kind)))
                                                      {:exit 0 :out "" :err ""})))
         (with-redefs [stdout/print-command (fn [& _])]
           (let [result (binding [*out* out *err* out]
@@ -112,7 +112,7 @@
         err (java.io.StringWriter.)]
     (shell/with-runner (commands/answering-env (fn [_env _tool _analyze _kind & args]
                                                  (let [output (subs (last args) (count "--output="))]
-                                                   (spit output (json/generate-string grafana))
+                                                   (spit output (json/write-string grafana))
                                                    {:exit 0 :out "" :err ""})))
       (with-redefs [stdout/print-command (fn [& _])]
         (let [result (binding [*out* out *err* err]

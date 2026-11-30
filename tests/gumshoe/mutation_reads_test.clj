@@ -7,7 +7,7 @@
    served from a read before it, and every poll of a post-check sent to the
    cluster. A run goes through the real flow/change! against a recorded
    cluster whose kubectl counts every get with the phase it ran in."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.concurrent :as concurrent]
@@ -47,7 +47,7 @@
   (let [o (get objects k)]
     (cond
       (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-      o {:exit 0 :out (json/generate-string o) :err ""}
+      o {:exit 0 :out (json/write-string o) :err ""}
       :else {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" (first k) (last k))})))
 
 (defn- run

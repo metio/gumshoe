@@ -9,7 +9,7 @@
    cluster the confirmation names and the announcement. Every program is
    faked: shell/execute answers from an in-memory kubeconfig and cluster
    and records every argv, and the effects are recorded instead of run."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -63,10 +63,10 @@
   (let [args (vec argv)]
     (cond
       (= args ["kubectl" "config" "view" "--minify" "--output" "json"])
-      {:exit 0 :out (json/generate-string (minified @config)) :err ""}
+      {:exit 0 :out (json/write-string (minified @config)) :err ""}
 
       (= args ["kubectl" "config" "view" "--output" "json"])
-      {:exit 0 :out (json/generate-string @config) :err ""}
+      {:exit 0 :out (json/write-string @config) :err ""}
 
       (and (= "kubectl" (first args)) (some #{"auth"} args))
       {:exit 0 :out "" :err ""}
@@ -75,9 +75,9 @@
       (let [after (rest (drop-while #(not= "get" %) args))
             [type name] (remove #(str/starts-with? % "-") after)]
         (cond
-          (= "nodes" type) {:exit 0 :out (json/generate-string {:items []}) :err ""}
-          (and (= "namespaces" type) name) {:exit 0 :out (json/generate-string (namespace-object name)) :err ""}
-          (= "namespaces" type) {:exit 0 :out (json/generate-string {:items [(namespace-object "web")
+          (= "nodes" type) {:exit 0 :out (json/write-string {:items []}) :err ""}
+          (and (= "namespaces" type) name) {:exit 0 :out (json/write-string (namespace-object name)) :err ""}
+          (= "namespaces" type) {:exit 0 :out (json/write-string {:items [(namespace-object "web")
                                                                              (namespace-object "api")]})
                                  :err ""}
           :else {:exit 1 :out "" :err "error: the server doesn't have a resource type"}))
@@ -319,7 +319,7 @@
   (let [calls (atom 0)]
     (shell/with-runner (commands/answering (fn [& _]
                                              (swap! calls inc)
-                                             {:exit 0 :out (json/generate-string (minified kubeconfig)) :err ""}))
+                                             {:exit 0 :out (json/write-string (minified kubeconfig)) :err ""}))
       (is (= {:context "laptop" :cluster "kind-laptop"} (kubectl/kube-connection)))
       (is (= 1 @calls)))))
 
@@ -337,7 +337,7 @@
         (is (str/includes? (:out run) "refusing: "))))))
 
 (deftest resolve-names-why-it-refuses
-  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string kubeconfig) :err ""}))
+  (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string kubeconfig) :err ""}))
     (is (= {:connection {:context "prod" :cluster "kube.prod.example" :announce-as "kube.prod.example"}}
            (kube-context/resolve "prod")))
     (is (= {:refusal "the kubeconfig has no kube context named nope"} (kube-context/resolve "nope")))

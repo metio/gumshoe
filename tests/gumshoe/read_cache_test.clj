@@ -4,7 +4,7 @@
 (ns gumshoe.read-cache-test
   "kubectl/*read-cache*: within one binding a read is fetched once, and
    only a read that answered is kept."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.kubectl :as kubectl]
@@ -15,7 +15,7 @@
 (def ^:private cronjob {:metadata {:namespace "batch" :name "nightly" :uid "u1" :generation 1}})
 
 (def ^:private answers
-  {:object {:exit 0 :out (json/generate-string cronjob) :err ""}
+  {:object {:exit 0 :out (json/write-string cronjob) :err ""}
    :not-found {:exit 1 :out "" :err "Error from server (NotFound): cronjobs.batch \"nightly\" not found"}
    :unanswered {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
    :garbled {:exit 0 :out "{\"metadata\":" :err ""}})

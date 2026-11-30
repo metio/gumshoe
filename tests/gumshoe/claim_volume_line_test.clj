@@ -5,7 +5,7 @@
   "Every book that deletes a PersistentVolumeClaim says in its confirmation
    what happens to the bound volume: under the Delete reclaim policy the
    volume and the data on it are destroyed with the claim."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.cleanup :as cleanup]
@@ -42,11 +42,11 @@
     (cond
       (some #{"persistentvolumes"} argv) volume-answer
       (and (some #{"persistentvolumeclaims"} argv) (some #{"data-web-0"} argv))
-      {:exit 0 :out (json/generate-string claim) :err ""}
-      :else {:exit 0 :out (json/generate-string {:items []}) :err ""})))
+      {:exit 0 :out (json/write-string claim) :err ""}
+      :else {:exit 0 :out (json/write-string {:items []}) :err ""})))
 
 (deftest objects-delete-says-the-volume-is-destroyed
-  (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/generate-string (volume "Delete")) :err ""}))
+  (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/write-string (volume "Delete")) :err ""}))
     (is (= ["its volume pv-1 has reclaim policy Delete - the volume and the data on it are destroyed with the claim"]
            (deletion/read-dependents "ctx" {:type "persistentvolumeclaims" :namespace "shop" :name "data-web-0"})))))
 
@@ -61,7 +61,7 @@
 
 (deftest delete-unused-confirms-with-the-same-line
   (let [spec (with-redefs [mutation/book identity] (load-file "runbooks/kubernetes/volumes/delete_unused.clj"))
-        derived (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/generate-string (volume "Retain")) :err ""}))
+        derived (shell/with-runner (commands/answering (kubectl {:exit 0 :out (json/write-string (volume "Retain")) :err ""}))
                   ((:derive spec) {:context "ctx" :object claim}))]
     (is (= ["delete shop/data-web-0"
             "its volume pv-1 has reclaim policy Retain - the volume and its data stay, as a Released PersistentVolume"]

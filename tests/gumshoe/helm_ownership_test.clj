@@ -8,7 +8,7 @@
    gumshoe.mutation against a fake cluster that applies their patches. The
    negative controls show that each kind of test fails when the property
    it guards is broken."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -53,7 +53,7 @@
 (defn- keywordized
   "o as kubectl's JSON reader hands it to a book."
   [o]
-  (when o (kubectl/parse-json (json/generate-string o))))
+  (when o (kubectl/parse-json (json/write-string o))))
 
 (def ^:private bare-object (keywordized (object settings :labels {own/managed-by-label "kustomize"})))
 (def ^:private partial-object (keywordized (object data :labels stamp-labels)))
@@ -229,10 +229,10 @@
               ns (namespace-flag argv)]
           (cond
             (nil? name)
-            {:exit 0 :out (json/generate-string {:items (vec (for [[[t _ _] o] objects :when (= t type)] o))}) :err ""}
+            {:exit 0 :out (json/write-string {:items (vec (for [[[t _ _] o] objects :when (= t type)] o))}) :err ""}
 
             (get objects [type ns name])
-            {:exit 0 :out (json/generate-string (get objects [type ns name])) :err ""}
+            {:exit 0 :out (json/write-string (get objects [type ns name])) :err ""}
 
             (some #{"--ignore-not-found"} argv)
             {:exit 0 :out "" :err ""}

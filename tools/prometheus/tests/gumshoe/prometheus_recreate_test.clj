@@ -5,7 +5,7 @@
   "The post-checks of a Prometheus resize hold only once prometheus-operator
    recreated the StatefulSet the resize deleted with --cascade=orphan: the
    orphaned pods keep running whether or not it does."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.prometheus :as prometheus]
@@ -42,7 +42,7 @@
   [{:keys [sets pods prom]}]
   (fn [& argv]
     (let [argv (vec (filter string? argv))
-          ok (fn [x] {:exit 0 :out (json/generate-string x) :err ""})]
+          ok (fn [x] {:exit 0 :out (json/write-string x) :err ""})]
       (cond
         (some #{"statefulsets"} argv) (ok {:items (vec sets)})
         (some #{"pods"} argv) (ok {:items (vec pods)})

@@ -8,7 +8,7 @@
    over it, and a property that no kubectl answer turns an unread group into
    an empty one."
   (:require [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -33,7 +33,7 @@
 (defn- listed
   "kubectl's answer listing items."
   [items]
-  {:exit 0 :out (json/generate-string {:apiVersion "v1" :kind "List" :items items}) :err ""})
+  {:exit 0 :out (json/write-string {:apiVersion "v1" :kind "List" :items items}) :err ""})
 
 (def ^:private timeout {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"})
 (def ^:private forbidden {:exit 1 :out "" :err "Error from server (Forbidden): networkpolicies.projectcalico.org is forbidden"})

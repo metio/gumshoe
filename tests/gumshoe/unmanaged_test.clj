@@ -6,7 +6,7 @@
    a fake cluster built from a namespace fixture, every built-in rule, caller
    rules, distinctness across API groups, and the reads that did not answer,
    in whole and in part."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -22,7 +22,7 @@
 (def ^:private api-resources (slurp (str fixture-dir "api-resources.txt")))
 (def ^:private partial-err (slurp (str fixture-dir "api-resources-partial.err")))
 (def ^:private down-err (slurp (str fixture-dir "api-resources-down.err")))
-(def ^:private shop (json/parse-string (slurp (str fixture-dir "shop.json")) true))
+(def ^:private shop (json/parse-string (slurp (str fixture-dir "shop.json")) {:keys :keyword}))
 
 (defn- ok
   "A successful kubectl answer printing out."
@@ -54,12 +54,12 @@
                     (= ["get" "namespaces"] (subvec argv 3 5))
                     (cond (= :fail namespace) {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 192.0.2.10:6443: i/o timeout"}
                           (nil? namespace) (ok "")
-                          :else (ok (json/generate-string namespace)))
+                          :else (ok (json/write-string namespace)))
 
                     :else
                     (if-let [[type ns] (type-of-list-argv argv)]
                       (or (get fail type)
-                          (ok (json/generate-string {:apiVersion "v1" :kind "List"
+                          (ok (json/write-string {:apiVersion "v1" :kind "List"
                                                      :items (vec (for [o (get lists type) :when (= ns (get-in o [:metadata :namespace]))] o))})))
                       {:exit 1 :out "" :err (str "unexpected command " argv)}))))}))
 
@@ -453,7 +453,7 @@
                   (with-out-str
                     (binding [*err* (java.io.StringWriter.)]
                       (detective/scan! {:collect collect/collect} u/detectives (merge {:output "json"} opts)))))))]
-    {:report (json/parse-string out true) :record @record}))
+    {:report (json/parse-string out {:keys :keyword}) :record @record}))
 
 (deftest a-scan-reports-the-unowned-and-fails
   (let [{:keys [report]} (scan shop-cluster {:namespace "shop"})

@@ -6,7 +6,7 @@
    collector, a post-check, a plugin, a prerequisite builder, a book file or
    env.edn is not what it should be."
   (:require [babashka.fs :as fs]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.catalog :as catalog]
@@ -60,7 +60,7 @@
       (is (= "kaboom" (:hint (first findings)))))
     (testing "json"
       (let [[healthy out] (quietly #(detective/report! checked findings "json"))
-            data (json/parse-string out true)]
+            data (json/parse-string out {:keys :keyword})]
         (is (false? healthy))
         (is (= ["boom"] (:crashed data)))
         (is (= 1 (get-in data [:summary :critical])))))
@@ -157,7 +157,7 @@
   (let [odd (Object.)
         findings [{:severity :warning :detective "d" :component "x" :summary "s" :odd odd}]
         [healthy out] (quietly #(detective/report! [{:name "d"}] findings "json" {:rows [odd (fn [])]}))
-        data (json/parse-string out true)]
+        data (json/parse-string out {:keys :keyword})]
     (is (true? healthy))
     (is (= (str odd) (:odd (first (:findings data)))))
     (is (= 2 (count (:rows data))))
@@ -165,7 +165,7 @@
 
 (deftest an-encodable-report-is-written-unchanged
   (let [data {:findings [{:since (java.time.Instant/parse "2026-11-25T00:00:00Z")}] :n 1}]
-    (is (= (json/generate-string data {:pretty true}) (detective/json-report data)))))
+    (is (= (json/write-string data {:pretty? true}) (detective/json-report data)))))
 
 ;; --- book discovery ----------------------------------------------------------
 

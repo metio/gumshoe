@@ -5,7 +5,7 @@
   "The sync books' post-check knows its own operation by the token it wrote
    into the operation's info, so the clocks of the workstation and the
    controller play no part."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.argocd-actions :as actions]))
 

@@ -6,7 +6,7 @@
    does not verify before helm-controller handled the reset; flux/drift
    stops with the reason when the HelmRelease or Helm's manifest could not
    be read, instead of reporting no drift or an absent manifest."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.mutation-books-test :as books]
@@ -36,7 +36,7 @@
   (let [spec (books/load-spec "tools/flux/runbooks/flux/reset.clj")
         [{:keys [check]} & more] ((:verify spec) {:context "ctx" :target "apps/web" :timestamp token})]
     (is (empty? more))
-    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string release) :err ""}))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string release) :err ""}))
       (verify/attempt check))))
 
 (deftest reset-does-not-verify-a-release-that-was-already-ready
@@ -106,7 +106,7 @@
   (let [{:keys [result printed calls]}
         (drift (fn [argv] (if (helm? argv)
                             {:exit 1 :out "" :err "Error: Kubernetes cluster unreachable"}
-                            {:exit 0 :out (json/generate-string (helmrelease {})) :err ""})))]
+                            {:exit 0 :out (json/write-string (helmrelease {})) :err ""})))]
     (is (false? result))
     (is (str/includes? printed "helm get manifest web in apps failed: Error: Kubernetes cluster unreachable"))
     (is (not (str/includes? printed "has no manifest")))
@@ -116,7 +116,7 @@
   (let [{:keys [result printed]}
         (drift (fn [argv] (if (helm? argv)
                             {:exit 0 :out "" :err ""}
-                            {:exit 0 :out (json/generate-string (helmrelease {})) :err ""})))]
+                            {:exit 0 :out (json/write-string (helmrelease {})) :err ""})))]
     (is (false? result))
     (is (str/includes? printed "helm has no manifest for release web in apps"))))
 
@@ -124,7 +124,7 @@
   (let [{:keys [result printed]}
         (drift (fn [argv] (if (helm? argv)
                             {:exit 0 :out "apiVersion: v1\nkind: ConfigMap\n" :err ""}
-                            {:exit 0 :out (json/generate-string (helmrelease {})) :err ""})))]
+                            {:exit 0 :out (json/write-string (helmrelease {})) :err ""})))]
     (is (true? result))
     (is (str/includes? printed "reports no drift - diffing anyway"))
     (is (str/includes? printed "no differences"))))

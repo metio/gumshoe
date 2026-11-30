@@ -8,7 +8,7 @@
    not answer is reported as such and fails the run; only an answered empty
    list is an all-clear."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
@@ -19,7 +19,7 @@
 (defn- answering
   "A kubectl stub that answers every command with a list of items."
   [items]
-  (fn [& _] {:exit 0 :out (json/generate-string {:items items}) :err ""}))
+  (fn [& _] {:exit 0 :out (json/write-string {:items items}) :err ""}))
 
 (defn- unanswered
   "A kubectl answer for a server that cannot handle the request."

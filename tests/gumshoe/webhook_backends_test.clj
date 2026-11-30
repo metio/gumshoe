@@ -7,7 +7,7 @@
    the EndpointSlices - and none of them may stand in for another: a read that
    did not answer makes the check unread and silent. Fixtures are synthetic,
    shaped as the API server and the EndpointSlice controller write them."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
@@ -179,7 +179,7 @@
 (deftest the-json-findings-are-pinned
   (let [actual (reports)]
     (if (System/getenv "GUMSHOE_RECORD_GOLDEN")
-      (spit golden-path (str (json/generate-string actual {:pretty true}) "\n"))
+      (spit golden-path (str (json/write-string actual {:pretty? true}) "\n"))
       (is (= (json/parse-string (slurp golden-path)) actual)))))
 
 ;; --- no unanswered read passes ----------------------------------------------------

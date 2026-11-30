@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.scrape-targets-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
@@ -55,7 +55,7 @@
   "The raw result of a kubectl get --raw of /api/v1/targets answering ts."
   [ts]
   {:exit 0 :err ""
-   :out (json/generate-string {:status "success" :data {:activeTargets ts :droppedTargets []}})})
+   :out (json/write-string {:status "success" :data {:activeTargets ts :droppedTargets []}})})
 
 (def unavailable
   {:exit 1 :out "" :err "Error from server (ServiceUnavailable): the server is currently unable to handle the request"})
@@ -295,7 +295,7 @@
 
 (deftest the-collector-lists-with-kubectl-and-reads-each-shard-through-the-pod-proxy
   (let [argvs (atom [])
-        listing (fn [items] {:exit 0 :err "" :out (json/generate-string {:apiVersion "v1" :kind "List" :items items})})]
+        listing (fn [items] {:exit 0 :err "" :out (json/write-string {:apiVersion "v1" :kind "List" :items items})})]
     (shell/with-runner (commands/answering (fn [& argv]
                                              (let [argv (vec argv)]
                                                (swap! argvs conj argv)

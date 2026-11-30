@@ -6,7 +6,7 @@
    ephemeral containers alongside the regular ones - and a rollout whose
    strategy keeps it from completing is refused before it starts."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.kubectl :as kubectl]
@@ -100,7 +100,7 @@
 (defn- answering
   "A kubectl stub that answers every command with a pod list holding the
    fixture pod."
-  [& _] {:exit 0 :out (json/generate-string {:items [pod]}) :err ""})
+  [& _] {:exit 0 :out (json/write-string {:items [pod]}) :err ""})
 
 (deftest list-images-marks-images-outside-the-regular-containers
   (let [{:keys [result out]} (run-book "runbooks/kubernetes/pods/list_images.clj" answering)]

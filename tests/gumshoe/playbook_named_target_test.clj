@@ -7,7 +7,7 @@
    present but not eligible, or already done. Without a :subject of its own,
    a playbook reads the target by the :subject of its first change step; one
    that declares neither fails closed with the generic message."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.change :as change]
@@ -48,7 +48,7 @@
         {:exit 1 :out "" :err "Error from server (NotFound): namespaces \"gone\" not found"}
 
         (and (some #{"get"} argv) named)
-        {:exit 0 :out (json/generate-string named) :err ""}
+        {:exit 0 :out (json/write-string named) :err ""}
 
         :else {:exit 1 :out "" :err (str "the test cluster does not answer " argv)}))))
 

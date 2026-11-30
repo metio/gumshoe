@@ -6,7 +6,7 @@
    as :touches data; gumshoe validates the declaration, derives the
    kubectl-can-* checklist from it wherever a book assembles one, and
    gumshoe.testing.plan holds the effect plan to it."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [clojure.test.check :as tc]
             [clojure.test.check.generators :as gen]
@@ -233,7 +233,7 @@
   (is (= :patch (plan/declared-verb (effect/kubectl "ctx" "label" "nodes" "n1" "a=b"))))
   (is (= :delete (plan/declared-verb (effect/kubectl "ctx" "delete" "pods" "p"))))
   (is (nil? (plan/declared-verb (effect/kubectl "ctx" "cordon" "n1"))))
-  (is (nil? (plan/declared-verb (effect/kubectl-stdin "ctx" (json/generate-string {}) "apply" "-f" "-"))))
+  (is (nil? (plan/declared-verb (effect/kubectl-stdin "ctx" (json/write-string {}) "apply" "-f" "-"))))
   (is (nil? (plan/declared-verb (effect/note "nothing")))))
 
 ;; --- the checklist covers the declaration --------------------------------------------

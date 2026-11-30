@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.posture-test
-  (:require [cheshire.core]
+  (:require [briko.json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.posture :as posture]
             [gumshoe.detectives.registry :as registry]
@@ -101,7 +101,7 @@
   (is (not (kubectl/label-selector-matches? {:matchLabels {:app "web"}} {:app "api"})))
   (is (kubectl/label-selector-matches? {:matchLabels {:app.kubernetes.io/name "web"}} {:app.kubernetes.io/name "web"}))
   (is (kubectl/label-selector-matches? {:matchExpressions [{:key "app.kubernetes.io/name" :operator "In" :values ["web"]}]}
-                                       (cheshire.core/parse-string "{\"app.kubernetes.io/name\": \"web\"}" true))
+                                       (briko.json/parse-string "{\"app.kubernetes.io/name\": \"web\"}" {:keys :keyword}))
       "a prefixed key from an expression matches a label parsed from JSON")
   (is (not (kubectl/label-selector-matches? {:matchLabels {:app.kubernetes.io/name "web"}} {:name "web"}))
       "the prefix is part of the key")

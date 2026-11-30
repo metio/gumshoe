@@ -5,7 +5,7 @@
   (:require [babashka.cli :as cli]
             [babashka.fs]
             [babashka.process]
-            [cheshire.core]
+            [briko.json]
             [clojure.edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -50,7 +50,7 @@
 
 (deftest extra-data-joins-the-machine-formats-test
   (let [extra {:hosts [{:host "w1" :cores 8}] :findings "must not win"}
-        json-out (cheshire.core/parse-string (with-out-str (detective/report! detectives findings "json" extra)) true)
+        json-out (briko.json/parse-string (with-out-str (detective/report! detectives findings "json" extra)) {:keys :keyword})
         edn-out (clojure.edn/read-string (with-out-str (detective/report! detectives findings "edn" extra)))]
     (is (= [{:host "w1" :cores 8}] (:hosts json-out) (:hosts edn-out)))
     (is (= "boom" (-> json-out :findings first :summary)) "the report's own keys win over extra")
@@ -120,20 +120,20 @@
                (java.time.OffsetDateTime/of 2026 11 25 1 2 3 0 java.time.ZoneOffset/UTC)
                (java.time.LocalTime/of 1 2 3)
                (java.time.Year/of 2026)]]
-      (let [data (cheshire.core/parse-string (detective/json-report {:findings [{:since v}]}) true)]
+      (let [data (briko.json/parse-string (detective/json-report {:findings [{:since v}]}) {:keys :keyword})]
         (is (= (str v) (:since (first (:findings data)))) (str (class v))))))
   (testing "an instant beside them keeps cheshire's own encoding"
-    (let [data (cheshire.core/parse-string
+    (let [data (briko.json/parse-string
                 (detective/json-report {:at (java.time.Instant/parse "2026-11-25T00:00:00Z")
                                         :day (java.time.LocalDate/of 2026 11 25)})
-                true)]
+                {:keys :keyword})]
       (is (= "2026-11-25T00:00:00Z" (:at data)))
       (is (= "2026-11-25" (:day data)))))
   (testing "a book's :extra holding one does not cost the findings"
     (let [out (with-out-str
                 (binding [*err* (java.io.StringWriter.)]
                   (detective/report! detectives findings "json" {:day (java.time.LocalDate/of 2026 11 25)})))]
-      (is (= "boom" (:summary (first (:findings (cheshire.core/parse-string out true)))))))))
+      (is (= "boom" (:summary (first (:findings (briko.json/parse-string out {:keys :keyword})))))))))
 
 (defn- absolute-classpath []
   (->> (str/split (System/getProperty "java.class.path") #":")

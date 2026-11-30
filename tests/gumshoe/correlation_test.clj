@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.correlation-test
-  (:require [cheshire.core]
+  (:require [briko.json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.correlation :as correlation]
@@ -114,7 +114,7 @@
         out (with-out-str
               (binding [*err* (java.io.StringWriter.)]
                 (detective/report! [{:name "deployments"} {:name "pods"}] findings "json")))
-        parsed (cheshire.core/parse-string out true)]
+        parsed (briko.json/parse-string out {:keys :keyword})]
     (is (false? (detective/healthy? findings)))
     (is (= 2 (count (:findings parsed))))
     (is (= "Deployment shop/web" (:parent (second (:findings parsed)))))

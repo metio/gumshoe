@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.finalizers-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.terminating :as terminating]
@@ -49,7 +49,7 @@
 
 (deftest the-patch-is-pinned-to-uid-and-index
   (let [args (finalizers/patch-args deleting (finalizers/parse-pick "persistentvolumeclaims shop/web example.com/cleanup"))
-        patch (json/decode (subs (last args) (count "--patch=")) true)]
+        patch (json/parse-string (subs (last args) (count "--patch=")) {:keys :keyword})]
     (is (= ["--namespace=shop" "patch" "persistentvolumeclaims" "web" "--type=json"] (butlast args)))
     (is (= [{:op "test" :path "/metadata/uid" :value "u-1"}
             {:op "test" :path "/metadata/finalizers/1" :value "example.com/cleanup"}
@@ -91,7 +91,7 @@
         answering (fn [object] (fn [& argv]
                                  (cond
                                    (some #{"--ignore-not-found"} argv) {:exit 0 :out (if object "certificate/tls" "") :err ""}
-                                   object {:exit 0 :out (json/encode object) :err ""}
+                                   object {:exit 0 :out (json/write-string object) :err ""}
                                    :else {:exit 1 :out "" :err "Error from server (NotFound): certificates \"tls\" not found"})))]
     (testing "the finalizer is gone from the object"
       (shell/with-runner (commands/answering (answering {:metadata {:name "tls" :finalizers ["other"]}}))

@@ -8,7 +8,6 @@
    nothing in it reaches a terminal or an agent raw."
   (:require [briko.json :as briko-json]
             [briko.text :as text]
-            [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -92,13 +91,13 @@
 
 (deftest json-report-writes-no-hidden-code-point-and-reads-back-whole
   (let [out (report-output "json")
-        read (json/parse-string out)]
+        read (briko-json/parse-string out)]
     (is (= [] (raw-hidden out)))
     (testing "the bytes on the wire hold none either: a lone surrogate is escaped, not replaced"
       (is (= out (String. (.getBytes ^String out "UTF-8") "UTF-8"))))
-    (testing "a JSON reader gets back exactly what cheshire would have encoded"
-      (is (= (json/parse-string (json/generate-string extra))
-             (select-keys read (keys (json/parse-string (json/generate-string extra))))))
+    (testing "a JSON reader gets back exactly what an escaping writer would have encoded"
+      (is (= (briko-json/parse-string (briko-json/write-string extra))
+             (select-keys read (keys (briko-json/parse-string (briko-json/write-string extra))))))
       (is (= hostile (get-in read ["rows" 0 "name"])))
       (is (= hostile (get-in read ["rows" 0 "labels" hostile])))
       (is (= [hostile] (get read hostile)))
@@ -126,12 +125,12 @@
               :rows [{:name "web" :n 1 :at #inst "2026-11-28T00:00:00Z"}]
               :c \a :q "say \"hi\"\n" :s 'sym}]
     (is (= (pr-str data) (render/edn-text data)))
-    (is (= (json/generate-string data {:pretty true}) (detective/json-report data)))))
+    (is (= (briko-json/write-string data {:pretty? true :escape-hidden? false}) (detective/json-report data)))))
 
 (deftest a-backslash-or-quote-in-text-does-not-confuse-the-escaper
   (let [data {"a\\" "\\\u202e\"" :b "\"\\u202e\"" :c \" :d \\ :e [\u0085 "x"]}]
-    (is (= (json/parse-string (json/generate-string (dissoc data :c :d :e)))
-           (json/parse-string (detective/json-report (dissoc data :c :d :e))))
+    (is (= (briko-json/parse-string (briko-json/write-string (dissoc data :c :d :e)))
+           (briko-json/parse-string (detective/json-report (dissoc data :c :d :e))))
         "json")
     (is (= data (edn/read-string (render/edn-text data))) "edn")
     (is (= [] (raw-hidden (render/edn-text data))))
@@ -144,8 +143,8 @@
     (is (= data (edn/read-string {:readers render/edn-readers} out)))))
 
 (deftest plain-writers-fail-these-checks
-  (testing "cheshire and pr-str alone write hidden code points raw, so the checks above can fail"
-    (is (seq (raw-hidden (json/generate-string extra {:pretty true}))))
+  (testing "an unescaped JSON writer and pr-str write hidden code points raw, so the checks above can fail"
+    (is (seq (raw-hidden (briko-json/write-string extra {:pretty? true :escape-hidden? false}))))
     (is (seq (raw-hidden (pr-str extra)))))
   (testing "the report without the escapers would fail them"
     (with-redefs [briko-json/escape-hidden identity
@@ -173,7 +172,7 @@
           edn-out (render/edn-text data)]
       (and (= [] (raw-hidden json-out))
            (= [] (raw-hidden edn-out))
-           (= (json/parse-string (json/generate-string data)) (json/parse-string json-out))
+           (= (briko-json/parse-string (briko-json/write-string data)) (briko-json/parse-string json-out))
            (= data (edn/read-string {:readers render/edn-readers} edn-out))))))
 
 (deftest any-string-round-trips-through-json-and-edn-without-raw-hidden-code-points

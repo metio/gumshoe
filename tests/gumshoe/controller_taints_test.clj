@@ -6,7 +6,7 @@
    owns, and refuses one named on the command line with what removes it for
    good."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.flow :as flow]
@@ -52,7 +52,7 @@
   (let [config (binding [runbook/*loading* true] (load-file "runbooks/kubernetes/nodes/remove_taint.clj"))
         seen (atom nil)
         out (java.io.StringWriter.)]
-    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/generate-string {:items nodes}) :err ""}))
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string {:items nodes}) :err ""}))
       (with-redefs [kubectl/current-context (constantly "ctx")
                     kubectl/current-cluster (constantly "cluster")
                     flow/change! (fn [config] (reset! seen config) true)]

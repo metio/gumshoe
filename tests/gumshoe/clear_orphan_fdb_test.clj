@@ -24,7 +24,7 @@
   change with (gumshoe.clear-orphan-fdb-test/write-golden!) and review the
   diff."
   (:require [briko.text :as text]
-            [cheshire.core :as json]
+            [briko.json :as json]
             [clojure.edn :as edn]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
@@ -140,7 +140,7 @@
   "The JSON of an EVPN path summary for vni with n paths and an empty MAC
    table."
   [n]
-  (json/generate-string {:vni 4208 :numPrefix 9 :numPaths n :macTable {:numPrefix 14 :numPaths 0}}))
+  (json/write-string {:vni 4208 :numPrefix 9 :numPaths n :macTable {:numPrefix 14 :numPaths 0}}))
 
 (defn- matches-delete?
   "Whether a table line is the row a `bridge fdb del` argv names."

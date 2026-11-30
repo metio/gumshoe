@@ -4,7 +4,7 @@
 (ns gumshoe.mutation-subjects-test
   "The :subjects key of a mutation spec, a change acting on several objects,
    against a stubbed kubectl."
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.effect :as effect]
@@ -43,7 +43,7 @@
   [read {:keys [type name] :as ref} phase]
   (try
     (if-let [object (read ref phase)]
-      {:exit 0 :out (json/generate-string object) :err ""}
+      {:exit 0 :out (json/write-string object) :err ""}
       {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
     (catch clojure.lang.ExceptionInfo e
       (if (::kubectl/unread (ex-data e))

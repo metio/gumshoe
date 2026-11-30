@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.pooler-console-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gumshoe.kubectl :as kubectl]
@@ -162,9 +162,9 @@
                                                (some #{"exec"} argv) exec
                                                (some #{"logs"} argv) logs
                                                (some #(= "poolers.postgresql.cnpg.io" %) argv)
-                                               {:exit 0 :out (json/generate-string {:items [pooler]}) :err ""}
+                                               {:exit 0 :out (json/write-string {:items [pooler]}) :err ""}
                                                (some #{"pods"} argv)
-                                               {:exit 0 :out (json/generate-string {:items [pod]}) :err ""}
+                                               {:exit 0 :out (json/write-string {:items [pod]}) :err ""}
                                                :else {:exit 1 :out "" :err "unexpected"})))
       (with-redefs [kubectl/current-context (constantly "ctx")]
         (let [result (binding [*out* printed *err* printed]

@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.loki-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
             [gumshoe.detectives.loki :as loki]
@@ -117,7 +117,7 @@
 
 (deftest an-answered-workload-read-is-read-test
   (shell/with-runner (commands/answering (fn [& _] {:exit 0 :err ""
-                                                    :out (json/generate-string
+                                                    :out (json/write-string
                                                           {:items [{:kind "Deployment"
                                                                     :metadata {:namespace "loki" :name "loki-distributor"
                                                                                :labels {(keyword "app.kubernetes.io/component") "distributor"}}

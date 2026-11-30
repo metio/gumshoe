@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.external-dns-test
-  (:require [cheshire.core :as json]
+  (:require [briko.json :as json]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detective :as detective]
             [gumshoe.detectives.external-dns :as external-dns-detectives]
@@ -103,7 +103,7 @@
 
 (deftest a-kind-the-cluster-does-not-serve-is-read-as-empty-test
   (let [evidence (collect #(if (= "ingresses" %)
-                             {:exit 0 :out (json/generate-string ingress-list) :err ""}
+                             {:exit 0 :out (json/write-string ingress-list) :err ""}
                              (not-served %)))]
     (is (= {"moodle.example.org" #{"Ingress"}} (get evidence "sources")))
     (is (not (unread? evidence)))
