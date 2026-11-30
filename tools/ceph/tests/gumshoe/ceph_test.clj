@@ -2,7 +2,8 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.ceph-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [babashka.fs]
             [gumshoe.ceph :as ceph]
             [gumshoe.interact]
@@ -19,28 +20,29 @@
   (set (map :summary findings)))
 
 (deftest command-assembly-test
-  (testing "ssh runs unattended, and '--' precedes the host so the remote command is clean"
-    (is (= ["ssh" "-q" "-o" "BatchMode=yes" "-o" "ConnectTimeout=5"
+  (testing "ssh runs unattended in a connection of its own, without a terminal or forwarding, and '--' precedes the host"
+    (is (= ["ssh" "-T" "-a" "-x" "-q" "-o" "BatchMode=yes" "-o" "ConnectTimeout=5"
             "-o" "ServerAliveInterval=15" "-o" "ServerAliveCountMax=4"
-            "--" "ceph-1.example.org" "exit" "0"]
+            "-o" "ControlMaster=no" "-o" "ControlPath=none"
+            "--" "ceph-1.example.org" "exit 0"]
            (binding [ssh/*user-config* nil]
              (ssh/ssh-args {:host "ceph-1.example.org"} ["exit" "0"])))))
   (testing "a user ssh config is named with -F, so a system config owned by an unmapped uid is never read"
-    (is (= ["ssh" "-q" "-F" "/home/op/.ssh/config" "-o" "BatchMode=yes" "-o" "ConnectTimeout=5"
-            "-o" "ServerAliveInterval=15" "-o" "ServerAliveCountMax=4"
-            "--" "h" "exit" "0"]
+    (is (= ["-F" "/home/op/.ssh/config"]
            (binding [ssh/*user-config* "/home/op/.ssh/config"]
-             (ssh/ssh-args {:host "h"} ["exit" "0"])))))
-  (testing "an argument with a space is quoted, or the remote shell splits it"
-    (is (= ["ssh" "-q" "-o" "BatchMode=yes" "-o" "ConnectTimeout=5"
-            "-o" "ServerAliveInterval=15" "-o" "ServerAliveCountMax=4" "--" "h"
-            "vtysh" "-c" "'show evpn mac vni 4208'"]
+             (->> (ssh/ssh-args {:host "h"} ["exit" "0"]) (drop-while #(not= "-F" %)) (take 2))))))
+  (testing "the remote command is one argument whose words are quoted for the remote shell"
+    (is (= "vtysh -c 'show evpn mac vni 4208'"
            (binding [ssh/*user-config* nil]
-             (ssh/ssh-args {:host "h"} ["vtysh" "-c" "show evpn mac vni 4208"])))))
-  (testing "a token needing no quoting is passed through, so a reproducer stays readable"
-    (is (= ["ceph" "status"]
+             (last (ssh/ssh-args {:host "h"} ["vtysh" "-c" "show evpn mac vni 4208"])))))
+    (is (= ["h" ["vtysh" "-c" "show evpn mac vni 4208"]]
            (binding [ssh/*user-config* nil]
-             (subvec (ssh/ssh-args {:host "h"} ["ceph" "status"]) 12)))))
+             (commands/ssh-remote (ssh/ssh-args {:host "h"} ["vtysh" "-c" "show evpn mac vni 4208"]))))
+        "the remote shell splits it back into exactly the words given"))
+  (testing "words needing no quoting are passed through, so a reproducer stays readable"
+    (is (= "ceph status"
+           (binding [ssh/*user-config* nil]
+             (last (ssh/ssh-args {:host "h"} ["ceph" "status"]))))))
   (testing "keepalives are on by default and a connection overrides them"
     (let [options (fn [connection]
                     (binding [ssh/*user-config* nil]
@@ -52,15 +54,49 @@
           "an interval of 0 turns the keepalives off")
       (is (= ["ServerAliveInterval=15" "ServerAliveCountMax=4"]
              (options {:host "h" :server-alive-interval -1 :server-alive-count-max "x"}))
-          "a value ssh would refuse falls back to the default")))
+          "a value ssh would refuse falls back to the default")
+      (is (= ["ServerAliveInterval=15" "ServerAliveCountMax=4"]
+             (options {:host "h" :server-alive-interval 86401 :server-alive-count-max 0}))
+          "a value briko.ssh would refuse falls back to the default")))
+  (testing "a connection opts into a shared connection, and only with true"
+    (let [sharing? (fn [connection]
+                     (binding [ssh/*user-config* nil]
+                       (not (some #{"ControlMaster=no"} (ssh/ssh-args connection ["true"])))))]
+      (is (sharing? {:host "h" :multiplex? true}))
+      (is (not (sharing? {:host "h" :multiplex? "yes"})))
+      (is (not (sharing? {:host "h"})))))
   (testing "an embedded single quote survives"
-    (is (= "'it'\\''s'" (ssh/shell-quote "it's"))))
+    (is (= "'it'\\''s'" (ssh/shell-quote "it's")))
+    (is (= ["h" ["echo" "it's"]]
+           (binding [ssh/*user-config* nil]
+             (commands/ssh-remote (ssh/ssh-args {:host "h"} ["echo" "it's"]))))))
   (testing "the '--' option terminator is never placed after the host"
-    (let [args (ssh/ssh-args {:host "h"} ["ceph" "status"])
+    (let [args (binding [ssh/*user-config* nil] (ssh/ssh-args {:host "h"} ["ceph" "status"]))
           host-index (.indexOf args "h")
           terminator-index (.indexOf args "--")]
-      (is (< terminator-index host-index))
-      (is (= "ceph" (nth args (inc host-index))))))
+      (is (= (dec host-index) terminator-index))
+      (is (= "ceph status" (nth args (inc host-index))))))
+  (testing "a destination that could pass as an ssh option, or holds whitespace, is refused before anything runs"
+    (doseq [connection [{:host "-oProxyCommand=touch /tmp/x"} {:host "h" :user "-l"} {:host "h x"} {:host nil}
+                        {:host "h\nx"}]]
+      (shell/with-runner (commands/answering (fn [& _] (throw (ex-info "nothing may run" {}))))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"destination"
+                              (ssh/ssh-args connection ["true"]))
+            (pr-str connection))
+        (is (false? (ssh/connects? connection)) (pr-str connection))
+        (is (false? (ssh/can-sudo? connection)) (pr-str connection))
+        (is (= "" (ssh/stdout-of connection "true")) (pr-str connection))
+        (let [err (java.io.StringWriter.)]
+          (is (false? (binding [*err* err *out* (java.io.StringWriter.)] (ssh/stream! connection "true"))))
+          (is (re-find #"destination" (str err))))
+        (let [out (java.io.StringWriter.)]
+          (is (false? (binding [*out* out *err* out] (ssh/check-connection? connection))))
+          (is (re-find #"can not connect: the destination" (str out)) (str out))
+          (is (not (str/includes? (str out) "ProxyCommand")) "the refused destination is not printed")))))
+  (testing "an empty remote command runs nothing"
+    (shell/with-runner (commands/answering (fn [& _] (throw (ex-info "nothing may run" {}))))
+      (is (= "" (ssh/stdout-of {:host "h"})))
+      (is (false? (binding [*err* (java.io.StringWriter.)] (ssh/stream! {:host "h"}))))))
   (testing "an explicit user wins over the ssh config"
     (is (= "ops@ceph-1" (ssh/target {:host "ceph-1" :user "ops"})))
     (is (= "ceph-1" (ssh/target {:host "ceph-1"}))))
@@ -237,7 +273,7 @@
         (binding [ssh/*user-config* nil]
           (ceph/unarchived-crashes {:host "h" :cephadm-shell? true})))
       (is (= ["sudo" "cephadm" "shell" "--" "ceph" "crash" "ls-new" "--format" "json"]
-             (subvec @seen 12))))))
+             (commands/words @seen))))))
 
 (deftest archiving-names-each-confirmed-crash
   (is (= [[:ssh {:host "h"} "ceph" "crash" "archive" "c1"]
@@ -315,7 +351,7 @@
   [status-result]
   (let [streamed (atom [])
         asked (atom 0)
-        health-read? (fn [args] (and (some #{"status"} args) (some #{"json"} args)))]
+        health-read? (fn [args] (let [words (commands/words args)] (and (some #{"status"} words) (some #{"json"} words))))]
     (shell/with-runner (commands/answering (fn [& args]
                                              (if (health-read? args)
                                                ((answering status-result))
@@ -336,7 +372,7 @@
     (let [{:keys [result streamed asked]} (run-upgrade result)]
       (is (false? result) label)
       (is (zero? asked) label)
-      (is (not-any? #(some #{"upgrade"} %) streamed) label)))
+      (is (not-any? #(some #{"upgrade"} (commands/words %)) streamed) label)))
   (testing "a readable HEALTH_OK reaches the confirmation, so the refusals are the health read's"
     (is (= 1 (:asked (run-upgrade {:out "{\"health\":{\"status\":\"HEALTH_OK\"}}"}))))))
 
@@ -355,7 +391,7 @@
   [path opts status-result]
   (let [book (binding [runbook/*loading* true] (load-file path))
         asked (atom 0)
-        health-read? (fn [args] (and (some #{"status"} args) (some #{"json"} args)))
+        health-read? (fn [args] (let [words (commands/words args)] (and (some #{"status"} words) (some #{"json"} words))))
         other {:out (str "{\"osds\":[{\"osd\":1,\"in\":1,\"up\":1},{\"osd\":2,\"in\":1,\"up\":1}]}")}]
     (shell/with-runner (commands/answering (fn [& args]
                                              (if (health-read? args) ((answering status-result)) ((answering other)))))

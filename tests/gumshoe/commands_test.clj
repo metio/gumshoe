@@ -2,8 +2,15 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.commands-test
-  (:require [briko.process.fake :as fake]
+  (:require [babashka.fs :as fs]
+            [briko.process :as process]
+            [briko.process.fake :as fake]
+            [briko.shell :as briko-shell]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [clojure.test.check :as tc]
+            [clojure.test.check.generators :as gen]
+            [clojure.test.check.properties :as prop]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]))
 
@@ -44,3 +51,44 @@
   (let [runner (commands/answering (fn [& _] {}))]
     (shell/with-runner runner (shell/execute "true"))
     (is (= [:run] (map :op (fake/calls runner))))))
+
+(deftest shell-words-splits-a-quoted-line-back-into-its-words
+  (is (= ["vtysh" "-c" "show evpn mac vni 4208"] (commands/shell-words "vtysh -c 'show evpn mac vni 4208'")))
+  (is (= ["echo" "it's"] (commands/shell-words "echo 'it'\\''s'")))
+  (is (= ["printf" ""] (commands/shell-words "printf ''")) "an empty quoted word is a word")
+  (is (= ["a" "b"] (commands/shell-words "a  b")) "spaces between words are no words")
+  (is (= ["a b"] (commands/shell-words "a\\ b")) "a backslash keeps the next character")
+  (is (= [] (commands/shell-words "")))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"left open" (commands/shell-words "echo 'open"))))
+
+(def ^:private word
+  "Words a remote command may carry: printable ASCII, the shell's own
+   characters among them, and a line break."
+  (gen/fmap str/join (gen/vector (gen/frequency [[8 gen/char-ascii] [1 (gen/return \newline)] [1 (gen/return \')]]) 0 12)))
+
+(deftest shell-words-reads-back-every-line-briko-shell-writes
+  (let [result (tc/quick-check 300 (prop/for-all [words (gen/not-empty (gen/vector word))]
+                                     (= words (commands/shell-words (briko-shell/command-line words))))
+                               :seed 4208)]
+    (is (:pass? result) (pr-str (:shrunk result)))))
+
+(deftest a-real-shell-splits-the-line-as-shell-words-does
+  (if-let [sh (fs/which "sh")]
+    (doseq [words [["vtysh" "-c" "show evpn mac vni 4208"] ["echo" "it's" "" "$HOME" "a;b" "`x`" "line\nbreak"]]]
+      (let [line (briko-shell/command-line words)
+            {:keys [exit out]} (process/run [(str sh) "-c" (str "for w in " (subs line (inc (count (first words)))) "; do printf '%s\\0' \"$w\"; done")])]
+        (is (zero? exit))
+        (is (= (rest words) (commands/shell-words (subs line (inc (count (first words))))))
+            line)
+        (is (= (rest words) (butlast (str/split out #"\u0000" -1)))
+            "sh reads every word back literally, nothing expanded")))
+    (println "SKIPPED a-real-shell-splits-the-line-as-shell-words-does: no sh on the PATH")))
+
+(deftest ssh-remote-takes-an-ssh-argv-apart
+  (is (= ["ops@h" ["ceph" "osd" "dump" "--format" "json"]]
+         (commands/ssh-remote ["ssh" "-T" "-q" "-o" "BatchMode=yes" "--" "ops@h" "ceph osd dump --format json"])))
+  (is (= ["h" []] (commands/ssh-remote ["ssh" "--" "h"])) "ssh without a remote command")
+  (is (nil? (commands/ssh-remote ["kubectl" "get" "pods"])))
+  (testing "words are the remote words of ssh and the argv of anything else"
+    (is (= ["ceph" "status"] (commands/words ["ssh" "--" "h" "ceph status"])))
+    (is (= ["kubectl" "get"] (commands/words '("kubectl" "get"))))))

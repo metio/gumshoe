@@ -88,7 +88,7 @@
 
 (deftest answered-commands-are-read-test
   (shell/with-runner (commands/answering (fn [& args]
-                                           (let [command (some #{"onehost" "onevm" "onedatastore"} args)]
+                                           (let [command (some #{"onehost" "onevm" "onedatastore"} (commands/words args))]
                                              {:exit 0
                                               :out (case command
                                                      "onehost" "{\"HOST_POOL\":{\"HOST\":[{\"NAME\":\"kvm-1\",\"STATE\":\"2\"}]}}"

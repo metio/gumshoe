@@ -71,8 +71,8 @@
         out (java.io.StringWriter.)]
     (shell/with-runner (commands/answering (fn [& argv]
                                              (cond
-                                               (some #{"orch"} argv) (merge {:exit 0 :out "" :err ""} orch-ps)
-                                               (some #{"status"} argv) {:exit 0 :out "{\"health\":{\"status\":\"HEALTH_OK\"}}" :err ""}
+                                               (some #{"orch"} (commands/words argv)) (merge {:exit 0 :out "" :err ""} orch-ps)
+                                               (some #{"status"} (commands/words argv)) {:exit 0 :out "{\"health\":{\"status\":\"HEALTH_OK\"}}" :err ""}
                                                :else {:exit 1 :out "" :err "unexpected"})))
       (with-redefs [ssh/check-connection? (constantly true)
                     shell/run-with-output (fn [& _] 0)

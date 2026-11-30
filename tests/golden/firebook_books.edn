@@ -11,11 +11,11 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is out: the evpn-static-fdb detective no longer reports it",
@@ -36,11 +36,11 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is out: the evpn-static-fdb detective no longer reports it",
@@ -75,11 +75,11 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is out: the evpn-static-fdb detective no longer reports it",
@@ -108,7 +108,7 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
    :checks [],
    :record
    {:applied 0,
@@ -129,11 +129,11 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is out: the evpn-static-fdb detective no longer reports it",
@@ -162,7 +162,7 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
    :checks [],
    :record
    {:applied 0,
@@ -183,7 +183,7 @@
      :destructive? false}],
    :announcements [],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo sh -c 'out=$(bridge fdb show dev lo.4208) || exit 1; printf '\\''%s\\n'\\'' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208'"],
    :checks [],
    :record
    {:applied 0,
@@ -205,11 +205,11 @@
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is burning: the evpn-static-fdb detective reports it",
@@ -264,30 +264,11 @@
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"],
-   :checks [],
-   :record
-   {:applied 0,
-    :stopped
-    "ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static",
-    :recovery
-    {:text
-     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
-   :out
-   ["── ⚡ Action ───────────────────────────────────────────────────────────────────"
-    "  ▸ ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"]},
-  :ignite-unanswered
-  {:result false,
-   :confirmations
-   [{:action
-     "start a fire drill: a static fdb entry that outranks EVPN",
-     :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
-     :destructive? false}],
-   :announcements [["hv1" "Fire drill started: stale fdb entry"]],
-   :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is burning: the evpn-static-fdb detective reports it",
@@ -306,7 +287,29 @@
     "  ▸ ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
     "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ❌ the fire is burning: the evpn-static-fdb detective reports it"
-    "    NOT verified within 0s: the fire is burning: the evpn-static-fdb detective reports it - the last read did not answer: hv1: host is not reachable over ssh"]},
+    "    NOT verified within 0s: the fire is burning: the evpn-static-fdb detective reports it"]},
+  :ignite-unanswered
+  {:result false,
+   :confirmations
+   [{:action
+     "start a fire drill: a static fdb entry that outranks EVPN",
+     :target "hv1 lo.4208",
+     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :destructive? false}],
+   :announcements [["hv1" "Fire drill started: stale fdb entry"]],
+   :calls
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"],
+   :checks [],
+   :record
+   {:applied 0,
+    :stopped
+    "ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static",
+    :recovery
+    {:text
+     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
+   :out
+   ["── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"]},
   :ignite-unseen
   {:result false,
    :confirmations
@@ -317,11 +320,11 @@
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
-   ["ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 exit 0"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
-    "ssh -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -- hv1 bridge fdb show"],
+   ["ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 exit 0"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 sudo vtysh -c 'show evpn mac vni 4208'"
+    "ssh -T -a -x -q -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=no -o ControlPath=none -- hv1 bridge fdb show"],
    :checks
    [{:description
      "the fire is burning: the evpn-static-fdb detective reports it",

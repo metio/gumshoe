@@ -100,11 +100,6 @@
   {emu {:links (links-json carried) :fdb (table emu 25)}
    cobra {:links (links-json carried) :fdb (table cobra 9)}})
 
-(defn- unquoted
-  "token without its enclosing single quotes when it is wrapped in them, else token unchanged."
-  [token]
-  (if (re-matches #"'[^']*'" token) (subs token 1 (dec (count token))) token))
-
 (defn- answer
   "One host's answer to one remote command."
   [{:keys [links fdb ports unreachable? paths]} command]
@@ -133,9 +128,7 @@
   (let [seen (atom [])]
     {:evidence (binding [ssh/*user-config* nil]
                  (shell/with-runner (commands/answering (fn [& args]
-                                                          (let [argv (vec (flatten args))
-                                                                [host & command] (rest (drop-while #(not= "--" %) argv))
-                                                                command (mapv unquoted command)]
+                                                          (let [[host command] (commands/ssh-remote (vec (flatten args)))]
                                                             (swap! seen conj [host command])
                                                             (answer (get hosts host) command))))
                    (evpn/collect-evidence! (evpn/connections (keys hosts) {}) vnis opts)))

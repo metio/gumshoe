@@ -21,7 +21,12 @@
 
    For a script keyed by exact argv, or one that needs other parts of a
    result (a timeout, a program that could not be launched), build a
-   briko.process.fake runner directly."
+   briko.process.fake runner directly.
+
+   An ssh command carries its remote command as one argument, quoted for
+   the remote login shell (gumshoe.ssh/ssh-args); ssh-remote splits it
+   back into the words the remote program receives, so a script answers
+   a remote command by its words."
   (:require [briko.process :as process]
             [briko.process.fake :as fake]
             [gumshoe.shell :as shell]))
@@ -78,6 +83,45 @@
   (reify process/Runner
     (-run [_ argv opts] (process/-run process/local-runner (f argv) opts))
     (-start [_ argv opts] (process/-start process/local-runner (f argv) opts))))
+
+(defn shell-words
+  "The words a POSIX shell splits line into, for a line written as
+   briko.shell/command-line writes one: bare words and single-quoted words
+   separated by spaces, '\\'' standing for a quote inside a quoted word,
+   a backslash outside quotes taking the next character literally. Throws
+   on a quote left open. Expands nothing, which is all a test of a line
+   briko.shell quoted needs."
+  [line]
+  (loop [chars (seq line) words [] word nil quoted? false]
+    (if-let [[c & more] chars]
+      (cond
+        quoted? (if (= \' c)
+                  (recur more words word false)
+                  (recur more words (str word c) true))
+        (= \' c) (recur more words (str word) true)
+        (= \\ c) (recur (rest more) words (str word (first more)) false)
+        (= \space c) (recur more (cond-> words word (conj word)) nil false)
+        :else (recur more words (str word c) false))
+      (do (when quoted?
+            (throw (ex-info "a single quote is left open" {:line line})))
+          (cond-> words word (conj word))))))
+
+(defn ssh-remote
+  "[destination words] of an ssh argv as gumshoe.ssh/ssh-args assembles
+   it: the destination after '--', and the remote command after it split
+   by shell-words into the words the remote program receives. nil for an
+   argv that is not ssh."
+  [argv]
+  (when (= "ssh" (first argv))
+    (let [[destination command] (rest (drop-while #(not= "--" %) argv))]
+      [destination (if command (shell-words command) [])])))
+
+(defn words
+  "The words of the program argv finally runs: for ssh, the remote
+   command's words (ssh-remote), else argv itself. A script that looks
+   for a word anywhere in a command, local or remote, reads these."
+  [argv]
+  (if-let [[_ remote] (ssh-remote argv)] remote (vec argv)))
 
 (defn commands
   "The argvs runner answered, in order."
