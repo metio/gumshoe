@@ -1810,4 +1810,930 @@
     "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
     "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
     "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]}},
+ "tools/flux/runbooks/flux/uninstall.clj"
+ {:already-suspended
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Helm holds no deployed revision of podinfo"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the release's Helm storage is empty"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "--namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :banner "DONE - applied and verified",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :declined
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :dry-run
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "  would run: kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "  would run: kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "  would run: kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  would run: kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "refusing: Kustomization flux-system/apps, which renders HelmRelease apps/podinfo, is not suspended - it would re-apply what this step removes"
+    "🔶 this step's precondition does not hold against the current state - a real run would abort here unless an earlier step changes that"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's volumes - their data is lost on 'cluster':"
+    "  - delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+    "  - delete persistentvolumeclaims apps/podinfo-cache and the data on it"
+    "  would run: kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  would run: kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "refusing: Kustomization flux-system/apps, which renders HelmRelease apps/podinfo, is not suspended - it would re-apply what this step removes"
+    "🔶 this step's precondition does not hold against the current state - a real run would abort here unless an earlier step changes that"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "  would run: helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "refusing: Kustomization flux-system/apps, which renders HelmRelease apps/podinfo, is not suspended - it would re-apply what this step removes"
+    "🔶 this step's precondition does not hold against the current state - a real run would abort here unless an earlier step changes that"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "  would run: kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "refusing: Kustomization flux-system/apps, which renders HelmRelease apps/podinfo, is not suspended - it would re-apply what this step removes"
+    "🔶 this step's precondition does not hold against the current state - a real run would abort here unless an earlier step changes that"],
+   :confirmations [],
+   :writes [],
+   :banner
+   "FAILED - nothing was changed; the precondition of delete the release's workloads, delete the release's volumes - their data is lost, uninstall the Helm release, delete the release's Helm storage does not hold against the current state",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :dry-run-suspended
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "  would run: kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "  would run: kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "  would run: kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  would run: kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's volumes - their data is lost on 'cluster':"
+    "  - delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+    "  - delete persistentvolumeclaims apps/podinfo-cache and the data on it"
+    "  would run: kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  would run: kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "  would run: helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "  🔍 DRY RUN - nothing will be changed"
+    "────────────────────────────────────────────────────────────────────────────────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "  would run: kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :confirmations [],
+   :writes [],
+   :banner "DONE - nothing was changed",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :empty
+  {:result false,
+   :out
+   ["❌ HelmRelease apps/podinfo not found among the candidates - this book has no typed subject to read it by, or the name lacks its namespace, so a missing one cannot be told from one that needs no change"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery []},
+  :failing-uninstall
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"],
+   :banner
+   "FAILED after 6 effects - stopped at: helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s - the effects before it stay applied",
+   :recovery
+   ["Recovery:"
+    "  These stay suspended, as this book leaves them: HelmRelease apps/podinfo, Kustomization flux-system/apps."
+    "  The release's workloads, volumes and Helm storage stay as the steps before this one left them."
+    "  Running this book again repeats every step; one whose objects are gone deletes nothing. It no"
+    "  longer finds the claims a StatefulSet it already deleted made from its volumeClaimTemplates;"
+    "  delete those by hand."],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :frozen
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ❌ Kustomization flux-system/apps is suspended"
+    "    NOT verified within 0s: Kustomization flux-system/apps is suspended"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"],
+   :banner
+   "NOT VERIFIED - the change ran, but a post-check did not hold: Kustomization flux-system/apps is suspended - read the messages above",
+   :recovery
+   ["Recovery:"
+    "  Neither HelmRelease apps/podinfo nor its owner is suspended: Flux may install the release again."
+    "  The release's workloads, volumes and Helm storage stay as the steps before this one left them."
+    "  Running this book again repeats every step; one whose objects are gone deletes nothing. It no"
+    "  longer finds the claims a StatefulSet it already deleted made from its volumeClaimTemplates;"
+    "  delete those by hand."],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :in-flight
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "❌ a Helm action on podinfo is running (a pending revision younger than spec.timeout, 300s) - refusing to act"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery []},
+  :no-owner
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - no Kustomization or ResourceSet lists the HelmRelease - nothing to suspend"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  no owner to suspend"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Helm holds no deployed revision of podinfo"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the release's Helm storage is empty"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "--namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :banner "DONE - applied and verified",
+   :recovery [],
+   :stdout
+   ["owner:     none - no Kustomization or ResourceSet lists it"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 300}"]},
+  :owner-resumed-midway
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "refusing: Kustomization flux-system/apps, which renders HelmRelease apps/podinfo, is not suspended - it would re-apply what this step removes"
+    "❌ the change was confirmed but its precondition no longer holds - aborting before any action"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"],
+   :banner
+   "ABORTED after 2 effects - the precondition no longer held after the confirmation; refused at \"🗑  Delete the release's workloads\" - the effects before it stay applied",
+   :recovery
+   ["Recovery:"
+    "  These stay suspended, as this book leaves them: HelmRelease apps/podinfo."
+    "  The release's workloads, volumes and Helm storage stay as the steps before this one left them."
+    "  Running this book again repeats every step; one whose objects are gone deletes nothing. It no"
+    "  longer finds the claims a StatefulSet it already deleted made from its volumeClaimTemplates;"
+    "  delete those by hand."],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :resourceset-owner
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend ResourceSet flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system annotate resourcesets.fluxcd.controlplane.io apps --overwrite fluxcd.controlplane.io/reconcile=disabled"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: ResourceSet flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Helm holds no deployed revision of podinfo"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the release's Helm storage is empty"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system annotate resourcesets.fluxcd.controlplane.io apps --overwrite fluxcd.controlplane.io/reconcile=disabled"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "--namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :banner "DONE - applied and verified",
+   :recovery [],
+   :stdout
+   ["owner:     ResourceSet flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 2100}"]},
+  :storage-left-behind
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Helm holds no deployed revision of podinfo"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the release's Helm storage is empty"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "--namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :banner "DONE - applied and verified",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :surface
+  {:description
+   "Uninstalls a Flux-managed Helm release for good and leaves its HelmRelease and owner suspended",
+   :options
+   {:namespace
+    {:desc
+     "The namespace of the HelmRelease - interactive selection when omitted",
+     :coerce :string,
+     :alias :n},
+    :name
+    {:desc
+     "The name of the HelmRelease - interactive selection when omitted",
+     :coerce :string,
+     :alias :N}},
+   :prerequisites
+   {:installed-tools ["kubectl" "fzf" "helm"],
+    :cluster-capabilities [:flux],
+    :kubectl-can-get
+    ["helmreleases.helm.toolkit.fluxcd.io"
+     "kustomizations.kustomize.toolkit.fluxcd.io"
+     "persistentvolumeclaims"
+     "deployments"
+     "statefulsets"
+     "daemonsets"
+     "jobs"
+     "cronjobs"],
+    :kubectl-can-patch ["helmreleases.helm.toolkit.fluxcd.io"],
+    :kubectl-can-delete
+    ["deployments"
+     "statefulsets"
+     "daemonsets"
+     "jobs"
+     "cronjobs"
+     "persistentvolumeclaims"
+     "secrets"]},
+   :select
+   {:mode :namespaced,
+    :label "HelmRelease",
+    :namespace-flag :namespace,
+    :name-flag :name},
+   :confirm
+   {:action
+    "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+    :destructive? true},
+   :details
+   ["What it does:"
+    "  picks one HelmRelease by namespace and name (--namespace and --name, or interactively), then:"
+    "  1/7 🔬 Read the HelmRelease, its owner and its storage - reads and reports"
+    "  - asks once to confirm every step below (destructive - type yes)"
+    "  2/7 ⏸  Suspend the owner (Kustomization or ResourceSet) that renders the HelmRelease - suspend the owner that renders the HelmRelease, verified"
+    "  3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish - suspend the HelmRelease, verified"
+    "  4/7 🗑  Delete the release's workloads - delete the release's workloads (destructive), verified"
+    "  5/7 🗑  Delete the release's volumes - delete the release's volumes - their data is lost (destructive), verified, asks again"
+    "  6/7 🗑  Uninstall the Helm release - uninstall the Helm release (destructive), verified, skipped when already done"
+    "  7/7 🗑  Delete what is left of the Helm storage and confirm it is empty - delete the release's Helm storage (destructive), verified"
+    ""
+    "Needs:"
+    "  tools: kubectl, fzf, helm"
+    "  kubectl get: helmreleases.helm.toolkit.fluxcd.io, kustomizations.kustomize.toolkit.fluxcd.io, persistentvolumeclaims, deployments, statefulsets, daemonsets, jobs, cronjobs"
+    "  kubectl patch: helmreleases.helm.toolkit.fluxcd.io"
+    "  kubectl delete: deployments, statefulsets, daemonsets, jobs, cronjobs, persistentvolumeclaims, secrets"
+    "  cluster capabilities: flux"]},
+  :two-owners
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "❌ more than one object lists the HelmRelease in its inventory: Kustomization flux-system/apps, ResourceSet flux-system/apps"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery []},
+  :unanswered
+  {:result false,
+   :out
+   ["❌ could not list the HelmRelease candidates - kubectl get did not answer: Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery []},
+  :uninstalled
+  {:result true,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: persistentvolumeclaims apps/data-podinfo-db-0 is gone"
+    "  ✅ verified: persistentvolumeclaims apps/podinfo-cache is gone"
+    "── 6/7 🗑  Uninstall the Helm release ───────────────────────────────────────────"
+    "This will uninstall the Helm release on 'cluster':"
+    "  - helm uninstall podinfo in apps: delete every object its stored manifest still lists, and its revisions"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ helm --kube-context=ctx uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Helm holds no deployed revision of podinfo"
+    "── 7/7 🗑  Delete what is left of the Helm storage and confirm it is empty ──────"
+    "This will delete the release's Helm storage on 'cluster':"
+    "  - delete every Helm revision Secret of podinfo in apps that the uninstall left"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the release's Helm storage is empty"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims data-podinfo-db-0 --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete persistentvolumeclaims podinfo-cache --ignore-not-found --interactive=false --wait=false"
+    "uninstall podinfo --namespace=apps --wait --timeout=300s"
+    "--namespace=apps delete secrets --selector=owner=helm,name=podinfo --ignore-not-found --interactive=false"],
+   :banner "DONE - applied and verified",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :unpicked
+  {:result false,
+   :out
+   ["❌ HelmRelease apps/nope not found among the candidates - this book has no typed subject to read it by, or the name lacks its namespace, so a missing one cannot be told from one that needs no change"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery []},
+  :volumes-declined
+  {:result false,
+   :out
+   ["▸ HelmRelease: apps/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "── 2/7 ⏸  Suspend the owner (Kustomizat…urceSet) that renders the HelmRelease ──"
+    "This will suspend the owner that renders the HelmRelease on 'cluster':"
+    "  - suspend Kustomization flux-system/apps, so it does not re-apply the HelmRelease meanwhile"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: Kustomization flux-system/apps is suspended"
+    "── 3/7 ⏸  Suspend the HelmRelease and wait for a running action to finish ──────"
+    "This will suspend the HelmRelease on 'cluster':"
+    "  - suspend HelmRelease apps/podinfo and wait up to 300s (spec.timeout) for a running Helm action to end"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl -n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: the HelmRelease is suspended and no Helm action is running"
+    "── 4/7 🗑  Delete the release's workloads ───────────────────────────────────────"
+    "This will delete the release's workloads on 'cluster':"
+    "  - delete deployments apps/podinfo"
+    "  - delete statefulsets apps/podinfo-db"
+    "── ⚡ Action ───────────────────────────────────────────────────────────────────"
+    "  ▸ kubectl --namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "  ▸ kubectl --namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"
+    "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
+    "  ✅ verified: deployments apps/podinfo is gone"
+    "  ✅ verified: statefulsets apps/podinfo-db is gone"
+    "── 5/7 🗑  Delete the release's volumes ─────────────────────────────────────────"],
+   :confirmations
+   [{:action
+     "suspend its owner and the HelmRelease, delete the release's workloads and volumes, uninstall it and drop its Helm storage - nothing is resumed",
+     :destructive? true,
+     :items
+     ["apps/podinfo"
+      "2/7 suspend the owner that renders the HelmRelease"
+      "3/7 suspend the HelmRelease"
+      "4/7 delete the release's workloads"
+      "5/7 delete the release's volumes - their data is lost (asks again)"
+      "6/7 uninstall the Helm release"
+      "7/7 delete the release's Helm storage"]}
+    {:action "delete the release's volumes - their data is lost",
+     :destructive? true,
+     :items
+     ["delete persistentvolumeclaims apps/data-podinfo-db-0 and the data on it"
+      "delete persistentvolumeclaims apps/podinfo-cache and the data on it"]}],
+   :writes
+   ["-n flux-system patch kustomizations.kustomize.toolkit.fluxcd.io apps --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "-n apps patch helmreleases.helm.toolkit.fluxcd.io podinfo --type=merge --patch={\"spec\":{\"suspend\":true}}"
+    "--namespace=apps delete deployments podinfo --ignore-not-found --interactive=false --wait=false"
+    "--namespace=apps delete statefulsets podinfo-db --ignore-not-found --interactive=false --wait=false"],
+   :banner
+   "FAILED - read the messages above; 4 effects had been applied",
+   :recovery
+   ["Recovery:"
+    "  These stay suspended, as this book leaves them: HelmRelease apps/podinfo, Kustomization flux-system/apps."
+    "  The release's workloads, volumes and Helm storage stay as the steps before this one left them."
+    "  Running this book again repeats every step; one whose objects are gone deletes nothing. It no"
+    "  longer finds the claims a StatefulSet it already deleted made from its volumeClaimTemplates;"
+    "  delete those by hand."],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   2 revision(s) of podinfo in apps, statuses superseded, pending-upgrade"
+    "workloads: deployments apps/podinfo, statefulsets apps/podinfo-db"
+    "volumes:   persistentvolumeclaims apps/data-podinfo-db-0, persistentvolumeclaims apps/podinfo-cache"
     "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]}}}
