@@ -536,17 +536,12 @@
 
 (defn- private-directory!
   "Makes dir a directory only its owner can enter: created rwx------ with
-   its missing parents by briko.fs when it does not exist, its permissions
-   narrowed to rwx------ when it does."
+   its missing parents when it does not exist, narrowed to rwx------
+   through an open descriptor when it does. A symbolic link, a file or
+   another user's directory at dir is refused, so a backup of a secret
+   never lands where somebody else put the directory."
   [dir]
-  (when-not (fs/directory? dir)
-    (try
-      (bfs/create-private-directory! dir)
-      (catch clojure.lang.ExceptionInfo e
-        ;; another run created it in between; narrowed below like any other
-        (when-not (and (bfs/refusal? e) (= :briko.fs/exists (:type (ex-data e))) (fs/directory? dir))
-          (throw e)))))
-  (fs/set-posix-file-permissions dir "rwx------"))
+  (bfs/ensure-private-directory! dir {:existing :narrow}))
 
 (defn- keep-backup!
   "Copies the file at path to backup, which briko.fs creates rw------- in

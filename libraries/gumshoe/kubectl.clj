@@ -8,6 +8,7 @@
    is a pure transformation over already-fetched data, so it stays testable."
   (:require [babashka.fs :as fs]
             [briko.clock :as clock]
+            [briko.fs :as bfs]
             [briko.json :as briko-json]
             [briko.lru :as lru]
             [briko.net :as net]
@@ -1458,13 +1459,15 @@
 (defn- forward-and-run
   "with-port-forward once local-port passed its checks. kubectl's stdout
    goes to a private file, echoed to our stderr while it grows; its stderr
-   is inherited. briko.process stops the forward when the JVM shuts down,
-   also on SIGTERM, before the finally below could."
+   is inherited, and the directory holding the file is removed when f is
+   done or the JVM exits. briko.process stops the forward when the JVM
+   shuts down, also on SIGTERM, before the finally below could."
   [context namespace resource local-port remote-port f]
-  (let [dir (fs/create-temp-dir {:prefix "gumshoe-forward-"})
-        out (str (fs/path dir "out"))]
-    (try
-      (let [forward (try
+  (bfs/with-private-temp-dir
+    {:prefix "gumshoe-forward-"}
+    (fn [dir]
+      (let [out (str (fs/path dir "out"))
+            forward (try
                       (shell/start-alongside ["kubectl" (str "--context=" context) (str "--namespace=" namespace)
                                               "port-forward" resource
                                               (str local-port ":" remote-port)]
@@ -1482,9 +1485,7 @@
               (finally
                 (stop-forward! forward resource local-port)
                 (deliver stop-echo true)
-                (.join echo 1000))))))
-      (finally
-        (try (fs/delete-tree dir) (catch Exception _ nil))))))
+                (.join echo 1000)))))))))
 
 (defn with-port-forward
   "Runs f while the service's remote-port is forwarded to local-port, then

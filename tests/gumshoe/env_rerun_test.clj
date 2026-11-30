@@ -113,6 +113,20 @@
       (config/write! {:a 1} path (str (fs/path backups "x.edn.bak")))
       (is (= "rwx------" (mode backups))))))
 
+(deftest a-linked-backup-directory-is-refused-and-its-target-kept
+  (fs/with-temp-dir [dir {}]
+    (let [path (str (fs/path dir "env.edn"))
+          elsewhere (fs/create-dirs (fs/path dir "elsewhere"))
+          backups (fs/path dir "state")]
+      (fs/set-posix-file-permissions elsewhere "rwxr-xr-x")
+      (fs/create-sym-link backups elsewhere)
+      (spit path "{}")
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"could not keep a backup"
+                            (config/write! {:a 1} path (str (fs/path backups "x.edn.bak")))))
+      (is (= "{}" (slurp path)) "nothing was written")
+      (is (= "rwxr-xr-x" (mode elsewhere)) "the link's target keeps its mode")
+      (is (empty? (fs/list-dir elsewhere)) "no backup went through the link"))))
+
 (deftest the-backup-is-named-after-the-path-and-the-time
   (let [at (java.time.LocalDateTime/of 2026 11 26 9 30 5 123000000)
         a (config/backup-path "/state" "/cases/one/env.edn" at)

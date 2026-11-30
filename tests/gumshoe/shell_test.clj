@@ -3,6 +3,7 @@
 
 (ns gumshoe.shell-test
   (:require [babashka.process :as process]
+            [briko.exit :as exit]
             [briko.process.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -189,3 +190,19 @@
   (let [r (shell/execute "this-binary-does-not-exist-xyz" "--flag")]
     (is (= 127 (:exit r)))
     (is (clojure.string/starts-with? (:err r) "could not run 'this-binary-does-not-exist-xyz --flag': ") (:err r))))
+
+(deftest a-streamed-child-is-registered-for-exit-only-while-it-runs
+  (let [ours #(count (filter #{"gumshoe.shell: destroy a streamed child"} (exit/registered)))
+        before (ours)
+        during (atom nil)]
+    (binding [*err* (java.io.StringWriter.)]
+      (is (zero? (shell/run-attributed "sh" "-c" "true")))
+      (with-redefs [process/process (let [real process/process]
+                                      (fn [& args]
+                                        (let [p (apply real args)]
+                                          (future (Thread/sleep 50) (reset! during (shell/live-children-count)))
+                                          p)))]
+        (shell/run-attributed "sh" "-c" "sleep 0.5")))
+    (is (= 1 @during) "tracked while it ran")
+    (is (zero? (shell/live-children-count)))
+    (is (= before (ours)) "nothing stays registered with briko.exit")))
