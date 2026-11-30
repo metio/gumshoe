@@ -191,18 +191,54 @@
     (is (= 127 (:exit r)))
     (is (clojure.string/starts-with? (:err r) "could not run 'this-binary-does-not-exist-xyz --flag': ") (:err r))))
 
-(deftest a-streamed-child-is-registered-for-exit-only-while-it-runs
-  (let [ours #(count (filter #{"gumshoe.shell: destroy a streamed child"} (exit/registered)))
-        before (ours)
-        during (atom nil)]
+(deftest a-child-that-runs-until-the-operator-ends-it-is-stopped-with-the-jvm
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (binding [*err* (java.io.StringWriter.)]
+        (shell/run-with-output "ssh" "host")
+        (shell/run-with-output-env {"A" "b"} "kubectl" "port-forward" "svc/s" "1:1")
+        (shell/run-attributed "kubectl" "drain" "node/n")
+        (shell/capture-line "gum" "input")))
+    (is (= 4 (count (fake/calls runner))))
+    (doseq [{:keys [argv opts]} (fake/calls runner)]
+      (testing (str/join " " argv)
+        (is (= :inherit (:in opts)) "stdin stays the terminal's")
+        (is (= :none (:timeout-ms opts)) "never bounded")
+        (is (true? (:stop-on-exit? opts)) "stopped by briko.process's shutdown hook")
+        (is (= shell/stop-grace-ms (:stop-grace-ms opts)) "with SIGTERM and a grace before SIGKILL")))))
+
+(deftest a-streamed-child-leaves-nothing-registered-with-exit
+  (let [before (count (exit/registered))]
     (binding [*err* (java.io.StringWriter.)]
       (is (zero? (shell/run-attributed "sh" "-c" "true")))
-      (with-redefs [process/process (let [real process/process]
-                                      (fn [& args]
-                                        (let [p (apply real args)]
-                                          (future (Thread/sleep 50) (reset! during (shell/live-children-count)))
-                                          p)))]
-        (shell/run-attributed "sh" "-c" "sleep 0.5")))
-    (is (= 1 @during) "tracked while it ran")
-    (is (zero? (shell/live-children-count)))
-    (is (= before (ours)) "nothing stays registered with briko.exit")))
+      (is (zero? (shell/run-with-output "sh" "-c" "true")))
+      (is (= 3 (shell/run-attributed "sh" "-c" "exit 3"))))
+    (is (= before (count (exit/registered))))))
+
+(deftest a-relayed-child-that-cannot-start-names-why-on-stderr
+  (let [err (java.io.StringWriter.)
+        exit (binding [*err* err] (shell/run-attributed "this-binary-does-not-exist-xyz" "--flag"))]
+    (is (= 127 exit))
+    (is (str/starts-with? (str err) "could not run 'this-binary-does-not-exist-xyz --flag': ") (str err))))
+
+(deftest a-streamed-child-gets-sigterm-and-a-grace-when-we-are-terminated
+  (let [dir (str (java.nio.file.Files/createTempDirectory "gumshoe-grace" (make-array java.nio.file.attribute.FileAttribute 0)))
+        ready (str dir "/ready")
+        cleaned (str dir "/cleaned")
+        child (str "trap 'echo cleaned > " cleaned "; exit 0' TERM; echo ready > " ready "; while :; do sleep 0.1; done")
+        script (str "(require '[gumshoe.shell :as shell])"
+                    "(shell/run-attributed \"sh\" \"-c\" " (pr-str child) ")")
+        proc (process/process {:out :discard :err :discard :continue true}
+                              "bb" "-cp" (System/getProperty "java.class.path") "-e" script)
+        deadline (+ (System/currentTimeMillis) 30000)]
+    (try
+      (while (and (not (.exists (java.io.File. ready))) (< (System/currentTimeMillis) deadline))
+        (Thread/sleep 50))
+      (is (.exists (java.io.File. ready)) "the child started")
+      (.destroy ^Process (:proc proc))
+      (is (.waitFor ^Process (:proc proc) 15 java.util.concurrent.TimeUnit/SECONDS) "we ended")
+      (is (= "cleaned\n" (when (.exists (java.io.File. cleaned)) (slurp cleaned)))
+          "the child's TERM trap ran before it was killed")
+      (finally
+        (process/destroy-tree proc)
+        (run! #(.delete ^java.io.File %) (reverse (file-seq (java.io.File. dir))))))))

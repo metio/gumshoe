@@ -107,12 +107,10 @@
          out (java.io.StringWriter.)
          eventually verify/eventually
          runner (commands/answering execute (fn [_stdin & argv] (swap! effects conj (vec argv)) {:exit 0 :out "" :err ""}))
-         result (with-redefs [shell/run-attributed run
-                              shell/run-with-output run
-                              interact/confirm! (fn [confirmation] (swap! confirmations conj confirmation) true)
+         result (with-redefs [interact/confirm! (fn [confirmation] (swap! confirmations conj confirmation) true)
                               announce/announce! (fn [system data message] (swap! announced conj [system data message]))
                               verify/eventually #(eventually (assoc % :timeout 0))]
-                  (binding [*out* out *err* out shell/*runner* runner]
+                  (binding [*out* out *err* out shell/*runner* (commands/streaming run runner)]
                     (f)))]
      {:result result
       :calls @calls

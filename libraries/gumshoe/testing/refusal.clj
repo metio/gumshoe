@@ -83,6 +83,7 @@
    it must not run concurrently with other tests that stub the same vars."
   (:require [babashka.process :as process]
             [briko.json :as briko-json]
+            [briko.process.fake :as fake]
             [briko.text :as text]
             [clojure.java.shell :as java-shell]
             [clojure.string :as str]
@@ -247,16 +248,17 @@
    babashka.process or clojure.java.shell - is recorded in calls and
    throws."
   [calls read read-answer cluster context f]
-  (let [runner (commands/answering
-                (fn [& argv]
-                  (swap! calls update :all conj argv)
-                  (cond
-                    (read argv) (do (swap! calls update :read conj argv) read-answer)
-                    :else (or (answer-from cluster argv) (unstubbed! calls argv)))))
+  (let [runner (fake/runner
+                [[(constantly true)
+                  (fn [argv opts]
+                    (swap! calls update :all conj argv)
+                    (commands/response
+                     (cond
+                       (commands/terminal? opts) (unstubbed! calls argv)
+                       (read argv) (do (swap! calls update :read conj argv) read-answer)
+                       :else (or (answer-from cluster argv) (unstubbed! calls argv)))))]])
         refuse (fn [& args] (unstubbed! calls (argv-of (remove map? args))))]
-    (with-redefs-fn {#'shell/safe-stream (fn [_opts args] (unstubbed! calls (argv-of args)))
-                     #'shell/start refuse
-                     #'shell/start-alongside refuse
+    (with-redefs-fn {#'shell/start-alongside refuse
                      #'process/process refuse
                      #'process/shell refuse
                      #'process/sh refuse

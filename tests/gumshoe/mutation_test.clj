@@ -201,11 +201,10 @@
   `(let [~'ran (atom []) ~'asked (atom 0)]
      (with-redefs [kubectl/current-context (constantly "ctx")
                    kubectl/current-cluster (constantly "cluster")
-                   interact/confirm! (fn [_#] (swap! ~'asked inc) true)
-                   shell/run-with-output (fn [& args#] (swap! ~'ran conj (vec args#)) 0)
-                   shell/run-attributed (fn [& args#] (swap! ~'ran conj (vec args#)) 0)]
-       (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
-         ~@body))))
+                   interact/confirm! (fn [_#] (swap! ~'asked inc) true)]
+       (shell/with-runner (commands/streaming (fn [& args#] (swap! ~'ran conj (vec args#)) 0) shell/*runner*)
+         (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+           ~@body)))))
 
 (deftest a-lone-effect-runs-as-a-plan-of-one
   (testing "an :effect returning one effect applies it"
@@ -272,12 +271,11 @@
         calls (atom 0)]
     (with-redefs [kubectl/current-context (constantly "ctx")
                   kubectl/current-cluster (constantly "cluster")
-                  interact/confirm! (constantly true)
-                  shell/run-with-output (fn [& _] (if (= n (swap! calls inc)) 1 0))
-                  shell/run-attributed (fn [& _] (if (= n (swap! calls inc)) 1 0))]
-      (binding [*err* (java.io.StringWriter.) *out* (java.io.StringWriter.)
-                outcome/*record* record flow/*dry-run* (boolean dry-run?)]
-        (mutation/run-on! spec "w-1" {} nil)))
+                  interact/confirm! (constantly true)]
+      (shell/with-runner (commands/streaming (fn [& _] (if (= n (swap! calls inc)) 1 0)) shell/*runner*)
+        (binding [*err* (java.io.StringWriter.) *out* (java.io.StringWriter.)
+                  outcome/*record* record flow/*dry-run* (boolean dry-run?)]
+          (mutation/run-on! spec "w-1" {} nil))))
     {:record @record
      :lines (outcome/recovery-lines :error @record)}))
 

@@ -92,10 +92,10 @@
         commands (atom [])
         out (java.io.StringWriter.)]
     (shell/with-runner (commands/answering (fn [& argv] (swap! commands conj (vec argv)) (apply execute argv)))
-      (with-redefs [shell/run-with-output (fn [& argv] (swap! commands conj (vec argv)) 0)
-                    kubectl/current-context (constantly "ctx")]
-        (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
-          {:result result :out (text/strip-escapes (str out)) :commands @commands})))))
+      (with-redefs [kubectl/current-context (constantly "ctx")]
+        (shell/with-runner (commands/streaming (fn [& argv] (swap! commands conj (vec argv)) 0) shell/*runner*)
+          (let [result (binding [*out* out *err* out] ((:action config) {} {}))]
+            {:result result :out (text/strip-escapes (str out)) :commands @commands}))))))
 
 (defn- answering
   "A kubectl stub that answers every command with a pod list holding the

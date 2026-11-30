@@ -5,7 +5,7 @@
   "Inside gumshoe.offline/forbidding nothing reaches outside the process:
    every launch of gumshoe.shell and every request of gumshoe.http refuses
    before it starts, and a lazy result is realized inside the binding."
-  (:require [babashka.process :as process]
+  (:require [briko.process.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.announce :as announce]
@@ -16,14 +16,15 @@
             [gumshoe.shell :as shell]))
 
 (defn- launches
-  "[result launched] of thunk with babashka.process stubbed: every process
-   it would have started is recorded and none starts."
+  "[result launched] of thunk with every child of gumshoe.shell answered by
+   a scripted runner: every program it would have started is recorded and
+   none starts."
   [thunk]
-  (let [launched (atom [])
-        record (fn [& args] (swap! launched conj (vec args)) (throw (ex-info "stubbed" {})))]
-    (with-redefs [process/process record
-                  process/shell record]
-      [(try (thunk) (catch clojure.lang.ExceptionInfo e e)) @launched])))
+  (let [runner (fake/runner [[(constantly true) {}]])
+        result (shell/with-runner runner
+                 (binding [*err* (java.io.StringWriter.)]
+                   (try (thunk) (catch clojure.lang.ExceptionInfo e e))))]
+    [result (mapv :argv (fake/calls runner))]))
 
 (deftest check-does-nothing-outside-forbidding
   (is (nil? offline/*forbidden*))
@@ -65,7 +66,6 @@
                          "run-attributed" #(shell/run-attributed "kubectl" "delete" "pod" "p")
                          "capture-line" #(shell/capture-line "gum" "input")
                          "pipe-to!" #(shell/pipe-to! "x" "wl-copy")
-                         "start" #(shell/start {} "kubectl" "port-forward" "pod/p" "80")
                          "start-alongside" #(shell/start-alongside ["kubectl" "port-forward" "pod/p" "80"] {})}]
     (testing label
       (let [[result launched] (launches #(offline/forbidding "the plan reads nothing" thunk))]

@@ -19,6 +19,14 @@
    the code under test sees goes through the same recording, warning
    collection, gumshoe.offline check and failure mapping as a real one.
 
+   Streamed commands (run-with-output, run-attributed), prompts
+   (capture-line) and piped commands (pipe-to!) run through the same
+   runner, so a script answers them too; the exit is what they return, and
+   a streamed command's :err reaches run-attributed's relay as a real
+   child's would.
+   terminal? tells the commands that keep the terminal from the captured
+   ones, and streaming answers them apart from the rest.
+
    For a script keyed by exact argv, or one that needs other parts of a
    result (a timeout, a program that could not be launched), build a
    briko.process.fake runner directly.
@@ -42,6 +50,20 @@
     (some? out) (assoc :out (str out))
     (some? err) (assoc :err (str err))))
 
+(defn terminal?
+  "Whether a call with options opts, as briko.process.fake/calls records
+   them, keeps the terminal: a streamed command (run-with-output,
+   run-attributed) or a prompt (capture-line), whose stdin is ours."
+  [opts]
+  (= :inherit (:in opts)))
+
+(defn- input
+  "What a command with options opts reads on stdin as gumshoe.shell hands
+   it over: the string or bytes of execute-with-stdin or pipe-to!, nil for
+   a command that reads nothing or reads the terminal."
+  [opts]
+  (when-not (terminal? opts) (:in opts)))
+
 (defn- script
   "A runner answering every command with the response of (answer argv
    opts), a map in gumshoe.shell/execute's result shape."
@@ -57,15 +79,37 @@
   ([f]
    (script (fn [argv _] (apply f argv))))
   ([f with-input]
-   (script (fn [argv {:keys [in]}]
-             (if (some? in) (apply with-input in argv) (apply f argv))))))
+   (script (fn [argv opts]
+             (if-some [in (input opts)] (apply with-input in argv) (apply f argv))))))
+
+(defn streaming
+  "A runner answering every command that keeps the terminal (terminal?)
+   with (apply f argv) - an exit code, or a map in gumshoe.shell/execute's
+   result shape - and handing every other command on to runner, a
+   briko.process/Runner, or to briko.process/local-runner when it is nil.
+   Bind it around the code under test with the runner the test already
+   uses for its reads, (streaming f gumshoe.shell/*runner*), to stand in
+   for every effect it streams."
+  ([f] (streaming f nil))
+  ([f runner]
+   (let [effects (script (fn [argv _]
+                           (let [answer (apply f argv)]
+                             (if (map? answer) answer {:exit answer}))))
+         others (or runner process/local-runner)]
+     (reify process/Runner
+       (-run [_ argv opts]
+         (if (terminal? opts)
+           (process/-run effects argv opts)
+           (process/-run others argv opts)))
+       (-start [_ argv opts]
+         (process/-start others argv opts))))))
 
 (defn answering-input
   "A runner answering every command with (apply f input argv), input what
    the command reads on stdin (the string execute-with-stdin hands it, nil
    for none)."
   [f]
-  (script (fn [argv opts] (apply f (:in opts) argv))))
+  (script (fn [argv opts] (apply f (input opts) argv))))
 
 (defn answering-env
   "A runner answering every command with (apply f env argv), env the extra

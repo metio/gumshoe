@@ -264,12 +264,9 @@
         record (outcome/fresh)
         out (java.io.StringWriter.)
         err (java.io.StringWriter.)
-        shell! (fn [& argv] (respond! state log clock (vec argv)))
-        streamed (fn [& argv] (:exit (apply shell! argv)))]
+        shell! (fn [& argv] (respond! state log clock (vec argv)))]
     (with-redefs-fn
-      {#'shell/run-attributed streamed
-       #'shell/run-with-output streamed
-       #'interact/confirm! (constantly true)
+      {#'interact/confirm! (constantly true)
        #'announce/announce! (constantly nil)
        #'verify/eventually (fn [check]
                              (let [held (eventually check)]

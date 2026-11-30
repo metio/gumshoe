@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing]]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.upterm :as upterm]))
 
 (deftest host-args-test
@@ -39,7 +40,7 @@
 
 (deftest start-never-runs-upterm-for-a-refused-session
   (let [ran (atom [])]
-    (with-redefs [shell/run-with-output (fn [& args] (swap! ran conj (vec args)) 0)]
+    (shell/with-runner (commands/streaming (fn [& args] (swap! ran conj (vec args)) 0) shell/*runner*)
       (binding [*err* (java.io.StringWriter.)] (is (false? (upterm/start! []))))
       (is (= [] @ran))
       (binding [*err* (java.io.StringWriter.)] (is (true? (upterm/start! [] true))))
@@ -56,7 +57,7 @@
         action (:action config)
         ran (atom [])]
     (is (contains? (:options config) :open))
-    (with-redefs [shell/run-with-output (fn [& args] (swap! ran conj (vec args)) 0)]
+    (shell/with-runner (commands/streaming (fn [& args] (swap! ran conj (vec args)) 0) shell/*runner*)
       (binding [*err* (java.io.StringWriter.)]
         (is (false? (action {} nil)))
         (is (= [] @ran))

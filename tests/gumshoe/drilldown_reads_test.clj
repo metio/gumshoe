@@ -89,14 +89,14 @@
                      "✓ done - end the investigation"])
         {:keys [result out]}
         (shell/with-runner (commands/answering (job-cluster commands))
-          (with-redefs [shell/run-with-output (fn [& _] 0)
-                        investigation/save-trail! (fn [& _] nil)
+          (with-redefs [investigation/save-trail! (fn [& _] nil)
                         fuzzy/select-single (fn [_ labels]
                                               (let [pick (first @picks)]
                                                 (swap! picks rest)
                                                 (is (some #{pick} (map text/strip-escapes labels)) pick)
                                                 pick))]
-            (captured #(investigation/investigate! "ctx" (subject/subject "Job" "batch" "nightly-123")))))]
+            (shell/with-runner (commands/streaming (fn [& _] 0) shell/*runner*)
+              (captured #(investigation/investigate! "ctx" (subject/subject "Job" "batch" "nightly-123"))))))]
     (is (true? result) "nothing went unread: the unsupported owner was never asked for")
     (is (str/includes? out "AcmeScheduler batch/nightly is of an unsupported kind AcmeScheduler"))
     (is (not (str/includes? out "could not read AcmeScheduler")))

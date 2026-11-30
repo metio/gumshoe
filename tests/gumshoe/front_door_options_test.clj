@@ -13,6 +13,7 @@
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.main :as main]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.stdout :as stdout]))
 
 (def ^:private fake-catalog
@@ -28,17 +29,17 @@
   (let [launched (atom nil) query (atom :not-asked) prompts (atom []) investigated (atom nil)]
     (with-redefs [gumshoe.catalog/books (fn [& _] fake-catalog)
                   gumshoe.catalog/casebook-root (fn [] "/nonexistent-casebook")
-                  shell/run-with-output (fn [& argv] (reset! launched (vec argv)) 0)
                   stdout/disable-colors! (fn [] nil)
                   main/investigate (fn [argv] (reset! investigated (vec argv)) 0)
                   fuzzy/select-single (fn [prompt rows q]
                                         (swap! prompts conj prompt)
                                         (reset! query q)
                                         (first rows))]
-      (let [exit (with-redefs-fn {#'main/gumshoe-spec (dissoc @#'main/gumshoe-spec :error-fn)
-                                  #'main/run-spec (dissoc @#'main/run-spec :error-fn)}
-                   #(main/front-door args))]
-        {:exit exit :query @query :launched @launched :prompts @prompts :investigated @investigated}))))
+      (shell/with-runner (commands/streaming (fn [& argv] (reset! launched (vec argv)) 0) shell/*runner*)
+        (let [exit (with-redefs-fn {#'main/gumshoe-spec (dissoc @#'main/gumshoe-spec :error-fn)
+                                    #'main/run-spec (dissoc @#'main/run-spec :error-fn)}
+                     #(main/front-door args))]
+          {:exit exit :query @query :launched @launched :prompts @prompts :investigated @investigated})))))
 
 (deftest options-before-search-terms-reach-the-book-test
   (doseq [[args flags] [[["--dry-run" "drain"] ["--dry-run"]]

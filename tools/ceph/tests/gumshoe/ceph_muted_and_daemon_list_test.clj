@@ -75,11 +75,11 @@
                                                (some #{"status"} (commands/words argv)) {:exit 0 :out "{\"health\":{\"status\":\"HEALTH_OK\"}}" :err ""}
                                                :else {:exit 1 :out "" :err "unexpected"})))
       (with-redefs [ssh/check-connection? (constantly true)
-                    shell/run-with-output (fn [& _] 0)
                     interact/choose-one (fn [_ candidates provided] (swap! picked inc) (some #{provided} candidates))
                     interact/confirm! (fn [& _] (swap! asked inc) false)]
-        (let [result (binding [*out* out *err* err] ((:action book) {:host "ceph-1" :daemon "osd.3"} {}))]
-          {:result result :printed (str out err) :picked @picked :asked @asked})))))
+        (shell/with-runner (commands/streaming (fn [& _] 0) shell/*runner*)
+          (let [result (binding [*out* out *err* err] ((:action book) {:host "ceph-1" :daemon "osd.3"} {}))]
+            {:result result :printed (str out err) :picked @picked :asked @asked}))))))
 
 (deftest restart-names-a-failed-daemon-list
   (let [{:keys [result printed picked asked]} (restart {:exit 2 :err "Error EINVAL: mgr failing over"})]

@@ -17,6 +17,7 @@
             [gumshoe.playbook :as playbook]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.verify :as verify]))
 
 ;; --- the contract over every combination ------------------------------------------
@@ -214,8 +215,7 @@
 (defn- run-plan
   "The record effect/run! leaves for plan, with every command exiting with exit."
   [plan exit]
-  (with-redefs [shell/run-with-output (fn [& _] exit)
-                shell/run-attributed (fn [& _] exit)]
+  (shell/with-runner (commands/streaming (fn [& _] exit) shell/*runner*)
     (recorded #(effect/run! plan))))
 
 (deftest a-note-is-never-an-applied-effect

@@ -658,7 +658,11 @@ mostly data:
   (`gumshoe.ssh/ssh-args`, built by `briko.ssh/exec-argv`): match its
   words through `(gumshoe.testing.commands/words argv)`, or take
   `[destination words]` from `(gumshoe.testing.commands/ssh-remote argv)`,
-  instead of looking for a word in the argv itself. It runs
+  instead of looking for a word in the argv itself. Streamed and relayed
+  commands (`run-with-output`, `run-attributed`, every effect) run through
+  the same runner: `(gumshoe.testing.commands/streaming (fn [& argv]
+  exit) runner)` answers those from the function and hands captured ones
+  to `runner`, so a test needs no `with-redefs` of `gumshoe.shell`. It runs
   `:derive` once, then `:items` and `:effect` over that context, and fails
   naming each object missing from the items (`secrets shop/b`), each
   effect whose objects it cannot tell (pass `:touches (fn [effect] ->

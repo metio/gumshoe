@@ -240,9 +240,7 @@
         result (with-redefs-fn
                  {#'gumshoe.playbook/attended? (constantly (boolean attended?))
                   #'gumshoe.playbook/wait-for-operator! (fn [what] (swap! waited conj what) true)}
-                 #(with-redefs [shell/run-with-output (fn [& argv] (write! cluster argv))
-                                shell/run-attributed (fn [& argv] (write! cluster argv))
-                                kubectl/current-context (constantly "ctx")
+                 #(with-redefs [kubectl/current-context (constantly "ctx")
                                 kubectl/current-cluster (constantly "cluster")
                                 fuzzy/select-single (constantly nil)
                                 fuzzy/select-multi (constantly nil)
@@ -257,8 +255,10 @@
                     (binding [*out* out *err* err
                               outcome/*record* record
                               flow/*dry-run* (boolean dry-run?)
-                              shell/*runner* (commands/answering (partial execute cluster)
-                                                                 (fn [_ & argv] (apply execute cluster argv)))]
+                              shell/*runner* (commands/streaming
+                                              (fn [& argv] (write! cluster argv))
+                                              (commands/answering (partial execute cluster)
+                                                                  (fn [_ & argv] (apply execute cluster argv))))]
                       (try (action opts {:announcement-data nil})
                            (catch Exception e (binding [*out* *err*] (println "threw:" (ex-message e))) :threw)))))
         {:keys [tone text]} (outcome/banner {:changes? true :outcome (if (true? result) :ok :failed)} @record)]

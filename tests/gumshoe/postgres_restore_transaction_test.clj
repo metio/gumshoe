@@ -132,7 +132,7 @@
   (let [replay! (requiring-resolve 'runbooks.db-operator.restore/replay!)
         argv (atom nil)
         record (outcome/fresh)]
-    (with-redefs [shell/run-with-output-env (fn [_ & args] (reset! argv (vec args)) 3)]
+    (shell/with-runner (commands/streaming (fn [& args] (reset! argv (vec args)) 3))
       (binding [*err* (java.io.StringWriter.)
                 outcome/*record* record]
         (is (false? (replay! {:user "app" :database "app" :password "pw"} 15432 "in.sql" "app/db")))))

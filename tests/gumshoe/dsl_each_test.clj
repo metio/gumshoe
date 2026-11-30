@@ -211,12 +211,9 @@
         eventually verify/eventually
         out (java.io.StringWriter.)
         err (java.io.StringWriter.)
-        shell! (fn [& argv] (respond! state log (vec argv)))
-        streamed (fn [& argv] (:exit (apply shell! argv)))]
+        shell! (fn [& argv] (respond! state log (vec argv)))]
     (with-redefs-fn
-      {#'shell/run-attributed streamed
-       #'shell/run-with-output streamed
-       #'interact/confirm! (fn [request]
+      {#'interact/confirm! (fn [request]
                              (swap! confirmations conj (vec (:items request)))
                              (swap! state update :objects between)
                              true)

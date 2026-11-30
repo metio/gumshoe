@@ -14,6 +14,7 @@
             [gumshoe.interact :as interact]
             [gumshoe.outcome :as outcome]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.stdout :as stdout]
             [gumshoe.ui :as ui]))
 
@@ -96,17 +97,17 @@
         gum-calls (atom [])
         record (outcome/fresh)]
     (with-redefs [ui/backend (fn [op] (when (= :confirm op) (fn [] (swap! backend-calls inc) true)))
-                  command/installed? (constantly true)
-                  shell/run-with-output (fn [& args] (swap! gum-calls conj (vec args)) 0)]
-      (binding [*err* (java.io.StringWriter.)
-                outcome/*record* record]
-        (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin true :stderr true}})
-                         (console/with-console (prompt-fake/console [(or typed :eof)])
-                           (interact/confirm! request)))]
-          {:approved approved
-           :backend @backend-calls
-           :gum @gum-calls
-           :record @record})))))
+                  command/installed? (constantly true)]
+      (shell/with-runner (commands/streaming (fn [& args] (swap! gum-calls conj (vec args)) 0) shell/*runner*)
+        (binding [*err* (java.io.StringWriter.)
+                  outcome/*record* record]
+          (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin true :stderr true}})
+                           (console/with-console (prompt-fake/console [(or typed :eof)])
+                             (interact/confirm! request)))]
+            {:approved approved
+             :backend @backend-calls
+             :gum @gum-calls
+             :record @record}))))))
 
 (def ^:private destructive
   {:action "delete a PersistentVolumeClaim" :target "kube.example.org"
@@ -166,19 +167,19 @@
                                             (fn [& args] (swap! backend-calls conj (vec args)) (apply backend args)))
                                  :confirm-options? (when backend options?)
                                  nil))
-                  command/installed? (fn [tool] (and gum? (= "gum" tool)))
-                  shell/run-with-output (fn [& args] (swap! gum-calls conj (vec args)) gum-exit)]
-      (binding [*err* err
-                outcome/*record* record]
-        (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin attended? :stderr attended?}})
-                         (console/with-console terminal-console
-                           (interact/confirm! request)))]
-          {:approved approved
-           :backend @backend-calls
-           :gum @gum-calls
-           :err (str err (str/join (prompt-fake/shown terminal-console)))
-           :record @record
-           :selections (vec (drop before (interact/recorded-selections)))})))))
+                  command/installed? (fn [tool] (and gum? (= "gum" tool)))]
+      (shell/with-runner (commands/streaming (fn [& args] (swap! gum-calls conj (vec args)) gum-exit) shell/*runner*)
+        (binding [*err* err
+                  outcome/*record* record]
+          (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin attended? :stderr attended?}})
+                           (console/with-console terminal-console
+                             (interact/confirm! request)))]
+            {:approved approved
+             :backend @backend-calls
+             :gum @gum-calls
+             :err (str err (str/join (prompt-fake/shown terminal-console)))
+             :record @record
+             :selections (vec (drop before (interact/recorded-selections)))}))))))
 
 (def ^:private fdb-delete
   {:action "delete 34 fdb rows" :target "leaf-1"

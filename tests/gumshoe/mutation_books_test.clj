@@ -243,24 +243,23 @@
     (shell/with-runner (commands/answering (fn [& argv] (answer {:objects objects :answering? true :ssh ssh} (vec argv)))
                                            (fn [& _] (let [code (exit)]
                                                        {:exit code :out "" :err (if (zero? code) "" "Error from server (Forbidden): refused")})))
-      (with-redefs [shell/run-with-output (fn [& _] (exit))
-                    shell/run-attributed (fn [& _] (exit))
-                    kubectl/current-context (constantly "ctx")
+      (with-redefs [kubectl/current-context (constantly "ctx")
                     kubectl/current-cluster (constantly "cluster")
                     interact/confirm! (constantly true)
                     announce/announce! (fn [_ _ message] message)
                     verify/eventually (fn [check] (eventually (assoc check :timeout 0)))]
-        (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record
-                                                              flow/*dry-run* (boolean dry-run?)]
-                                                      (try (mutation/run-on! spec target (or opts {}) nil)
-                                                           (catch Exception e (threw (type e) (ex-message e))))))
-              {:keys [tone text]} (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record)]
-          (normalise
-           (cond-> {:result result
-                    :out (str/split-lines (text/strip-escapes out))
-                    :banner text
-                    :recovery (vec (outcome/recovery-lines tone @record))}
-             stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout))))))))))
+        (shell/with-runner (commands/streaming (fn [& _] (exit)) shell/*runner*)
+          (let [{:keys [result out stdout]} (capture #(binding [outcome/*record* record
+                                                                flow/*dry-run* (boolean dry-run?)]
+                                                        (try (mutation/run-on! spec target (or opts {}) nil)
+                                                             (catch Exception e (threw (type e) (ex-message e))))))
+                {:keys [tone text]} (outcome/banner {:changes? true :outcome (if result :ok :failed)} @record)]
+            (normalise
+             (cond-> {:result result
+                      :out (str/split-lines (text/strip-escapes out))
+                      :banner text
+                      :recovery (vec (outcome/recovery-lines tone @record))}
+               stdout (assoc :stdout (str/split-lines (text/strip-escapes stdout)))))))))))
 
 (defn pick-transcript
   "What the book does when it picks its own subject from opts through

@@ -261,12 +261,9 @@
         out (java.io.StringWriter.)
         ;; the stub stands in for gumshoe.shell's launch, so it judges the
         ;; offline guard that launch judges
-        shell! (fn [& argv] (offline/check! (vec argv)) (respond! state log (vec argv)))
-        streamed (fn [& argv] (:exit (apply shell! argv)))]
+        shell! (fn [& argv] (offline/check! (vec argv)) (respond! state log (vec argv)))]
     (with-redefs-fn
-      {#'shell/run-attributed streamed
-       #'shell/run-with-output streamed
-       #'interact/confirm! (fn [request] (swap! confirmations conj request) answer)
+      {#'interact/confirm! (fn [request] (swap! confirmations conj request) answer)
        #'announce/announce! (constantly nil)
        #'playbook/attended? (constantly false)
        #'verify/eventually (fn [check] (eventually (assoc check :timeout 0)))}

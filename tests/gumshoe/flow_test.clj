@@ -7,7 +7,8 @@
             [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
             [gumshoe.outcome :as outcome]
-            [gumshoe.shell]
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.interact :as interact]))
 
 (def ^:private valid
@@ -120,12 +121,11 @@
   (doseq [dry-run? [false true]]
     (testing (if dry-run? "under --dry-run" "in a real run")
       (let [ran (atom []) asked (atom false) err (java.io.StringWriter.)
-            thrown (with-redefs [gumshoe.shell/run-with-output (fn [& args] (swap! ran conj (vec args)) 0)
-                                 gumshoe.shell/run-attributed (fn [& args] (swap! ran conj (vec args)) 0)
-                                 interact/confirm! (fn [& _] (reset! asked true) true)]
-                     (binding [flow/*dry-run* dry-run? *err* err]
-                       (try (flow/change! (unknown-op-change)) nil
-                            (catch clojure.lang.ExceptionInfo e e))))]
+            thrown (with-redefs [interact/confirm! (fn [& _] (reset! asked true) true)]
+                     (shell/with-runner (commands/streaming (fn [& args] (swap! ran conj (vec args)) 0) shell/*runner*)
+                       (binding [flow/*dry-run* dry-run? *err* err]
+                         (try (flow/change! (unknown-op-change)) nil
+                              (catch clojure.lang.ExceptionInfo e e)))))]
         (is (some? thrown))
         (is (= [:no-such-hook] (:unknown-ops (ex-data thrown))))
         (is (re-find #":no-such-hook" (ex-message thrown)) (ex-message thrown))
@@ -139,10 +139,9 @@
     (try
       (effect/register-effect-type! :no-such-hook {:describe (fn [[u]] (str "post to " u))
                                                      :perform (fn [[u]] (reset! performed u) true)})
-      (with-redefs [gumshoe.shell/run-with-output (fn [& _] 0)
-                    gumshoe.shell/run-attributed (fn [& _] 0)
-                    interact/confirm! (constantly true)]
-        (binding [*err* (java.io.StringWriter.)]
-          (is (true? (flow/change! (unknown-op-change))))))
+      (with-redefs [interact/confirm! (constantly true)]
+        (shell/with-runner (commands/streaming (fn [& _] 0) shell/*runner*)
+          (binding [*err* (java.io.StringWriter.)]
+            (is (true? (flow/change! (unknown-op-change)))))))
       (is (= "url" @performed))
       (finally (reset! @#'effect/effect-types {})))))

@@ -6,7 +6,8 @@
    tests run real children - a fake kubectl written as a shell script - through
    the real shell, effect, verify and detective code; only the program name
    \"kubectl\" is pointed at the script."
-  (:require [briko.text :as text]
+  (:require [briko.process.fake :as fake]
+            [briko.text :as text]
             [babashka.fs :as fs]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -39,6 +40,9 @@ case \"$*\" in
            echo \"error: the server rejected the manifest\" >&2
            echo \"  second line of the rejection\" >&2
            exit 1 ;;
+  *prompt*) printf 'Waiting for the drain' >&2
+            sleep 2
+            echo ' - done' >&2 ;;
   *slow*) echo \"evicting pod default/web-0\" >&2
           sleep 2
           echo \"node/n drained\" ;;
@@ -59,24 +63,13 @@ esac
     (fs/set-posix-file-permissions path "rwx------")
     (str path)))
 
-(defn- to-fake
-  "f, a shell function, with the program \"kubectl\" replaced by the fake."
-  [f fake]
-  (fn [& args]
-    (let [[head & more] args]
-      (cond
-        (= "kubectl" head) (apply f fake more)
-        :else (apply f args)))))
-
 (defmacro ^:private with-fake-kubectl
-  "Runs body with the attributed shell runners and the command runner
-   redirected to the fake kubectl."
+  "Runs body with every child the shell starts - captured, streamed or
+   relayed - running the fake kubectl for real in place of \"kubectl\"."
   [& body]
   `(let [fake# (fake-kubectl)]
-     (with-redefs [shell/run-attributed (to-fake shell/run-attributed fake#)
-                   shell/run-with-output (to-fake shell/run-with-output fake#)]
-       (shell/with-runner (commands/substituting (fn [argv#] (if (= "kubectl" (first argv#)) (assoc argv# 0 fake#) argv#)))
-         ~@body))))
+     (shell/with-runner (commands/substituting (fn [argv#] (if (= "kubectl" (first argv#)) (assoc argv# 0 fake#) argv#)))
+       ~@body)))
 
 (defn- stderr-of
   "{:value <what f returned> :lines <what it wrote to stderr, without colour>}"
@@ -162,25 +155,47 @@ esac
       (is (not (realized? run)) "the line arrived while the child was still running")
       (is (true? (deref run 10000 ::timeout))))))
 
+(deftest a-line-without-its-end-shows-while-the-effect-runs
+  (with-fake-kubectl
+    (let [err (java.io.StringWriter.)
+          run (future (binding [*err* err] (effect/run! [(effect/kubectl "c" "prompt")])))
+          deadline (+ (System/currentTimeMillis) 5000)]
+      (while (and (not (str/includes? (str err) "Waiting for the drain"))
+                  (< (System/currentTimeMillis) deadline))
+        (Thread/sleep 20))
+      (is (str/includes? (str err) "Waiting for the drain"))
+      (is (not (realized? run)) "the unfinished line arrived while the child was still running")
+      (is (true? (deref run 10000 ::timeout)))
+      (is (str/includes? (str err) "Waiting for the drain - done")))))
+
 (deftest an-effect-child-runs-with-kuberc-off
   (with-fake-kubectl
     (let [{:keys [lines]} (stderr-of #(effect/run! [(effect/kubectl "c" "kuberc")]))]
       (is (some #(str/includes? % "🔶 Warning: KUBERC=off") lines) (str/join "\n" lines)))))
 
+(defn- stderr-handling
+  "[argv how-stderr-ran] of every command runner answered: :terminal for
+   a child whose stderr is the terminal's (run-with-output), :relayed for
+   one whose stderr is relayed (run-attributed)."
+  [runner]
+  (mapv (fn [{:keys [argv opts]}]
+          [argv (cond (= :inherit (:err opts)) :terminal
+                      (:on-err-text opts) :relayed
+                      :else :captured)])
+        (fake/calls runner)))
+
 (deftest an-interactive-effect-keeps-the-terminal
-  (let [streamed (atom [])]
-    (with-redefs [shell/run-with-output (fn [& args] (swap! streamed conj (vec args)) 0)
-                  shell/run-attributed (fn [& _] (throw (ex-info "an interactive effect must not be relayed" {})))]
-      (is (true? (:value (stderr-of #(effect/run! [(effect/interactive (effect/kubectl-plugin "c" "netshoot" "debug" "node/n"))])))))
-      (is (= [["kubectl" "netshoot" "debug" "node/n" "--context=c"]] @streamed)))))
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (is (true? (:value (stderr-of #(effect/run! [(effect/interactive (effect/kubectl-plugin "c" "netshoot" "debug" "node/n"))]))))))
+    (is (= [[["kubectl" "netshoot" "debug" "node/n" "--context=c"] :terminal]] (stderr-handling runner)))))
 
 (deftest a-plain-effect-is-relayed
   ;; the positive control for the test above
-  (let [relayed (atom [])]
-    (with-redefs [shell/run-with-output (fn [& _] (throw (ex-info "a plain effect must be relayed" {})))
-                  shell/run-attributed (fn [& args] (swap! relayed conj (vec args)) 0)]
-      (is (true? (:value (stderr-of #(effect/run! [(effect/kubectl-plugin "c" "cnpg" "promote" "db" "db-2")])))))
-      (is (= [["kubectl" "cnpg" "promote" "db" "db-2" "--context=c"]] @relayed)))))
+  (let [runner (fake/runner [[(constantly true) {}]])]
+    (shell/with-runner runner
+      (is (true? (:value (stderr-of #(effect/run! [(effect/kubectl-plugin "c" "cnpg" "promote" "db" "db-2")]))))))
+    (is (= [[["kubectl" "cnpg" "promote" "db" "db-2" "--context=c"] :relayed]] (stderr-handling runner)))))
 
 (deftest interactive-survives-plan-building
   (let [e (effect/interactive (effect/kubectl "c" "exec" "-it" "p" "--" "sh"))]
