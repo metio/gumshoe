@@ -2,12 +2,14 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.interact-test
-  (:require [briko.terminal.fake :as fake]
+  (:require [briko.prompt.fake :as prompt-fake]
+            [briko.terminal.fake :as fake]
             [briko.text :as text]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.command :as command]
             [gumshoe.config :as config]
+            [gumshoe.console :as console]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.interact :as interact]
             [gumshoe.outcome :as outcome]
@@ -85,7 +87,7 @@
                                            :items ["moodle/data" "moodle/cache"]})))))
 
 (defn- confirm-with
-  "Runs confirm! on `request` with `typed` on stdin (nil for an immediate EOF),
+  "Runs confirm! on `request` with `typed` at the terminal (nil for an immediate EOF),
    gum installed and a UI backend whose :confirm approves. Returns the verdict
    and what reached the backend and gum, so a test can show a destructive change
    never takes the yes/no path."
@@ -98,7 +100,9 @@
                   shell/run-with-output (fn [& args] (swap! gum-calls conj (vec args)) 0)]
       (binding [*err* (java.io.StringWriter.)
                 outcome/*record* record]
-        (let [approved (with-in-str (or typed "") (interact/confirm! request))]
+        (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin true :stderr true}})
+                         (console/with-console (prompt-fake/console [(or typed :eof)])
+                           (interact/confirm! request)))]
           {:approved approved
            :backend @backend-calls
            :gum @gum-calls
@@ -138,15 +142,17 @@
    :confirmations setting (`setting`), the active UI backend (`backend`, a
    function of whatever arguments it receives, plus `options?` for its
    :confirm-options? declaration), whether gum is installed (`gum?`), whether
-   the operator is at a terminal (`attended?`) and what is typed on stdin.
+   the operator is at a terminal (`attended?`) and what is typed there.
    Returns the verdict, every call that reached the backend and gum, what was
-   printed to stderr, the outcome record and the selections recorded."
+   printed to stderr or shown at the terminal, the outcome record and the
+   selections recorded."
   [{:keys [request setting backend options? gum? attended? typed gum-exit config-fn]
     :or {gum? true attended? true gum-exit 0}}]
   (let [backend-calls (atom [])
         gum-calls (atom [])
         record (outcome/fresh)
         err (java.io.StringWriter.)
+        terminal-console (prompt-fake/console [(or typed :eof)])
         before (count (interact/recorded-selections))
         value (or config-fn
                   (fn ([path] (when (= path interact/destructive-setting) setting))
@@ -165,11 +171,12 @@
       (binding [*err* err
                 outcome/*record* record]
         (let [approved (stdout/with-terminal (fake/terminal {:tty {:stdin attended? :stderr attended?}})
-                         (with-in-str (or typed "") (interact/confirm! request)))]
+                         (console/with-console terminal-console
+                           (interact/confirm! request)))]
           {:approved approved
            :backend @backend-calls
            :gum @gum-calls
-           :err (str err)
+           :err (str err (str/join (prompt-fake/shown terminal-console)))
            :record @record
            :selections (vec (drop before (interact/recorded-selections)))})))))
 
@@ -381,3 +388,8 @@
     (is (false? (attended? {:stdin true :stderr false})) "a redirected stderr cannot draw a picker")
     (is (false? (attended? {:stdin false :stderr true})) "answers piped in are not an operator")
     (is (false? (attended? {})))))
+
+(deftest a-typed-yes-from-a-pipe-never-approves-a-destructive-change
+  (let [{:keys [approved err]} (ask-with {:request fdb-delete :attended? false :typed "yes\n"})]
+    (is (false? approved) "nobody at a terminal cannot type the word")
+    (is (str/includes? err "cannot ask for the typed 'yes'"))))

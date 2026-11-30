@@ -113,6 +113,24 @@
   [runner & body]
   `(binding [*runner* ~runner] ~@body))
 
+(defrecord ^:private ChildRunner [inner]
+  briko/Runner
+  (-run [_ argv opts]
+    (offline/check! argv)
+    (briko/-run inner argv (child-opts opts)))
+  (-start [_ argv opts]
+    (offline/check! argv)
+    (briko/-start inner argv (child-opts opts))))
+
+(defn child-runner
+  "A briko.process/Runner for a program a briko brick starts on gumshoe's
+   behalf, such as briko.finder's fzf: it refuses under
+   gumshoe.offline/forbidding, applies child-env, so a preview's kubectl
+   reads no kuberc either, and hands the call on to *runner* (the local
+   one when none is bound)."
+  []
+  (->ChildRunner (or *runner* briko/local-runner)))
+
 (def ^:dynamic *timeout-ms*
   "Upper bound in milliseconds on any single captured command. The default is
    generous so ordinary queries never cancel early; it exists to guarantee a

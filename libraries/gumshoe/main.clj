@@ -24,6 +24,7 @@
             [gumshoe.catalog :as catalog]
             [gumshoe.flags :as flags]
             [gumshoe.fuzzy-finder :as fuzzy]
+            [gumshoe.interact :as interact]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]))
 
@@ -275,11 +276,10 @@
   (flags/parse-without-positionals args detect-spec "./detect"))
 
 (defn- ask
-  "Asks prompt on stderr and returns the trimmed line typed, or nil for an
-   empty one or the end of input."
-  [prompt]
-  (binding [*out* *err*] (print prompt) (flush))
-  (some-> (read-line) str/trim not-empty))
+  "Asks question at the terminal and returns the trimmed line typed, or nil
+   for an empty one, the end of input or nobody at a terminal."
+  [question]
+  (interact/ask-line (str/trimr question)))
 
 (defn detect
   "Starts an investigation when something hurts: pick an area, launch its scan.

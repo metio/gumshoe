@@ -24,10 +24,11 @@
   (command/installed? "upterm"))
 
 (defn interactive?
-  "True only on a real terminal - never in a pipe or a cron job, so a shared
-   session is never started unattended."
+  "True only when an operator is at the terminal (gumshoe.stdout/attended?) -
+   never in a pipe or a cron job, so a shared session is never started
+   unattended."
   []
-  (some? (System/console)))
+  (stdout/attended?))
 
 (defn authorized-user
   "The --authorized-user value for one name: a bare name is a GitHub user, and
