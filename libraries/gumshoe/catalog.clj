@@ -8,6 +8,7 @@
    flow; ./run uses this to offer any book for a direct, one-shot launch."
   (:require [babashka.classpath :as classpath]
             [babashka.fs :as fs]
+            [briko.text :as text]
             [clojure.string :as str]
             [edamame.core :as edamame]
             [gumshoe.edn-reader :as edn-reader]))
@@ -164,18 +165,12 @@
           (sort-by :id)
           (mapv (fn [{:keys [path] :as book}] (merge (book-at path) book)))))))
 
-(defn- edit-distance
-  [a b]
-  (let [b (vec b)]
-    (peek (reduce (fn [previous [i ca]]
-                    (reduce (fn [row [j cb]]
-                              (conj row (min (inc (peek row))
-                                             (inc (nth previous (inc j)))
-                                             (+ (nth previous j) (if (= ca cb) 0 1)))))
-                            [(inc i)]
-                            (map-indexed vector b)))
-                  (vec (range (inc (count b))))
-                  (map-indexed vector a)))))
+(defn- distance
+  "The edit distance of path and id (briko.text/edit-distance), or nil once it
+   exceeds limit (nil for no limit) or either is too long to compare."
+  [path id limit]
+  (when (<= (max (count path) (count id)) (long text/max-similarity-code-points))
+    (text/edit-distance path id limit)))
 
 (defn near-matches
   "Up to five catalog ids close to a path that named no book: those sharing its
@@ -186,9 +181,11 @@
         limit (max 2 (quot (count path) 3))]
     (->> catalog
          (map :id)
-         (map (fn [id] [id (edit-distance path id)]))
-         (filter (fn [[id distance]] (or (= file-name (fs/file-name id)) (<= distance limit))))
-         (sort-by (fn [[id distance]] [distance id]))
+         (keep (fn [id]
+                 (if (= file-name (fs/file-name id))
+                   [id (or (distance path id nil) Long/MAX_VALUE)]
+                   (when-let [d (distance path id limit)] [id d]))))
+         (sort-by (fn [[id d]] [d id]))
          (map first)
          (take 5)
          (vec))))

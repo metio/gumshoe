@@ -40,6 +40,7 @@
    once the step is done."
   (:require [babashka.process :as process]
             [briko.process :as briko]
+            [briko.shell :as briko-shell]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [gumshoe.child-output :as child-output]
@@ -170,27 +171,20 @@
   []
   @recorded)
 
-(def ^:private shell-safe
-  "Characters a POSIX shell leaves alone. Anything else means the token has to be
-   quoted before a shell sees it."
-  #"[^A-Za-z0-9_@%+=:,./-]")
-
 (defn quote-token
   "Quotes one token for a POSIX shell, so the shell reads it back as exactly one
-   argument. Tokens that need no quoting are passed through, so a recorded
-   reproducer stays readable."
+   argument (briko.shell/quote-sh-if-needed). Tokens that need no quoting are
+   passed through, so a recorded reproducer stays readable. A token is printed
+   with str first; one holding NUL is refused, since no argv can carry it."
   [token]
-  (let [s (str token)]
-    (if (or (empty? s) (re-find shell-safe s))
-      (str "'" (str/replace s "'" "'\\''") "'")
-      s)))
+  (briko-shell/quote-sh-if-needed (str token)))
 
 (defn replay-preamble
   "Shell lines that give a replayed recording the same child-env the run had,
    so a reproducer an operator runs by hand is not changed by their kuberc
    either. One export per variable, ahead of the commands."
   []
-  (apply str (for [[k v] (sort child-env)] (str "export " k "=" (quote-token v) "\n"))))
+  (str/join (for [[k v] (sort child-env)] (str "export " k "=" (quote-token v) "\n"))))
 
 (defn- record!
   "Records the command as a line sh replays with the same argv: a jsonpath

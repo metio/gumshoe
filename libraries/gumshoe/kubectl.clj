@@ -7,6 +7,7 @@
    Functions that talk to a cluster take an explicit context; everything else
    is a pure transformation over already-fetched data, so it stays testable."
   (:require [babashka.fs :as fs]
+            [briko.clock :as clock]
             [briko.json :as briko-json]
             [briko.lru :as lru]
             [briko.net :as net]
@@ -510,8 +511,21 @@
   60000)
 
 (defn- now-ms
-  "The clock of the discovery cache: monotonic milliseconds."
-  [] (lru/monotonic-ms))
+  "The time of the discovery cache: monotonic milliseconds."
+  [] (quot (clock/mono-ns clock/system) 1000000))
+
+(defrecord ^:private DiscoveryClock []
+  ;; A record rather than a reify: babashka's satisfies? answers false for a
+  ;; reified protocol, and briko.lru checks its :clock with satisfies?.
+  clock/Clock
+  (-wall-ms [_] (clock/wall-ms clock/system))
+  (-mono-ns [_] (* 1000000 (long (now-ms))))
+  (-sleep-ms [_ ms] (clock/sleep! clock/system ms)))
+
+(def ^:private discovery-clock
+  "The briko.clock/Clock of the discovery cache, whose monotonic reading is
+   now-ms; it reads and waits on the wall clock as the system clock does."
+  (->DiscoveryClock))
 
 (def ^:private kube-contexts-cached
   "How many kube contexts' discoveries the cache keeps; the least recently
@@ -521,7 +535,7 @@
 (defn- kinds-cache
   "An empty cache of discoveries by kube context, timed by now-ms."
   []
-  (lru/cache kube-contexts-cached {:clock (fn [] (now-ms))}))
+  (lru/cache kube-contexts-cached {:clock discovery-clock}))
 
 (defonce ^:private resource-kinds-cache (kinds-cache))
 

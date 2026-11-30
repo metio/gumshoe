@@ -28,7 +28,10 @@
       (is (= ["pass" "show" "matrix/bot"]
              (secrets/resolve-command ["pass" "show" "{path}"] {:path "matrix/bot"})))))
   (testing "a placeholder with no substitution is left untouched"
-    (is (= ["cmd" "{field}"] (secrets/resolve-command ["cmd" "{field}"] {:path "x"})))))
+    (is (= ["cmd" "{field}"] (secrets/resolve-command ["cmd" "{field}"] {:path "x"}))))
+  (testing "a substituted path holding a placeholder reaches the manager as written"
+    (is (= ["gopass" "show" "team/{field}" "login"]
+           (secrets/resolve-command ["gopass" "show" "{path}" "{field}"] {:path "team/{field}" :field "login"})))))
 
 (deftest defaults-are-gopass-test
   (is (= "gopass" (first (:password secrets/defaults))))

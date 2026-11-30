@@ -83,6 +83,7 @@
    it must not run concurrently with other tests that stub the same vars."
   (:require [babashka.process :as process]
             [briko.json :as briko-json]
+            [briko.text :as text]
             [clojure.java.shell :as java-shell]
             [clojure.string :as str]
             [clojure.test :as test]
@@ -271,9 +272,10 @@
 ;; the two judgements
 
 (defn- plain
-  "text as a string with its ANSI colour sequences removed."
+  "text as a string with its terminal escape sequences removed
+   (briko.text/strip-escapes)."
   [text]
-  (str/replace (str text) #"\u001b\[[0-9;]*m" ""))
+  (text/strip-escapes text))
 
 (def ^:private unread-prefix "could not read what the change rests on - ")
 
