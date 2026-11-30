@@ -7,6 +7,7 @@
    so an operator reading a recording later knows exactly which tooling
    produced the result."
   (:require [babashka.fs :as fs]
+            [briko.version :as version]
             [clojure.string :as str]
             [gumshoe.shell :as shell]))
 
@@ -70,13 +71,15 @@
            not-empty))))
 
 (defn parse-version
-  "The first dotted numeric version (x.y or x.y.z) found in a string, as a
-   vector of ints, or nil when there is none. Tolerates the noise tools wrap
-   around the number (a leading v, a build suffix, trailing words)."
+  "The first dotted numeric version found in a string, as a vector of at most
+   three numbers (x.y or x.y.z), or nil when there is none or it cannot be read
+   (briko.version/numeric: a part too large for a long, text over 4096
+   characters). Tolerates the noise tools wrap around the number (a leading v,
+   a build suffix, trailing words)."
   [s]
-  (when s
-    (when-let [m (re-find #"(\d+)\.(\d+)(?:\.(\d+))?" s)]
-      (mapv #(Integer/parseInt %) (filter some? (rest m))))))
+  (when (string? s)
+    (when-let [parts (version/numeric s)]
+      (subvec parts 0 (min 3 (count parts))))))
 
 (defn- pad3
   [v]

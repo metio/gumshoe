@@ -17,15 +17,14 @@
    Error-level klog lines (`E…`) and every other line are not warnings. A
    failed step shows them in full, and a step that succeeded passes them
    through as the child wrote them."
-  (:require [clojure.string :as str]))
-
-(def ^:private ansi
-  #"\u001b\[[0-9;]*[A-Za-z]")
+  (:require [briko.text :as text]
+            [clojure.string :as str]))
 
 (defn- bare
-  "s without ANSI escapes and without the line ending a child wrote."
+  "s without terminal escape sequences (briko.text/strip-escapes) and
+   without the line ending a child wrote."
   [s]
-  (-> (str s) (str/replace ansi "") (str/replace #"[\r\n]+$" "")))
+  (-> (text/strip-escapes s) (str/replace #"[\r\n]+$" "")))
 
 (def ^:private klog-warning
   #"^W\d{4} \d{2}:\d{2}:\d{2}\.\d{6}\s+\d+ [^\]\s]+\] ")
@@ -69,7 +68,7 @@
     (if (re-find #"\u001b(\[[0-9;]*)?$" p)
       ;; an escape sequence not yet complete, which may colour a label
       :undecided
-      (let [s (str/replace p ansi "")]
+      (let [s (text/strip-escapes p)]
         (cond
           (str/starts-with? s api-warning-label) :warning
           (str/starts-with? api-warning-label s) :undecided

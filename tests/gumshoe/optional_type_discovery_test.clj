@@ -9,6 +9,7 @@
    list only once discovery confirms the type is not served, and nil
    otherwise, so a failed discovery stays unread."
   (:require [babashka.fs :as fs]
+            [briko.shell :as briko-shell]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.network :as network]
@@ -123,17 +124,16 @@
    read answers as raw maps its path."
   [dir discovery-lines raw]
   (let [script (fs/path dir "kubectl")
-        quote-sh #(str "'" (str/replace % "'" "'\\''") "'")
         cases (str/join "\n" (for [[path {:keys [exit out err]}] raw]
                                (format "  %s) printf '%%s' %s; printf '%%s\\n' %s >&2; exit %d ;;"
-                                       (quote-sh path) (quote-sh out) (quote-sh err) exit)))]
+                                       (briko-shell/quote-sh path) (briko-shell/quote-sh out) (briko-shell/quote-sh err) exit)))]
     (spit (str script)
           (str "#!/bin/sh\n"
                "raw=''\nprev=''\n"
                "for a in \"$@\"; do [ \"$prev\" = --raw ] && raw=\"$a\"; prev=\"$a\"; done\n"
                "if [ -n \"$raw\" ]; then\n case \"$raw\" in\n" cases "\n"
                "  *) echo \"unexpected $raw\" >&2; exit 1 ;;\n esac\nfi\n"
-               (str/join (for [line discovery-lines] (format "printf '%%s\\n' %s >&2\n" (quote-sh line))))
+               (str/join (for [line discovery-lines] (format "printf '%%s\\n' %s >&2\n" (briko-shell/quote-sh line))))
                "echo 'error: the server doesn'\\''t have a resource type \"globalnetworkpolicies\"' >&2\n"
                "exit 1\n"))
     (fs/set-posix-file-permissions script "rwx------")

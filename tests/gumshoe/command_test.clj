@@ -11,9 +11,13 @@
     (is (= [3 0 14] (command/parse-version "OpenSSL 3.0.14 4 Jun 2024")))
     (is (= [1 12] (command/parse-version "babashka v1.12")))
     (is (= [2 43 0] (command/parse-version "git version 2.43.0"))))
+  (testing "no more than three numbers are kept"
+    (is (= [1 2 3] (command/parse-version "tool 1.2.3.4"))))
   (testing "no dotted number yields nil"
     (is (nil? (command/parse-version "unknown")))
-    (is (nil? (command/parse-version nil)))))
+    (is (nil? (command/parse-version nil))))
+  (testing "a number too large to read yields nil instead of an exception"
+    (is (nil? (command/parse-version "tool 1.99999999999999999999")))))
 
 (deftest version-at-least?-test
   (testing "compares component-wise, padding missing components with zero"

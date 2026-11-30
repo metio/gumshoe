@@ -16,6 +16,7 @@
   (:require [babashka.fs :as fs]
             [briko.paths :as paths]
             [briko.secret :as briko-secret]
+            [briko.template :as template]
             [clojure.string :as str]
             [gumshoe.config :as config]
             [gumshoe.shell :as shell]
@@ -25,12 +26,12 @@
 
 (defn resolve-command
   "Pure: fills {path}/{field} placeholders in a command template (an argv vector)
-   with the given substitutions, e.g. {:path \"matrix/bot\" :field \"login\"}."
-  [template substitutions]
-  (mapv (fn [arg]
-          (reduce (fn [a [k v]] (str/replace a (str "{" (name k) "}") (str v)))
-                  arg substitutions))
-        template))
+   with the given substitutions, e.g. {:path \"matrix/bot\" :field \"login\"},
+   in one pass (briko.template), so a path holding {field} reaches the manager
+   as written. A placeholder without a substitution stays as written."
+  [argv substitutions]
+  (template/render-argv (mapv str argv) (update-vals substitutions str)
+                        {:keys (set (keys substitutions)) :unknown :keep}))
 
 (defn first-line
   "The password of a secret, by the pass convention that its first line

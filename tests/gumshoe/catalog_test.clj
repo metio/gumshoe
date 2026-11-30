@@ -157,4 +157,6 @@
         (is (some #{"runbooks/detectives/fabric.clj"}
                   (:near (catalog/resolve-book "runbooks/fabric.clj" books casebook)))
             "a book with the same file name is a near match")
-        (is (empty? (:near (catalog/resolve-book "runbooks/zzzzzzzzzzzzzzzzzz/qqqq.clj" books casebook))))))))
+        (is (empty? (:near (catalog/resolve-book "runbooks/zzzzzzzzzzzzzzzzzz/qqqq.clj" books casebook))))
+        (is (empty? (:near (catalog/resolve-book (str "runbooks/" (apply str (repeat 5000 "x")) ".clj") books casebook)))
+            "a path too long to compare names no near match")))))
