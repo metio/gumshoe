@@ -54,7 +54,7 @@
       (is (str/includes? printed (format "local port %d is already in use" port)) printed))))
 
 (deftest a-check-that-fails-otherwise-is-reported-as-itself
-  (with-redefs-fn {#'kubectl/local-port-taken? (fn [_] (throw (SecurityException. "binding is not permitted here")))}
+  (with-redefs-fn {#'kubectl/local-port-taken? (fn [& _] (throw (SecurityException. "binding is not permitted here")))}
     (fn []
       (let [{:keys [result ran printed]} (refusal 4242)]
         (is (false? result))
@@ -63,7 +63,8 @@
         (is (not (str/includes? printed "already in use")) printed)))))
 
 (deftest only-a-bind-failure-reads-as-taken
-  (is (thrown? IllegalArgumentException (#'kubectl/port-bindable? 70000))
+  (is (= :briko.net/invalid-arguments
+         (:type (ex-data (try (#'kubectl/port-bindable? 70000) nil (catch clojure.lang.ExceptionInfo e e)))))
       "an out-of-range port is not reported as held")
   (with-open [held (ServerSocket. 0 50 (InetAddress/getByName "127.0.0.1"))]
     (is (false? (#'kubectl/port-bindable? (.getLocalPort held))))))
