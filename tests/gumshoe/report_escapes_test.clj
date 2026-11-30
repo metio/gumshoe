@@ -179,22 +179,6 @@
   (let [result (tc/quick-check 300 round-trips :seed 14)]
     (is (:pass? result) (pr-str (select-keys result [:shrunk :seed])))))
 
-(defn- differing-from-briko
-  "The first code points (up to five) on which pattern, matched against the
-   code point alone, disagrees with briko.json/hidden?, as U+ strings."
-  [pattern]
-  (into [] (comp (remove #(= (boolean (re-matches pattern (String. (Character/toChars (int %)))))
-                             (briko-json/hidden? %)))
-                 (take 5)
-                 (map #(format "U+%04X" %)))
-        (range 0 0x110000)))
-
-(deftest the-edn-escaper-hides-exactly-what-briko-json-hides
-  (testing "render's EDN class and briko.json/hidden? name the same code points, so the json and edn reports escape alike"
-    (is (= [] (differing-from-briko @#'render/hidden-pattern))))
-  (testing "negative control: a class without the format characters differs"
-    (is (seq (differing-from-briko #"[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Cn}]")))))
-
 (deftest edn-text-does-not-depend-on-print-vars
   (let [data {:rows (vec (range 5)) :ns {:a/b 1 :a/c 2}}]
     (testing "briko.edn prints the data whole under a print length"
@@ -205,5 +189,41 @@
 (defrecord ^:private Odd [n])
 
 (deftest a-value-edn-has-no-literal-for-still-prints
-  (doseq [data [{:ratio 1/3} {:float (float 1.5)} {:record (->Odd 1)}]]
-    (is (= (pr-str data) (render/edn-text data)) (pr-str data))))
+  (doseq [data [{:ratio 1/3} {:float (float 1.5)}]]
+    (is (= (pr-str data) (render/edn-text data)) (pr-str data)))
+  (testing "a record prints as the map of its fields, which clojure.edn reads"
+    (is (= "{:record {:n 1}}" (render/edn-text {:record (->Odd 1)})))))
+
+(defrecord ^:private Probe [name])
+
+(deftest an-edn-report-writes-what-edn-has-no-literal-for-as-something-it-reads-back
+  (let [data {:record (->Probe "web")
+              :instant (java.time.Instant/parse "2026-11-30T12:00:00Z")
+              :date (java.time.LocalDate/of 2026 11 30)
+              :float (float 1.5)
+              :object (java.io.File. "/tmp/x")
+              :spaced (keyword "a b")
+              :ratio 1/2}
+        read (edn/read-string {:readers render/edn-readers} (render/edn-text data))]
+    (is (= {:name "web"} (:record read)) "a record as the map of its fields")
+    (is (= #inst "2026-11-30T12:00:00Z" (:instant read)) "an Instant as an #inst")
+    (is (= "2026-11-30" (:date read)) "another java.time value as its string")
+    (is (= 1.5 (:float read)) "a float as a double")
+    (is (= "/tmp/x" (:object read)) "any other object as its string")
+    (is (= (keyword "a b") (:spaced read)) "a keyword that would not read as itself through its tag")
+    (is (= 1/2 (:ratio read)))))
+
+(deftest an-edn-report-without-exotic-values-keeps-them-exactly
+  (let [data {:record (->Probe (str "a" (char 0x202e)))}
+        out (render/edn-text data)]
+    (is (= [] (raw-hidden out)))
+    (is (= {:record {:name (str "a" (char 0x202e))}} (edn/read-string out)))))
+
+(deftest a-pretty-edn-text-reads-back-and-ends-its-last-line
+  (let [data {:rows (vec (for [i (range 20)] {:name (str "row-" i) :n i}))
+              :hidden (str "x" (char 0x200b))}
+        out (binding [*print-length* 3] (render/edn-pretty data))]
+    (is (str/ends-with? out "\n"))
+    (is (every? #(<= (count %) 72) (str/split-lines out)))
+    (is (= [] (raw-hidden out)))
+    (is (= data (edn/read-string {:readers render/edn-readers} out)))))

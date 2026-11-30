@@ -20,6 +20,7 @@
             [briko.json :as briko-json]
             [briko.text :as text]
             [clojure.string :as str]
+            [clojure.walk :as walk]
             [gumshoe.theme :as theme]))
 
 (def ^:private sgr
@@ -156,31 +157,6 @@
                    (when (and (= :running status) (not (str/blank? note)))
                      [(str "    " (paint ctx :dim note))]))))))
 
-(def ^:private hidden-class
-  "The code points briko.text/hidden-pattern names, as the inside of a regex
-   character class, for the EDN escaper below, which briko does not provide.
-   JSON and EDN reports therefore escape the same characters, and a regex is
-   matched natively, so a large report is scanned in one pass of the JVM's
-   own code."
-  (let [class (.pattern text/hidden-pattern)]
-    (subs class 1 (dec (count class)))))
-
-(def ^:private hidden-pattern
-  "One hidden code point (see hidden-class)."
-  text/hidden-pattern)
-
-(def ^:private hidden-in-text
-  "A hidden code point other than tab, newline and carriage return: the
-   whitespace JSON and EDN read between values, and which their printers
-   already escape inside a string."
-  (re-pattern (str "[" hidden-class "&&[^\\t\\n\\r]]")))
-
-(defn- unicode-escape
-  "The \\uXXXX escape of the code points in s, a surrogate pair for one above
-   U+FFFF. JSON and EDN strings both read it back as the same characters."
-  [^String s]
-  (apply str (map #(format "\\u%04X" (int %)) s)))
-
 (defn json-escaped
   "printed, a text cheshire (or any JSON writer) produced, with every hidden
    code point (see briko.text/hidden?) written as \\uXXXX. Outside strings a JSON writer
@@ -192,88 +168,96 @@
   [printed]
   (briko-json/escape-hidden printed))
 
-(def ^:private edn-token
-  "A string literal, a character literal or a hidden code point of EDN text.
-   The string's loop is unrolled with possessive quantifiers, so a long string
-   neither backtracks nor deepens the regex engine's stack."
-  (re-pattern (str "\"[^\"\\\\]*+(?:\\\\[\\s\\S][^\"\\\\]*+)*+\""
-                   "|\\\\([\\s\\S])"
-                   "|" hidden-in-text)))
-
-(defn- edn-escaped
-  "printed, a text pr-str produced, with every hidden code point in a string
-   literal written as \\uXXXX, and a character literal of a hidden character
-   as \\uXXXX. One anywhere else, which edn-name-safe keeps from occurring, is
-   escaped the same way, so none is ever written raw."
-  [^String printed]
-  (str/replace printed edn-token
-               (fn [[token literal]]
-                 (cond
-                   (str/starts-with? token "\"")
-                   (if (re-find hidden-pattern token)
-                     (str/replace token hidden-pattern unicode-escape)
-                     token)
-                   literal (if (re-find hidden-pattern literal)
-                             (unicode-escape literal)
-                             token)
-                   :else (unicode-escape token)))))
+(def edn-name-tags
+  "The tags an EDN report writes a keyword or symbol under when it would not
+   read back as itself - one holding a hidden code point or whitespace, say -
+   since EDN has no escape inside a name. The value under the tag is the
+   name's text as a string."
+  {:keyword 'gumshoe/keyword :symbol 'gumshoe/symbol})
 
 (def edn-readers
-  "The reader functions for the tags edn-text writes a keyword or symbol
-   holding a hidden code point under, for clojure.edn/read's :readers, so a
-   reader gets back the keyword or symbol that was printed."
-  {'gumshoe/keyword keyword
-   'gumshoe/symbol symbol})
+  "The reader functions for the tags of edn-name-tags, for clojure.edn/read's
+   or briko.edn/read-string's :readers, so a reader gets back the keyword or
+   symbol that was printed."
+  (briko-edn/name-readers edn-name-tags))
 
-(defn- edn-name-safe
-  "data with every keyword and symbol whose text holds a hidden code point
-   replaced by a gumshoe/keyword or gumshoe/symbol tagged literal over that
-   text, because EDN has no escape inside a keyword or symbol. Records stay
-   records."
+(def ^:private edn-options
+  "How edn-text and edn-pretty write: a record as the map of its fields, a
+   ratio as a ratio literal, and an unreadable name under edn-name-tags."
+  {:records :as-maps :ratios? true :name-tags edn-name-tags})
+
+(defn- plain-name
+  "A keyword or symbol that briko.edn can write under edn-name-tags, or its
+   text when no tag rebuilds it exactly (a namespace holding a slash, an
+   empty name)."
+  [v]
+  (let [ns-part (namespace v)]
+    (if (or (str/blank? (name v)) (and ns-part (or (str/blank? ns-part) (str/includes? ns-part "/"))))
+      (str v)
+      v)))
+
+(defn- plain-leaf
+  "An EDN-representable stand-in for the leaf v: a java.time.Instant as the
+   java.util.Date of the same moment, a float as a double, a name no tag
+   rebuilds as its text, and any other value EDN has no literal for as its
+   string form."
+  [v]
+  (cond
+    (or (nil? v) (string? v) (boolean? v) (char? v) (uuid? v)
+        (instance? java.util.Date v) (ratio? v)
+        (instance? Long v) (instance? Integer v) (instance? Short v) (instance? Byte v)
+        (instance? Double v) (instance? BigDecimal v) (instance? BigInteger v)
+        (instance? clojure.lang.BigInt v)) v
+    (instance? Float v) (double v)
+    (instance? java.time.Instant v) (java.util.Date/from v)
+    (or (keyword? v) (symbol? v)) (plain-name v)
+    :else (str v)))
+
+(defn- edn-plain
+  "data with every value EDN cannot represent replaced by plain-leaf's
+   stand-in and every record by a plain map, so one exotic field in a
+   finding or a book's :extra does not cost the whole report."
   [data]
-  (letfn [(named [v]
-            (cond
-              (not (re-find hidden-pattern (str v))) v
-              (keyword? v) (tagged-literal 'gumshoe/keyword (subs (str v) 1))
-              :else (tagged-literal 'gumshoe/symbol (str v))))
-          (walk [v]
-            (cond
-              (or (keyword? v) (symbol? v)) (named v)
-              (not (coll? v)) v
-              (map? v) (let [entry (fn [[k mv]] [(walk k) (walk mv)])]
-                         (if (record? v)
-                           (reduce (fn [m [ok :as e]]
-                                     (let [[mk mv] (entry e)]
-                                       (assoc (if (= ok mk) m (dissoc m ok)) mk mv)))
-                                   v v)
-                           (refill v {} (map entry))))
-              (vector? v) (mapv walk v)
-              (set? v) (refill v #{} (map walk))
-              :else (doall (map walk v))))
-          ;; a sorted collection cannot compare a tagged literal with the
-          ;; keywords beside it, so it becomes an unsorted one
-          (refill [v unsorted xf]
-            (try (into (empty v) xf v)
-                 (catch ClassCastException _ (into unsorted xf v))))]
-    (walk data)))
+  (walk/postwalk (fn [v]
+                   (cond
+                     (record? v) (into {} v)
+                     (or (coll? v) (map-entry? v)) v
+                     :else (plain-leaf v)))
+                 data))
+
+(defn- edn-write
+  "data written by write (briko.edn/write-string or write-pretty) with
+   opts over edn-options. A value EDN has no literal for is written as
+   edn-plain's stand-in instead of failing the whole text."
+  [write data opts]
+  (let [opts (merge edn-options opts)]
+    (try
+      (write data opts)
+      (catch clojure.lang.ExceptionInfo e
+        (if (contains? #{:briko.edn/not-edn :briko.edn/unreadable-name} (:type (ex-data e)))
+          (write (edn-plain data) opts)
+          (throw e))))))
 
 (defn edn-text
-  "data printed as EDN, as pr-str prints it, with every hidden code point (see
-   briko.text/hidden?) in a string or character literal written as \\uXXXX, so clojure.edn
-   reads back exactly the strings and characters that were printed. A keyword
-   or symbol holding a hidden code point is printed as #gumshoe/keyword or
-   #gumshoe/symbol over its text, since EDN cannot escape one; edn-readers reads
-   those back. Data without a hidden code point prints exactly as pr-str prints
-   it."
+  "data written as EDN on one line by briko.edn/write-string, laid out as
+   pr-str lays it out, with every hidden code point (see briko.text/hidden?)
+   in a string or character written as \\uXXXX, so clojure.edn reads back
+   exactly the strings and characters that were written. A keyword or
+   symbol that would not read back as itself is written under
+   edn-name-tags, which edn-readers reads back; a record is written as the
+   map of its fields. A value EDN has no literal for - a java.time value
+   other than an Instant, a float, any other object - is written as its
+   string form (an Instant as an #inst, a float as a double), so the text
+   never holds anything clojure.edn cannot read."
   [data]
-  (try
-    (briko-edn/write-string data)
-    (catch clojure.lang.ExceptionInfo e
-      (when-not (briko-edn/refusal? e) (throw e))
-      (let [printed (pr-str data)]
-        (if (re-find hidden-in-text printed)
-          (edn-escaped (pr-str (edn-name-safe data)))
-          printed)))))
+  (edn-write briko-edn/write-string data nil))
+
+(defn edn-pretty
+  "data written as edn-text writes it, laid out over lines of at most 72
+   columns by briko.edn/write-pretty, ending in a newline: for EDN files
+   a person reads, such as a run's recording."
+  [data]
+  (edn-write briko-edn/write-pretty data {:width 72}))
 
 (defn live-line
   "The one line a live task list repaints, from the rows it has not printed

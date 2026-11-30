@@ -260,7 +260,7 @@
                      #'process/shell refuse
                      #'process/sh refuse
                      #'java-shell/sh refuse
-                     #'kubectl/resource-kinds-cache (atom nil)}
+                     #'kubectl/resource-kinds-cache (#'kubectl/kinds-cache)}
       (fn []
         (binding [kube-context/*pinned* {:context context :cluster context :announce-as context}
                   kubectl/*read-cache* nil

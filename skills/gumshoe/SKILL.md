@@ -229,11 +229,14 @@ deletes with `(gumshoe.deletes/effect context target options)`.
   bidi, zero-width, separator, lone-surrogate or unassigned character in
   any string is written as a `\uXXXX` escape, and a JSON or EDN reader gets
   the original text back. Other non-ASCII text such as `Größe` stays as it
-  is. EDN has no escape inside a keyword or symbol, so one holding such a
-  character is written as `#gumshoe/keyword "…"` or `#gumshoe/symbol "…"`;
-  read it with `gumshoe.render/edn-readers` (or `:default tagged-literal`).
-  Any other EDN report is printed by `briko.edn/write-string`, so it reads
-  back equal whatever print vars are bound.
+  is. EDN has no escape inside a keyword or symbol, so one that would not
+  read back as itself (one holding such a character, or a space) is written
+  as `#gumshoe/keyword "…"` or `#gumshoe/symbol "…"`; read it with
+  `gumshoe.render/edn-readers` (or `:default tagged-literal`). The EDN report
+  is written by `briko.edn/write-string`, so it reads back equal whatever
+  print vars are bound: a record is written as the map of its fields, and a
+  value EDN has no literal for (a `java.time` value other than an Instant,
+  any other object) as its string form.
   A plugin format (`report/register-format!`) receives the extra keys
   unescaped and escapes with `gumshoe.render/json-escaped` (or
   `briko.json/escape-hidden`, which it wraps) or `edn-text`.

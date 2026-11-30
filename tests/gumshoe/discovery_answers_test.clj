@@ -74,13 +74,9 @@
 ;; --- resource kinds ---------------------------------------------------------------
 
 (defn- with-empty-kind-cache
-  "Calls f with the resource-kind cache emptied, and restores the cache
-   afterwards."
+  "Calls f with an empty resource-kind cache in place of the run's."
   [f]
-  (let [cache @#'kubectl/resource-kinds-cache
-        before @cache]
-    (reset! cache nil)
-    (try (f) (finally (reset! cache before)))))
+  (with-redefs-fn {#'kubectl/resource-kinds-cache (#'kubectl/kinds-cache)} f))
 
 (defn- answering
   "A runner that counts its commands and answers each from results in
