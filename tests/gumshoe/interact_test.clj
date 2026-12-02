@@ -197,38 +197,33 @@
 (deftest the-opt-in-lives-under-top-level-confirmations
   (is (= [:confirmations :destructive] interact/destructive-setting)))
 
-(deftest the-consequence-label-names-the-action
-  (is (= "Yes, delete 34 fdb rows (2 items)" (interact/consequence-label fdb-delete)))
-  (is (= "Yes, delete a PersistentVolumeClaim"
-         (interact/consequence-label {:action "delete a PersistentVolumeClaim" :items ["moodle/data"]})))
-  (is (= "Yes, delete a PersistentVolumeClaim"
-         (interact/consequence-label {:action "delete a PersistentVolumeClaim"}))))
+(deftest the-consequence-label-is-a-plain-yes-for-any-action
+  (doseq [request [fdb-delete
+                   {:action "delete a PersistentVolumeClaim" :items ["moodle/data"]}
+                   {:action "delete a PersistentVolumeClaim"}
+                   {:action "delete a PersistentVolumeClaim" :items []}
+                   {:action "x"}
+                   {:action (apply str "delete " (repeat 200 "x")) :items ["a" "b" "c"]}
+                   {:action "delete everything" :items (mapv str (range 500))}
+                   {:action "Löschen: ümlaut ✓"}]]
+    (testing (pr-str (update request :action #(subs % 0 (min 40 (count %)))))
+      (is (= "Yes" (interact/consequence-label request))))))
+
+(deftest the-consequence-label-is-a-plain-yes-whatever-control-characters-the-action-holds
+  (doseq [action ["delete \u001b[31meverything\u001b[0m"
+                  "delete \u001b]0;pwned\u0007rows"
+                  "delete a\nb\r\nc\td"
+                  "delete d\u0000e\u007ff"
+                  "delete gnp.\u202Eexe"
+                  "delete x y\u200B"]]
+    (testing (pr-str action)
+      (is (= "Yes" (interact/consequence-label {:action action :items ["a" "b"]}))))))
 
 (deftest a-request-without-an-action-has-no-consequence-label
-  (doseq [action [nil "" "   " "\u001b[2J" "\n\t"]]
-    (testing (pr-str action)
-      (is (nil? (interact/consequence-label {:action action :items ["x"]}))))))
-
-(deftest the-consequence-label-shows-control-characters-as-escapes
-  (testing "terminal escapes are removed"
-    (is (= "Yes, delete everything" (interact/consequence-label {:action "delete \u001b[31meverything\u001b[0m"})))
-    (is (= "Yes, delete rows" (interact/consequence-label {:action "delete \u001b]0;pwned\u0007rows"}))))
-  (testing "line breaks and tabs become single spaces"
-    (is (= "Yes, delete a b c d"
-           (interact/consequence-label {:action "delete a\nb\r\nc\td"}))))
-  (testing "NUL, DEL, bidi overrides and zero-width characters are shown as escapes"
-    (is (= "Yes, delete d\\u0000e\\u007Ff"
-           (interact/consequence-label {:action "delete d\u0000e\u007ff"})))
-    (is (= "Yes, delete gnp.\\u202Eexe" (interact/consequence-label {:action "delete gnp.‮exe"}))
-        "a right-to-left override is seen instead of reordering the label")
-    (is (= "Yes, delete x y\\u200B" (interact/consequence-label {:action "delete x y​"}))
-        "a zero-width space cannot make one action pass for another")))
-
-(deftest a-long-action-is-cut-short-in-the-label
-  (let [label (interact/consequence-label {:action (apply str "delete " (repeat 200 "x")) :items ["a" "b" "c"]})]
-    (is (str/starts-with? label "Yes, delete xxx"))
-    (is (str/ends-with? label "… (3 items)"))
-    (is (<= (count label) (+ (count "Yes, ") 72 (count " (3 items)"))))))
+  (doseq [action [nil "" "   " "\u001b[2J" "\n\t" "\u001b[0m "]]
+    (doseq [items [nil [] ["x"] ["x" "y"]]]
+      (testing (pr-str action items)
+        (is (nil? (interact/consequence-label {:action action :items items})))))))
 
 (deftest printable-leaves-ordinary-text-alone
   (is (= "delete the fdb rows naming a VTEP - frames stop" (text/printable "delete the fdb rows naming a VTEP - frames stop")))
@@ -248,13 +243,16 @@
         (is (empty? (:gum declined)))
         (is (str/includes? (:err declined) "Type 'yes' to proceed"))))))
 
-(deftest an-opted-in-destructive-action-asks-gum-with-no-selected-and-the-consequence
+(deftest an-opted-in-destructive-action-asks-gum-with-no-selected-and-a-plain-yes
   (let [{:keys [approved gum backend err]} (ask-with {:request fdb-delete :setting :picker :typed "n\n"})]
     (is (true? approved) "gum's answer decides, not stdin")
     (is (empty? backend))
     (is (= [["gum" "confirm" "--default=false" "--timeout=0s"
-             "--affirmative=Yes, delete 34 fdb rows (2 items)" "--negative=No" "Proceed?"]]
+             "--affirmative=Yes" "--negative=No" "Proceed?"]]
            gum))
+    (is (str/includes? err "This will delete 34 fdb rows on 'leaf-1':")
+        "the summary above the picker names the action the option no longer repeats")
+    (is (str/includes? err "  - aa:bb:cc:dd:ee:02"))
     (is (not (str/includes? err "Type 'yes' to proceed")))))
 
 (deftest an-opted-in-destructive-action-is-declined-when-gum-says-no
@@ -269,7 +267,7 @@
                                                    :typed "n\n"})]
     (is (true? approved))
     (is (empty? gum) "a backend overriding :confirm replaces gum")
-    (is (= [[{:prompt "Proceed?" :affirmative "Yes, delete 34 fdb rows (2 items)" :negative "No"
+    (is (= [[{:prompt "Proceed?" :affirmative "Yes" :negative "No"
               :default false :destructive? true}]]
            backend))))
 
@@ -310,7 +308,25 @@
 (deftest an-opted-in-destructive-action-without-an-action-asks-for-the-typed-word
   (let [declined (ask-with {:request (assoc fdb-delete :action "\u001b[0m ") :setting :picker :typed "n\n"})]
     (is (false? (:approved declined)))
-    (is (empty? (:gum declined)) "a picker with nothing to name on its affirmative option is not offered")))
+    (is (empty? (:gum declined)) "a picker with no action to approve is not offered")
+    (is (str/includes? (:err declined) "Type 'yes' to proceed")))
+  (doseq [action [nil "" "  "]]
+    (testing (pr-str action)
+      (let [{:keys [approved gum backend err]} (ask-with {:request (assoc fdb-delete :action action) :setting :picker
+                                                           :backend approving-new-backend :options? true
+                                                           :typed "n\n"})]
+        (is (false? approved) "an approving backend cannot stand in for the typed word")
+        (is (empty? gum))
+        (is (empty? backend))
+        (is (str/includes? err "Type 'yes' to proceed"))))))
+
+(deftest an-opted-in-destructive-action-with-one-item-or-none-asks-gum-with-a-plain-yes
+  (doseq [items [nil [] ["moodle/data"]]]
+    (testing (pr-str items)
+      (let [{:keys [gum]} (ask-with {:request (assoc fdb-delete :items items) :setting :picker})]
+        (is (= [["gum" "confirm" "--default=false" "--timeout=0s"
+                 "--affirmative=Yes" "--negative=No" "Proceed?"]]
+               gum))))))
 
 (deftest non-destructive-confirmations-are-unchanged-by-the-opt-in
   (doseq [setting [nil :picker]]

@@ -18,7 +18,7 @@ runs only after a human confirms it at their own terminal, because every
 change asks for approval on standard input and a destructive one asks for
 the typed word `yes` read from the terminal itself, which no pipe can
 answer (or, where the estate's env.edn sets `:confirmations
-{:destructive :picker}`, a picker that starts on No and names the consequence).
+{:destructive :picker}`, a Yes/No picker that starts on No below the summary of the action).
 Never pipe an answer into that prompt; give the human the command
 instead.
 
