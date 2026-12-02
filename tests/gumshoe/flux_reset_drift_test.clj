@@ -10,6 +10,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.mutation-books-test :as books]
+            [gumshoe.reads.result :as result]
+            [gumshoe.tools.flux-drift :as drift]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
             [gumshoe.streams-support :as streams]
@@ -120,11 +122,129 @@
     (is (false? result))
     (is (str/includes? printed "helm has no manifest for release web in apps"))))
 
-(deftest drift-diffs-a-manifest-it-read
+;; --- flux/drift: comparing every object ----------------------------------------
+
+(def ^:private manifest
+  "A release apps/web that renders a ConfigMap, a Deployment and a Secret."
+  (str "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\n  labels:\n    app.kubernetes.io/name: web\n"
+       "data:\n  mode: fast\n"
+       "---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: apps\n"
+       "spec:\n  replicas: 2\n  template:\n    spec:\n      containers:\n      - name: web\n        image: web:1.0\n"
+       "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-token\nstringData:\n  token: s3cret\n"))
+
+(def ^:private live
+  "The live objects as the cluster holds them when nothing drifted: with
+   the fields the API server adds on top of what the manifest sets."
+  {["configmap" "web-config"] {:apiVersion "v1" :kind "ConfigMap"
+                               :metadata {:namespace "apps" :name "web-config" :uid "u1" :resourceVersion "7"
+                                          :labels {:app.kubernetes.io/name "web" :helm.sh/chart "web-1.0"}}
+                               :data {:mode "fast"}}
+   ["deployment.apps" "web"] {:apiVersion "apps/v1" :kind "Deployment"
+                              :metadata {:namespace "apps" :name "web" :uid "u2" :generation 4}
+                              :spec {:replicas 2 :revisionHistoryLimit 10
+                                     :template {:spec {:containers [{:name "web" :image "web:1.0"
+                                                                     :imagePullPolicy "IfNotPresent"}]
+                                                       :restartPolicy "Always"}}}
+                              :status {:readyReplicas 2}}
+   ["secret" "web-token"] {:apiVersion "v1" :kind "Secret"
+                           :metadata {:namespace "apps" :name "web-token" :uid "u3"}
+                           :data {:token "czNjcmV0"} :type "Opaque"}})
+
+(defn- get-key
+  "The [type name] a kubectl get in argv reads."
+  [argv]
+  (vec (take 2 (remove #(str/starts-with? % "-") (rest (drop-while #(not= "get" %) argv))))))
+
+(defn- cluster
+  "Answers the HelmRelease, Helm's manifest and the live objects in
+   objects, keyed by [type name]: an object as JSON, :unanswered as a
+   connection timeout, an absent key as nothing (--ignore-not-found)."
+  [objects]
+  (fn [argv]
+    (cond
+      (helm? argv) {:exit 0 :out manifest :err ""}
+      (some #{"helmreleases.helm.toolkit.fluxcd.io"} argv) {:exit 0 :out (json/write-string (helmrelease {})) :err ""}
+      :else (let [o (get objects (get-key argv))]
+              (cond
+                (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
+                o {:exit 0 :out (json/write-string o) :err ""}
+                :else {:exit 0 :out "" :err ""})))))
+
+(deftest drift-reports-no-differences-only-when-every-object-matches
+  (let [{:keys [result printed calls]} (drift (cluster live))]
+    (is (true? result) printed)
+    (is (str/includes? printed "no differences: each of the 3 objects the release applied matches what is live") printed)
+    (is (= #{["configmap" "web-config"] ["deployment.apps" "web"] ["secret" "web-token"]}
+           (set (keep #(when (some #{"--show-managed-fields"} %) (get-key %)) calls)))
+        "every object of the manifest is read")))
+
+(deftest drift-names-a-field-that-differs-even-when-kubectl-diff-shows-nothing
+  (let [{:keys [result printed]} (drift (cluster (assoc-in live [["deployment.apps" "web"] :spec :template :spec :containers 0 :image] "web:0.9")))]
+    (is (true? result) "the comparison finished; the difference is its answer")
+    (is (str/includes? printed "Deployment apps/web differs:") printed)
+    (is (str/includes? printed "spec.template.spec.containers[0].image: rendered \"web:1.0\", live \"web:0.9\"") printed)
+    (is (not (str/includes? printed "no differences")) printed)))
+
+(deftest drift-names-a-rendered-object-that-is-not-live
+  (let [{:keys [printed]} (drift (cluster (dissoc live ["configmap" "web-config"])))]
+    (is (str/includes? printed "ConfigMap web-config: rendered, but not live") printed)
+    (is (not (str/includes? printed "no differences")) printed)))
+
+(deftest drift-fails-closed-when-an-object-could-not-be-read
+  (let [{:keys [result printed]} (drift (cluster (assoc live ["deployment.apps" "web"] :unanswered)))]
+    (is (false? result))
+    (is (str/includes? printed "Deployment apps/web: NOT compared") printed)
+    (is (str/includes? printed "1 of the 3 objects were NOT compared") printed)
+    (is (not (str/includes? printed "no differences")) printed)))
+
+(deftest drift-never-shows-a-secrets-values
+  (let [{:keys [printed]} (drift (cluster (assoc-in live [["secret" "web-token"] :data :token] "b3RoZXI=")))]
+    (is (str/includes? printed "Secret web-token differs:") printed)
+    (is (str/includes? printed "data.token: rendered (hidden), live (hidden)") printed)
+    (is (not (str/includes? printed "s3cret")) printed)
+    (is (not (str/includes? printed "b3RoZXI=")) printed)))
+
+(deftest drift-refuses-a-manifest-whose-objects-it-cannot-name
   (let [{:keys [result printed]}
         (drift (fn [argv] (if (helm? argv)
                             {:exit 0 :out "apiVersion: v1\nkind: ConfigMap\n" :err ""}
                             {:exit 0 :out (json/write-string (helmrelease {})) :err ""})))]
-    (is (true? result))
-    (is (str/includes? printed "reports no drift - diffing anyway"))
-    (is (str/includes? printed "no differences"))))
+    (is (false? result))
+    (is (str/includes? printed "could not compare the release: a document of the manifest names no kind and name") printed)
+    (is (not (str/includes? printed "no differences")) printed)))
+
+;; --- gumshoe.tools.flux-drift, pure ---------------------------------------------
+
+(deftest differences-compare-only-what-the-manifest-sets
+  (doseq [[label rendered live =>]
+          [["an added field is no difference" {:a 1} {:a 1 :b 2} []]
+           ["a changed value" {:a 1} {:a 2} [{:path [:a] :rendered 1 :live 2}]]
+           ["a missing field" {:a {:b "x"}} {:a {}} [{:path [:a :b] :rendered "x" :live nil}]]
+           ["numbers by value" {:cpu 1} {:cpu 1.0} []]
+           ["a list of another length" {:l [1 2]} {:l [1]} [{:path [:l] :rendered [1 2] :live [1]}]]
+           ["list elements in turn" {:l [{:n "a" :v 1}]} {:l [{:n "a" :v 2 :extra true}]} [{:path [:l 0 :v] :rendered 1 :live 2}]]
+           ["an empty map matches an absent one" {:a {}} {} []]
+           ["a nil matches an absent one" {:a nil} {} []]
+           ["a map where a value is live" {:a {:b 1}} {:a "x"} [{:path [:a] :rendered {:b 1} :live "x"}]]]]
+    (testing label
+      (is (= => (drift/differences rendered live))))))
+
+(deftest compare-object-never-counts-an-uncompared-object-as-matching
+  (let [doc {:apiVersion "example.com/v1" :kind "Widget" :metadata {:name "w"}}
+        ref {:type "widget.example.com" :namespace "apps" :name "w"}]
+    (is (= :unchecked (:state (drift/compare-object doc (result/absent ref {:unserved true})))))
+    (is (= :missing (:state (drift/compare-object doc (result/absent ref)))))
+    (is (= :unread (:state (drift/compare-object doc (result/unread ref "i/o timeout")))))
+    (is (= :matches (:state (drift/compare-object doc (result/present ref {:object (assoc doc :status {})}))))))
+  (doseq [[label states =>] [["all match" [:matches :matches] :matches]
+                             ["one differs" [:matches :differs] :differs]
+                             ["one missing" [:missing :matches] :differs]
+                             ["one unread" [:matches :differs :unread] :not-compared]
+                             ["one unchecked" [:matches :unchecked] :not-compared]
+                             ["nothing compared" [] :not-compared]]]
+    (testing label
+      (is (= => (drift/verdict (mapv #(hash-map :state %) states)))))))
+
+(deftest a-secrets-string-data-is-compared-as-the-data-it-becomes
+  (is (= [] (drift/differences (drift/rendered-object {:apiVersion "v1" :kind "Secret" :stringData {:token "s3cret"}})
+                               {:apiVersion "v1" :kind "Secret" :data {:token "czNjcmV0"}}))))

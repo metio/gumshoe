@@ -36,7 +36,8 @@ about Flux, in one place, registered through a single `plugin/provide!` in
 - **Books** - `runbooks/gitops.clj` (the gitops scan), `runbooks/flux/reconcile.clj`,
   `runbooks/flux/reset.clj` (clears a parked release's failure counters — the
   counters are what `reconcile` alone leaves in place), `runbooks/flux/drift.clj`
-  (diffs the stored manifest against live, field by field), and
+  (compares every object of the stored manifest with its live object over the
+  fields the manifest sets, and fails when an object could not be read or compared),
   `runbooks/flux/suspend.clj` / `runbooks/flux/resume.clj` (set `spec.suspend` on a
   HelmRelease, Kustomization, GitRepository or OCIRepository; resuming also
   requests a reconcile), and `runbooks/flux/clear_helm_storage.clj` (clears a
