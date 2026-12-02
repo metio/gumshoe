@@ -1336,6 +1336,18 @@ mostly data:
   and matches. An object whose read did not answer, or whose kind the cluster
   does not serve, is named as NOT compared and the run fails. A Secret's
   values are never printed;
+- a field whose rendered value never changed between revisions is never in
+  Helm's upgrade patch, so a live value the previous deployment system wrote
+  stays (an adopted ListenerSet's `https-0`, a route's old `sectionName`).
+  `tools/flux/runbooks/flux/reapply.clj --namespace <ns> --name <name>`
+  replaces each live object that differs from what the release rendered with
+  one `kubectl replace` of the rendered object, keeping the live identity,
+  `resourceVersion`, owner references, finalizers and Helm's labels and
+  annotations. It is destructive. It names each object and its differing
+  fields in the confirmation, refuses when the manifest or an object could
+  not be read or compared, when a rendered object is not live, or when you
+  may not `update` an object, skips a release whose objects all match, and
+  post-checks that every object matches;
 - a route that reports `Accepted=False`/`NoMatchingParent` on a ListenerSet
   names a section no listener carries, often because an adopted ListenerSet
   kept numbered listeners (`https-0`) while the chart's routes ask for
