@@ -16,7 +16,13 @@
    fields the manifest sets (gumshoe.tools.flux-drift). The book says the live
    objects match only when every one of them was read and matches; an object
    it could not read or compare is named, and the run fails instead of
-   reporting no differences."
+   reporting no differences.
+
+   Drifted=False is not read as \"nothing drifted\" on its own. A release
+   whose dry-run fails reports Ready=False with reason StateError (\"unable
+   to determine cluster state\") and Drifted=False at the same time:
+   helm-controller compared nothing. Such a release is named with Ready's
+   message, and the run never ends in no differences for it."
   (:require [clojure.string :as str]
             [gumshoe.conditions :as conditions]
             [gumshoe.kubectl :as kubectl]
@@ -48,16 +54,31 @@
   [release]
   (conditions/holds? release "Drifted"))
 
-(defn drifted-first
-  "Releases reporting Drifted first, so the interesting ones head the picker."
-  [context]
-  (let [releases (kubectl/items-of (kubectl/get-all context flux/helmrelease-type))]
-    (mapv kubectl/namespace-name-of
-          (concat (filter drifted? releases) (remove drifted? releases)))))
-
-(defn drift-message
+(defn drift-state
+  "Pure: what the release's conditions say about its drift, as
+   {:state :drifted|:undetermined|:not-drifted :message <the condition's
+   message>}. Ready=False with reason StateError means helm-controller
+   could not determine the cluster state, so Drifted says nothing then,
+   whatever its status."
   [release]
-  (:message (conditions/condition release "Drifted")))
+  (let [ready (conditions/condition release "Ready")]
+    (cond
+      (and (= "False" (:status ready)) (= "StateError" (:reason ready)))
+      {:state :undetermined :message (:message ready)}
+
+      (drifted? release)
+      {:state :drifted :message (:message (conditions/condition release "Drifted"))}
+
+      :else {:state :not-drifted})))
+
+(defn drifted-first
+  "Releases reporting Drifted first, then those whose cluster state could
+   not be determined, so the interesting ones head the picker."
+  [context]
+  (let [releases (kubectl/items-of (kubectl/get-all context flux/helmrelease-type))
+        rank {:drifted 0 :undetermined 1 :not-drifted 2}]
+    (mapv kubectl/namespace-name-of
+          (sort-by #(rank (:state (drift-state %))) releases))))
 
 (def ^:private reading
   ["a field only one side writes is drift: force a re-apply with"
@@ -85,39 +106,47 @@
   "Prints the objects that do not match and the verdict over compared, as
    gumshoe.tools.flux-drift judges them. True when the comparison finished,
    whether or not something differs; false when an object was not
-   compared."
-  [compared]
-  (doseq [line (drift/lines compared)]
-    (stdout/err-println line))
-  (case (drift/verdict compared)
-    :matches
-    (do (stdout/ok (format "no differences: each of the %d objects the release applied matches what is live"
-                           (count compared)))
-        true)
+   compared, or when every object matches but state-error, Ready's message
+   for a release whose cluster state helm-controller could not determine,
+   is given."
+  ([compared] (report-comparison compared nil))
+  ([compared state-error]
+   (doseq [line (drift/lines compared)]
+     (stdout/err-println line))
+   (case (drift/verdict compared)
+     :matches
+     (if state-error
+       (do (stdout/error (format "each of the %d objects matches the stored manifest, but helm-controller could not determine the release's cluster state, so this is not a verdict on the release: %s"
+                                 (count compared) state-error))
+           false)
+       (do (stdout/ok (format "no differences: each of the %d objects the release applied matches what is live"
+                              (count compared)))
+           true))
 
-    :differs
-    (do (stdout/print-section-marker)
-        (doseq [line reading] (stdout/ok line))
-        true)
+     :differs
+     (do (stdout/print-section-marker)
+         (doseq [line reading] (stdout/ok line))
+         true)
 
-    :not-compared
-    (let [missed (filter #(#{:unread :unchecked} (:state %)) compared)]
-      (stdout/error (if (empty? compared)
-                      "the manifest holds no object to compare"
-                      (format "%d of the %d objects were NOT compared, so this is not a verdict on the release - read the lines above"
-                              (count missed) (count compared))))
-      false)))
+     :not-compared
+     (let [missed (filter #(#{:unread :unchecked} (:state %)) compared)]
+       (stdout/error (if (empty? compared)
+                       "the manifest holds no object to compare"
+                       (format "%d of the %d objects were NOT compared, so this is not a verdict on the release - read the lines above"
+                               (count missed) (count compared))))
+       false))))
 
 (defn report-diff
   "Shows kubectl diff's patch, then compares every object of manifest with
    its live object in namespace and reports the verdict (report-comparison).
    A manifest that does not parse is not compared."
-  [context namespace manifest]
-  (let [{:keys [documents problem]} (retire/manifest-documents manifest)]
-    (if problem
-      (do (stdout/error (str "could not compare the release: " problem)) false)
-      (do (show-diff context namespace manifest)
-          (report-comparison (drift/compare-release context namespace documents))))))
+  ([context namespace manifest] (report-diff context namespace manifest nil))
+  ([context namespace manifest state-error]
+   (let [{:keys [documents problem]} (retire/manifest-documents manifest)]
+     (if problem
+       (do (stdout/error (str "could not compare the release: " problem)) false)
+       (do (show-diff context namespace manifest)
+           (report-comparison (drift/compare-release context namespace documents) state-error))))))
 
 (defn read-release
   "{:release <the HelmRelease>} or {:unread <why>}: the HelmRelease read
@@ -164,16 +193,20 @@
       ;; while Helm's records stay in the storage namespace
       (let [helm-name (flux/release-name release)
             storage (flux/storage-namespace release)
-            objects (flux/release-namespace release)]
+            objects (flux/release-namespace release)
+            {:keys [state message]} (drift-state release)
+            state-error (when (= :undetermined state) (or message "Ready=False (StateError)"))]
         (stdout/print-section-marker)
-        (if-let [message (drift-message release)]
-          (stdout/ok (format "%s reports drift:%n%s" target message))
+        (case state
+          :undetermined (stdout/warn (format "%s could not determine its cluster state, so its Drifted condition says nothing - diffing anyway:%n%s"
+                                             target state-error))
+          :drifted (stdout/ok (format "%s reports drift:%n%s" target message))
           (stdout/ok (format "%s reports no drift - diffing anyway" target)))
         (stdout/print-section-marker)
         (let [{:keys [manifest unread]} (read-manifest context storage helm-name)]
           (if unread
             (do (stdout/error unread) false)
-            (report-diff context objects manifest)))))))
+            (report-diff context objects manifest state-error)))))))
 
 (defn- show-drift
   [opts _ctx]
