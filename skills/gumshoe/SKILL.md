@@ -1342,6 +1342,15 @@ mostly data:
   and matches. An object whose read did not answer, or whose kind the cluster
   does not serve, is named as NOT compared and the run fails. A Secret's
   values are never printed;
+- the gateway scan's `httproutes` detective judges a route only by the
+  `status.parents` entries whose `parentRef` its `spec.parentRefs` still
+  declares (`gumshoe.detectives.gateway/declared-parents`, which fills in a
+  ref's default group, kind and namespace before comparing). The controller
+  keeps the entry of a parentRef the spec has dropped and leaves it
+  `Accepted=False` for good, so that entry raises no finding on its own. Each
+  declared parent that refuses the route is a critical finding naming it as
+  `<name>/<section>`, even when another declared parent accepts, and a route
+  no declared parent reports on is a warning;
 - a route that reports `Accepted=False`/`NoMatchingParent` on a ListenerSet
   names a section no listener carries, often because an adopted ListenerSet
   kept numbered listeners (`https-0`) while the chart's routes ask for
