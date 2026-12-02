@@ -33,12 +33,15 @@
 (deftest httproute-detective-test
   (let [evidence {gateway/httproute-type
                   {:items [{:metadata {:namespace "moodle" :name "web"}
-                            :status {:parents [{:parentRef {:name "main"}
+                            :spec {:parentRefs [{:name "main"}]}
+                            :status {:parents [{:parentRef {:group "gateway.networking.k8s.io" :kind "Gateway" :name "main"}
                                                 :conditions [{:type "Accepted" :status "False"
                                                               :reason "NoMatchingListenerHostname"}]}]}}
                            {:metadata {:namespace "orphan" :name "lost"}
+                            :spec {:parentRefs [{:name "main"}]}
                             :status {:parents []}}
                            {:metadata {:namespace "fine" :name "ok"}
+                            :spec {:parentRefs [{:name "main"}]}
                             :status {:parents [{:parentRef {:name "main"}
                                                 :conditions [{:type "Accepted" :status "True"}]}]}}]}}
         findings (gateway/detect-httproute-problems evidence)]
@@ -46,11 +49,74 @@
              "HTTPRoute is not accepted by any Gateway or ListenerSet"}
            (summaries findings)))))
 
+(defn- listenerset-ref [section]
+  {:group "gateway.networking.k8s.io" :kind "ListenerSet" :name "hedgedoc" :sectionName section})
+
+(defn- route-parent [section accepted? reason]
+  {:parentRef (listenerset-ref section)
+   :conditions [{:type "Accepted" :status (if accepted? "True" "False") :reason reason}
+                {:type "ResolvedRefs" :status "True" :reason "ResolvedRefs"}]})
+
+(defn- hedgedoc-route
+  "HTTPRoute/hedgedoc as read on kube.bastelgenosse.de on 2026-12-02 (request
+   22ee2eda): the spec declares hedgedoc/https, and status still carries the
+   https-0 entry of a spec that has since dropped it."
+  [declared parents]
+  {:metadata {:namespace "bastelgenosse-hedgedoc-migration-oidc" :name "hedgedoc"}
+   :spec {:parentRefs (mapv (fn [section] {:group "gateway.networking.k8s.io" :kind "ListenerSet"
+                                           :name "hedgedoc" :sectionName section})
+                            declared)}
+   :status {:parents parents}})
+
+(defn- route-findings [& routes]
+  (gateway/detect-httproute-problems {gateway/httproute-type {:items (vec routes)}}))
+
+(deftest a-route-is-judged-by-the-parents-its-spec-declares
+  (testing "a stale entry for a dropped parentRef raises no finding while the declared parent accepts"
+    (is (empty? (route-findings
+                 (hedgedoc-route ["https"] [(route-parent "https-0" false "NoMatchingParent")
+                                            (route-parent "https" true "Accepted")])))))
+  (testing "a stale entry alone, with no entry for the declared parent, reads as accepted by nobody"
+    (is (= [[:warning "HTTPRoute is not accepted by any Gateway or ListenerSet"]]
+           (map (juxt :severity :summary)
+                (route-findings (hedgedoc-route ["https"] [(route-parent "https-0" false "NoMatchingParent")]))))))
+  (testing "a route every declared parent accepts is clean"
+    (is (empty? (route-findings (hedgedoc-route ["https" "http"] [(route-parent "https" true "Accepted")
+                                                                   (route-parent "http" true "Accepted")])))))
+  (testing "a declared parent that refuses still reports, naming that parent, beside the stale entry"
+    (is (= [[:critical "HTTPRoute is not Accepted by hedgedoc/https (NoMatchingParent)"]]
+           (map (juxt :severity :summary)
+                (route-findings (hedgedoc-route ["https"] [(route-parent "https-0" false "NoMatchingParent")
+                                                           (route-parent "https" false "NoMatchingParent")]))))))
+  (testing "one refused parent of several declared ones reports, though the other accepts"
+    (is (= [[:critical "HTTPRoute is not Accepted by hedgedoc/http (NotAllowedByListeners)"]]
+           (map (juxt :severity :summary)
+                (route-findings (hedgedoc-route ["https" "http"] [(route-parent "https" true "Accepted")
+                                                                   (route-parent "http" false "NotAllowedByListeners")])))))))
+
+(deftest declared-parents-fills-in-the-defaults-of-a-parent-ref
+  (let [route (fn [spec-ref status-ref]
+                {:metadata {:namespace "shop" :name "web"}
+                 :spec {:parentRefs [spec-ref]}
+                 :status {:parents [{:parentRef status-ref :conditions []}]}})]
+    (is (= 1 (count (gateway/declared-parents
+                     (route {:name "main"}
+                            {:group "gateway.networking.k8s.io" :kind "Gateway" :namespace "shop" :name "main"})))))
+    (testing "another namespace, section, port or kind is another parent"
+      (is (empty? (gateway/declared-parents (route {:name "main"} {:name "main" :namespace "traffic"}))))
+      (is (empty? (gateway/declared-parents (route {:name "main" :sectionName "https"} {:name "main" :sectionName "http"}))))
+      (is (empty? (gateway/declared-parents (route {:name "main" :port 443} {:name "main"}))))
+      (is (empty? (gateway/declared-parents (route {:kind "ListenerSet" :name "main"} {:name "main"})))))
+    (testing "the core group is the empty string and does not take the default"
+      (is (empty? (gateway/declared-parents (route {:group "" :kind "Service" :name "main"}
+                                                   {:kind "Service" :name "main"})))))))
+
 (deftest a-route-missing-its-listener-set-section-names-the-rename-book
   (let [finding (fn [parent-ref reason]
                   (first (gateway/detect-httproute-problems
                           {gateway/httproute-type
                            {:items [{:metadata {:namespace "shop" :name "web"}
+                                     :spec {:parentRefs [parent-ref]}
                                      :status {:parents [{:parentRef parent-ref
                                                          :conditions [{:type "Accepted" :status "False"
                                                                        :reason reason :message "no matching parent"}]}]}}]}})))]

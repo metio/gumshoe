@@ -152,27 +152,64 @@
                    (:kind parent-ref) (:name parent-ref) (:sectionName parent-ref) rename-listeners-book))
       (:message condition))))
 
+(def ^:private parent-ref-defaults
+  "The values a ParentReference takes for a field it leaves out."
+  {:group "gateway.networking.k8s.io" :kind "Gateway"})
+
+(defn- parent-ref-key
+  "A parentRef of a route in route-namespace with its defaults filled in, so a
+   ref the spec writes short and the ref the controller echoes in status
+   compare equal. The core group is the empty string, which a ref may name,
+   so only an absent group takes the default."
+  [route-namespace parent-ref]
+  {:group (if (some? (:group parent-ref)) (:group parent-ref) (:group parent-ref-defaults))
+   :kind (or (:kind parent-ref) (:kind parent-ref-defaults))
+   :namespace (or (:namespace parent-ref) route-namespace)
+   :name (:name parent-ref)
+   :sectionName (:sectionName parent-ref)
+   :port (:port parent-ref)})
+
+(defn declared-parents
+  "The status.parents entries of route whose parentRef its spec.parentRefs
+   still declares. The controller keeps a status entry for a parentRef the
+   spec has dropped and leaves it Accepted=False for good, so an entry outside
+   this set says nothing about how the route serves now."
+  [route]
+  (let [route-namespace (kubectl/namespace-of route)
+        declared (into #{} (map #(parent-ref-key route-namespace %))
+                       (-> route :spec :parentRefs))]
+    (filter #(contains? declared (parent-ref-key route-namespace (:parentRef %)))
+            (-> route :status :parents))))
+
+(defn- parent-label
+  [parent-ref]
+  (cond-> (str (:name parent-ref))
+    (:sectionName parent-ref) (str "/" (:sectionName parent-ref))))
+
 (defn detect-httproute-problems
+  "A finding for every condition a declared parent refuses, and a warning for a
+   route no declared parent reports on. Every declared parent counts: a host
+   routed through two parents loses half its traffic when one refuses it."
   [evidence]
   (let [routes (kubectl/items-of (get evidence httproute-type))]
     (concat
      (for [route routes
-           parent (-> route :status :parents)
+           parent (declared-parents route)
            condition (false-conditions (:conditions parent)
                                        #{"Accepted" "ResolvedRefs"})]
        {:severity :critical
         :component (kubectl/namespace-name-of route)
         :summary (format "HTTPRoute is not %s by %s (%s)"
                          (:type condition)
-                         (-> parent :parentRef :name)
+                         (parent-label (:parentRef parent))
                          (or (:reason condition) "unknown"))
         :hint (route-hint parent condition)})
      (for [route routes
-           :when (empty? (-> route :status :parents))]
+           :when (empty? (declared-parents route))]
        {:severity :warning
         :component (kubectl/namespace-name-of route)
         :summary "HTTPRoute is not accepted by any Gateway or ListenerSet"
-        :hint "its parentRefs point nowhere that accepts it - the route serves no traffic"}))))
+        :hint "no parentRef its spec declares reports on it - the route serves no traffic"}))))
 
 (def detectives
   [{:name "gateways"
@@ -186,6 +223,6 @@
     :consults listenerset-types
     :detect detect-listenerset-problems}
    {:name "httproutes"
-    :description "HTTPRoutes that no Gateway or ListenerSet accepts"
+    :description "HTTPRoutes a parent their spec declares does not accept"
     :requires [httproute-type]
     :detect detect-httproute-problems}])
