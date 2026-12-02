@@ -1327,6 +1327,15 @@ mostly data:
   `:after-workloads`, `:after-volumes`, `:after-uninstall` or
   `:after-storage`, or composes `suspension-refusal`, the `uninstall`
   fragment and the flux-storage fragments itself;
+- `tools/flux/runbooks/flux/drift.clj --namespace <ns> --name <name>`
+  compares every object of the manifest Helm stored for a HelmRelease with
+  its live object over the fields the manifest sets
+  (`gumshoe.tools.flux-drift`), and shows `kubectl diff`'s patch beside it.
+  It names each object that differs with its fields, and each rendered object
+  that is not live. It says `no differences` only when every object was read
+  and matches. An object whose read did not answer, or whose kind the cluster
+  does not serve, is named as NOT compared and the run fails. A Secret's
+  values are never printed;
 - a route that reports `Accepted=False`/`NoMatchingParent` on a ListenerSet
   names a section no listener carries, often because an adopted ListenerSet
   kept numbered listeners (`https-0`) while the chart's routes ask for
