@@ -27,7 +27,17 @@
    not exist: build it on object-holds?, which is false for nil. Only a
    check whose success is an absence - something deleted, nothing left -
    holds on NotFound, and it says so with :verifies-absence? true.
-   fail-closed-findings tests a set of checks against both rules."
+   fail-closed-findings tests a set of checks against both rules.
+
+   A check about every member of a set declares the set instead of folding
+   it into its :check: :over, a collection or a function returning one,
+   and :each, a function judging one member. Over members it holds when
+   :each holds for every one. Over no member it proves nothing, so it never
+   counts as held: a run reports it as unconfirmed, \"nothing to verify\",
+   and a change is never judged done on it. A function :over is read again
+   on every attempt, so a set that is empty only until the change lands is
+   waited for; a collection :over cannot change, so an empty one is judged
+   at once."
   (:require [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.outcome :as outcome]
@@ -45,6 +55,41 @@
   {:now (fn [] (System/currentTimeMillis))
    :sleep (fn [ms] (Thread/sleep (long ms)))})
 
+(def vacuous
+  "What check-of's function returns when the set a quantified check
+   declares is empty."
+  ::vacuous)
+
+(defn quantified?
+  "Whether post-check c declares the set it judges, :over with :each."
+  [c]
+  (contains? c :over))
+
+(defn well-formed?
+  "Whether post-check c has a :description string and either a :check
+   function or, quantified, an :over that is a collection, nil or a
+   function together with an :each it can call on a member (a function,
+   a keyword, a set) and no :check."
+  [{:keys [description check over each] :as c}]
+  (and (map? c)
+       (string? description)
+       (if (quantified? c)
+         (and (not (contains? c :check)) (ifn? each) (or (fn? over) (coll? over) (nil? over)))
+         (fn? check))))
+
+(defn check-of
+  "The function that judges post-check c once: its :check, or for a
+   quantified check one that returns `vacuous` when :over is empty and
+   otherwise whether :each holds for every member."
+  [{:keys [check over each] :as c}]
+  (if (quantified? c)
+    (fn []
+      (let [members (if (fn? over) (over) over)]
+        (if (empty? members)
+          vacuous
+          (every? #(boolean (each %)) members))))
+    check))
+
 (defn object-holds?
   "Whether object exists and (holds? object) is true. A post-check about the
    state of an object judges it through here, so that an object no read
@@ -55,9 +100,12 @@
 
 (defn attempt
   "One run of check as eventually runs it, with strict reads: true when it
-   held, the message of a read that did not answer, or false."
+   held, :vacuous when it quantified over an empty set, the message of a
+   read that did not answer, or false. Only true is a check that held."
   [check]
-  (try (binding [kubectl/*strict-reads* true] (boolean (check)))
+  (try (binding [kubectl/*strict-reads* true]
+         (let [result (check)]
+           (if (= vacuous result) :vacuous (boolean result))))
        (catch clojure.lang.ExceptionInfo e
          (if (result/unread-exception? e) (ex-message e) false))
        (catch Exception _ false)))
@@ -99,13 +147,25 @@
   [outcome text]
   (if (progress/in-step?) (stdout/note text) (stdout/line outcome text)))
 
+(defn- nothing-to-verify!
+  "Records and prints a check that quantified over an empty set: it proved
+   nothing, so the run may not claim it verified. Returns true, as a :soft?
+   check that ran out of time does, with a caveat."
+  [description]
+  (verdict! :finding (str "nothing to verify: " description " - the set it checks is empty"))
+  (outcome/unconfirmed! (str "nothing to verify: " description))
+  (progress/caveat!)
+  true)
+
 (defn- judge
   "eventually's wait for one post-check, printing as it goes."
-  [{:keys [description check timeout interval soft? watch abort detail] :or {timeout 60 interval 5}}]
-  (if-not (and (string? description) (fn? check))
-    (do (verdict! :failure "refusing a malformed post-check: it needs a :description string and a :check function")
+  [{:keys [description over timeout interval soft? watch abort detail] :or {timeout 60 interval 5} :as config}]
+  (if-not (well-formed? config)
+    (do (verdict! :failure "refusing a malformed post-check: it needs a :description string and a :check function, or an :over and an :each function")
         false)
-    (let [{:keys [now sleep]} *clock*
+    (let [check (check-of config)
+          empty-fails? (= :fails (::empty config))
+          {:keys [now sleep]} *clock*
           start (now)
           deadline (+ start (* 1000 timeout))
           interval-ms (* 1000 (max interval 1))]
@@ -115,7 +175,9 @@
              ;; signals that show up after the change are surfaced.
              seen (if watch (try (set (watch)) (catch Exception _ #{})) #{})]
         (let [result (bounded-attempt check (max interval-ms (- deadline (now))))
-              unread (when (string? result) (str " - the last read did not answer: " result))
+              unread (cond
+                       (string? result) (str " - the last read did not answer: " result)
+                       (= :vacuous result) " - the set it checks is empty, so there is nothing to verify")
               reason (when-not (true? result) (abort-reason abort))
               at (now)]
           (cond
@@ -127,6 +189,11 @@
             reason
             (do (verdict! :failure (format "NOT verified: %s - %s" description reason))
                 false)
+
+            ;; a set that cannot change is judged at once; one read again
+            ;; on every attempt may still fill until the window ends
+            (and (= :vacuous result) (not empty-fails?) (or (not (fn? over)) (>= at deadline)))
+            (nothing-to-verify! description)
 
             (>= at deadline)
             (if soft?
@@ -175,6 +242,11 @@
    :detail (fn [] -> text or nil) says how the state the check judged last
    stood; it is printed when the check times out, so a check that never
    held names what it last saw instead of only what it waited for.
+
+   A quantified check (:over and :each) over an empty set proves nothing:
+   it is recorded with outcome/unconfirmed! as \"nothing to verify\" and
+   returns true with a caveat, as a timed-out :soft? check does, unless it
+   carries ::empty :fails, which waits out its window and fails instead.
 
    A warning a read of the check wrote - a deprecation notice, say - is shown
    once under the check, however many attempts read it: inside a task list
@@ -259,7 +331,8 @@
    a command through gumshoe.shell, so nothing is reached; a check
    that talks to a host by other means is outside what this can judge."
   [post-checks]
-  (vec (for [{:keys [description check verifies-absence?]} post-checks
+  (vec (for [{:keys [description verifies-absence?] :as post-check} post-checks
+             :let [check (check-of post-check)]
              [answer respond] [[:unanswered (constantly unanswered)] [:absent answered-absent]]
              :when (not (and (= :absent answer) verifies-absence?))
              :when (true? (shell/with-runner (commands/answering (fn [& argv] (respond (vec argv))))

@@ -138,6 +138,7 @@
                    [gumshoe.playbook-done-test]
                    [gumshoe.playbook-prejudge-test]
                    [gumshoe.playbook-wait-test]
+                   [gumshoe.verify-quantified-test]
                    [gumshoe.mutation-reads-test]
                    [gumshoe.read-cache-test]
                    [gumshoe.concurrent-test]
@@ -476,6 +477,7 @@
                                                          'gumshoe.playbook-done-test
                                                          'gumshoe.playbook-prejudge-test
                                                          'gumshoe.playbook-wait-test
+                                                         'gumshoe.verify-quantified-test
                                                          'gumshoe.mutation-reads-test
                                                          'gumshoe.read-cache-test
                                                          'gumshoe.concurrent-test

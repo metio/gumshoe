@@ -404,7 +404,8 @@ and current list.
    only one that promises its post-checks held (with `; skipped as already
    done: …` naming the steps it found done), `DONE - applied, NOT confirmed
    (best effort): <check>` exits 0 but names a `:soft?` post-check that ran
-   out its time without holding, or an outcome nothing records (cnpg
+   out its time without holding, a check named `nothing to verify: …` whose
+   set of subjects was empty, or an outcome nothing records (cnpg
    `reload`: CloudNativePG writes nothing when it acts on one), so confirm
    that by hand, `DONE - already done, nothing
    was changed - skipped: …` changed nothing because every change was
@@ -629,7 +630,12 @@ mostly data:
   system records nowhere is declared with `(verify/unobservable "<what>"
   "<why>")` beside the checks that can be observed: a `:soft?` check that
   never holds, so the banner says NOT confirmed instead of a check passing
-  on the change's own write. Reads over SSH, among them
+  on the change's own write. A check about every member of a set declares the
+  set, `{:description "…" :over coll-or-thunk :each pred}`, never `(every?
+  pred planned)` inside its `:check`: over an empty set it is recorded as
+  `nothing to verify` (unconfirmed), `judge-done` does not count it as
+  holding, and a wait step fails on it, so an empty plan can never pass as
+  verified or done. Reads over SSH, among them
   every `gumshoe.ceph` read, ignore the binding, so a check built on them
   still has to tell a failed read from an empty one itself
   (`ceph/ceph-json-result` returns `{:ok? :doc}` for that, and
