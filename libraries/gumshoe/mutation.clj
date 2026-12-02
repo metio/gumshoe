@@ -870,7 +870,8 @@
    :done function with the context; `checks` are the post-checks its
    :verify returned for that context, or nil without a :verify; `attempt`
    runs one check as gumshoe.verify/attempt does: true when it held, the
-   message of a read that did not answer, else false.
+   message of a read that did not answer, :vacuous when it quantified over
+   an empty set, else false.
 
    Returns {:done? true :held [<description> ..]}, {:done? false} or
    {:unread <why>}. The function runs first; a false verdict ends the
@@ -878,7 +879,9 @@
    :done true and no post-check there is nothing to judge, so it is not
    done. A read the function makes that did not answer is {:unread}, and
    so is a check whose read did not answer: a change is never done on a
-   read that did not answer."
+   read that did not answer. A check over an empty set (gumshoe.verify's
+   :over and :each) proved nothing, so it does not hold, and a change whose
+   post-checks all quantify over nothing is not done."
   [done checks attempt]
   (if-not done
     {:done? false}
@@ -893,7 +896,7 @@
         :else (loop [[check & more] checks held []]
                 (if-not check
                   {:done? true :held held}
-                  (let [result (attempt (:check check))]
+                  (let [result (attempt (verify/check-of check))]
                     (cond
                       (true? result) (recur more (conj held (:description check)))
                       (string? result) {:unread result}

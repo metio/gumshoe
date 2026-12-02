@@ -261,6 +261,13 @@ Every book behaves the same way:
   converges on a pod restart or a background compaction (a filesystem resize, a
   TSDB tombstone cleanup) - where a timeout is a clear caveat, not a red
   failure, because the operation itself already succeeded.
+- A post-check about every member of a set declares the set: `{:description
+  "…" :over <collection or (fn [] collection)> :each (fn [member] bool)}`. It
+  holds when `:each` holds for every member. Over an empty set it proves
+  nothing, so the run reports `nothing to verify: …` and its banner says `NOT
+  confirmed` rather than `verified`, and a change declaring `:done` is never
+  skipped on it. A function `:over` is read again on every attempt, so a set
+  that fills while the post-check waits is judged once it has members.
 - **The wait is spent watching.** While a post-check polls, it quietly watches
   the infrastructure react - Warning events in the namespace, a PVC's resize
   conditions - and surfaces anything that looks wrong the moment it appears

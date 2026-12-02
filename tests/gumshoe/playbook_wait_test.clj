@@ -308,3 +308,18 @@
         done-purge (assoc (purge world) :done (fn [_] true))
         {:keys [out]} (run world [(wait-for "w" #(vector (installed world 1))) done-purge] :dry-run? true)]
     (is (not (str/includes? out "skipped, already done")) out)))
+
+(deftest a-wait-over-a-set-that-stays-empty-fails
+  (let [world (atom {})
+        empty-set {:description "every route is Accepted" :timeout 10 :interval 5 :over [] :each some?}
+        {:keys [result applied record out]} (run world [(commit world) (wait-for "w" #(vector empty-set)) (purge world)])]
+    (is (false? result) out)
+    (is (= ["commit"] applied) "nothing after the wait ran")
+    (is (nil? (:unconfirmed record)) "a wait does not go on over nothing to verify")
+    (is (str/includes? out "NOT verified within 10s: every route is Accepted - the set it checks is empty") out))
+  (testing "control: members that hold let the run go on"
+    (let [world (atom {:installed? true})
+          held {:description "every route is Accepted" :over [1] :each some?}
+          {:keys [result applied]} (run world [(commit world) (wait-for "w" #(vector held)) (purge world)])]
+      (is (true? result))
+      (is (= ["commit" "purge"] applied)))))

@@ -446,3 +446,51 @@
         (let [{:keys [out asked]} (run side objects)]
           (is (= skipped? (str/includes? out "skipped, already done")) out)
           (is (= (if skipped? 0 1) asked) out))))))
+
+;; --- a post-check over an empty set ---------------------------------------------------------
+
+(defn- over
+  "A quantified post-check named description over members, each judged by each."
+  [description members each]
+  {:description description :over members :each each})
+
+(deftest judge-done-never-counts-a-check-over-an-empty-set-as-holding
+  (doseq [[label done checks =>]
+          [[":done true over nothing is not done" true [(over "e" [] true?)] {:done? false}]
+           [":done true over a function returning nothing is not done" true [(over "e" (constantly nil) true?)] {:done? false}]
+           ["one check over nothing among holding ones is not done" true [(check "a" true) (over "e" [] true?)] {:done? false}]
+           ["a function that is done does not make an empty check hold" (constantly true) [(over "e" [] true?)] {:done? false}]
+           ["over members that all hold is done" true [(over "m" [1 2] pos?)] {:done? true :held ["m"]}]
+           ["over members one of which fails is not done" true [(over "m" [1 -2] pos?)] {:done? false}]
+           ["the :check shape is unchanged" true [(check "a" true)] {:done? true :held ["a"]}]]]
+    (testing label
+      (is (= => (mutation/judge-done done checks verify/attempt))))))
+
+(defn- vacuous-spec
+  "A :done true change whose only post-check quantifies over the CronJobs
+   ctx lists in `planned`."
+  [planned]
+  (assoc suspend-spec
+         :refusal (constantly nil)
+         :verify (fn [_] [{:description "every planned CronJob is suspended"
+                           :over planned :each (constantly true)}])))
+
+(deftest a-done-change-whose-post-checks-quantify-over-nothing-is-attempted-not-skipped
+  (let [{:keys [result asked ran record out]} (run (vacuous-spec []) [(cronjob true)])]
+    (is (true? result) out)
+    (is (= 1 asked) "it was not skipped, so the operator is asked")
+    (is (= 1 (count ran)) "and its effect ran")
+    (is (nil? (:skipped record)))
+    (is (= ["nothing to verify: every planned CronJob is suspended"] (:unconfirmed record)))
+    (is (str/includes? out "nothing to verify: every planned CronJob is suspended") out)
+    (let [{:keys [tone text]} (outcome/banner {:changes? true :outcome :ok} record)]
+      (is (= :neutral tone))
+      (is (str/ends-with? text ", NOT confirmed (best effort): nothing to verify: every planned CronJob is suspended") text)
+      (is (not (str/includes? text "verified")) "the banner never claims verification"))))
+
+(deftest a-done-change-whose-post-check-holds-over-members-is-still-skipped
+  (let [{:keys [result asked ran record]} (run (vacuous-spec ["batch/nightly"]) [(cronjob true)])]
+    (is (true? result))
+    (is (zero? asked))
+    (is (empty? ran))
+    (is (= ["suspend a CronJob"] (:skipped record)))))

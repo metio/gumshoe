@@ -21,8 +21,9 @@
    step runs them through gumshoe.verify/all. It asks nothing, announces
    nothing and changes nothing, so the one confirmation covers it like a
    check. It fails closed: a check whose read did not answer is not
-   verified, and a wait that names no check, or a :soft? check that would let
-   the run go on without the state, fails the step. It declares nothing but
+   verified, a check quantified over a set that stays empty fails when its
+   window ends, and a wait that names no check, or a :soft? check that would
+   let the run go on without the state, fails the step. It declares nothing but
    :wait beside :title, :prerequisites, :options and :recovery. A change after
    it is judged when reached, as after a pause that waits, and --dry-run says
    what it would wait for and polls nothing. A change
@@ -419,7 +420,9 @@
                                   [nil (str "the wait could not name its post-checks - " (ex-message e))]))]
       (if-let [why (or problem (wait-refusal checks))]
         (do (stdout/error why) false)
-        (verify/all checks)))))
+        ;; a check over an empty set proves nothing, and a wait goes on
+        ;; only once its state holds, so it fails instead of reporting it
+        (verify/all (mapv #(assoc % ::verify/empty :fails) checks))))))
 
 (defn- run-change!
   "Runs a change step through gumshoe.mutation, keeping the plan its :effect
