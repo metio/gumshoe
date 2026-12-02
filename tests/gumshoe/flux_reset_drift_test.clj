@@ -197,6 +197,90 @@
     (is (str/includes? printed "1 of the 3 objects were NOT compared") printed)
     (is (not (str/includes? printed "no differences")) printed)))
 
+;; --- flux/drift: a release whose cluster state could not be determined -----------
+
+(def ^:private state-error-message
+  "Could not determine release state: unable to determine cluster state: ListenerSet/apps/web dry-run failed (Invalid): spec.listeners: Invalid value: Combination of port, protocol and hostname must be unique for each listener")
+
+(def ^:private state-error-release
+  "Request d8d03630's reproduction (test-tenant-hedgedoc-migration-2 on
+   kube.bastelgenosse.de, 2026-12-02), renamed to apps/web: Ready=False
+   StateError and Drifted=False NoDriftDetected at the same time."
+  (helmrelease {:conditions [{:type "Ready" :status "False" :reason "StateError" :message state-error-message}
+                             {:type "Drifted" :status "False" :reason "NoDriftDetected"
+                              :message "No drift detected against the cluster state"}]}))
+
+(def ^:private listenerset-manifest
+  "The chart renders the listener https."
+  (str "---\napiVersion: gateway.networking.k8s.io/v1\nkind: ListenerSet\nmetadata:\n  name: web\n"
+       "spec:\n  parentRef:\n    name: main\n  listeners:\n  - name: https\n    port: 443\n    protocol: HTTPS\n"
+       "    hostname: web.example.org\n"))
+
+(defn- listenerset-live
+  "The live ListenerSet with its only listener named listener."
+  [listener]
+  {:apiVersion "gateway.networking.k8s.io/v1" :kind "ListenerSet"
+   :metadata {:namespace "apps" :name "web" :uid "u9"}
+   :spec {:parentRef {:name "main" :group "gateway.networking.k8s.io" :kind "Gateway"}
+          :listeners [{:name listener :port 443 :protocol "HTTPS" :hostname "web.example.org"}]}})
+
+(defn- listenerset-cluster
+  "Answers release as the HelmRelease, the ListenerSet manifest as Helm's,
+   and live as the ListenerSet."
+  [release live]
+  (fn [argv]
+    (cond
+      (helm? argv) {:exit 0 :out listenerset-manifest :err ""}
+      (some #{"helmreleases.helm.toolkit.fluxcd.io"} argv) {:exit 0 :out (json/write-string release) :err ""}
+      (= ["listenerset.gateway.networking.k8s.io" "web"] (get-key argv)) {:exit 0 :out (json/write-string live) :err ""}
+      :else {:exit 0 :out "" :err ""})))
+
+(deftest drift-names-the-listener-a-release-in-state-error-renamed
+  (let [{:keys [printed]} (drift (listenerset-cluster state-error-release (listenerset-live "https-0")))]
+    (is (str/includes? printed "apps/web could not determine its cluster state, so its Drifted condition says nothing") printed)
+    (is (str/includes? printed state-error-message) "Ready's message is quoted")
+    (is (str/includes? printed "spec.listeners[0].name: rendered \"https\", live \"https-0\"") printed)
+    (is (not (str/includes? printed "reports no drift")) printed)
+    (is (not (str/includes? printed "no differences")) printed)))
+
+(deftest drift-never-reports-a-release-in-state-error-as-matching
+  (testing "every object matches, but helm-controller compared nothing"
+    (let [{:keys [result printed]} (drift (listenerset-cluster state-error-release (listenerset-live "https")))]
+      (is (false? result))
+      (is (str/includes? printed "not a verdict on the release") printed)
+      (is (str/includes? printed state-error-message) printed)
+      (is (not (str/includes? printed "no differences")) printed)))
+  (testing "the positive control: a Ready release whose objects match reports no differences"
+    (let [{:keys [result printed]} (drift (listenerset-cluster (helmrelease {}) (listenerset-live "https")))]
+      (is (true? result) printed)
+      (is (str/includes? printed "reports no drift - diffing anyway") printed)
+      (is (str/includes? printed "no differences: each of the 1 objects") printed))))
+
+(defn- drift-book-var
+  [sym]
+  (binding [runbook/*loading* true]
+    (load-file "tools/flux/runbooks/flux/drift.clj"))
+  (requiring-resolve (symbol "runbooks.flux.drift" (name sym))))
+
+(deftest drift-state-reads-ready-before-drifted
+  (let [drift-state (drift-book-var 'drift-state)]
+    (is (= {:state :undetermined :message state-error-message} (drift-state state-error-release)))
+    (is (= :drifted (:state (drift-state (helmrelease {:conditions [{:type "Ready" :status "True" :reason "UpgradeSucceeded"}
+                                                                     {:type "Drifted" :status "True" :message "ConfigMap web changed"}]})))))
+    (is (= :not-drifted (:state (drift-state (helmrelease {})))))
+    (testing "another Ready=False reason leaves Drifted to speak"
+      (is (= :drifted (:state (drift-state (helmrelease {:conditions [{:type "Ready" :status "False" :reason "UpgradeFailed"}
+                                                                       {:type "Drifted" :status "True"}]}))))))))
+
+(deftest the-picker-lists-a-release-in-state-error-after-the-drifted-ones
+  (let [drifted-first (drift-book-var 'drifted-first)
+        named (fn [n release] (assoc-in release [:metadata :name] n))
+        releases [(named "calm" (helmrelease {}))
+                  (named "stuck" state-error-release)
+                  (named "moved" (helmrelease {:conditions [{:type "Ready" :status "True"} {:type "Drifted" :status "True"}]}))]]
+    (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string {:items releases}) :err ""}))
+      (is (= ["apps/moved" "apps/stuck" "apps/calm"] (drifted-first "ctx"))))))
+
 (deftest drift-never-shows-a-secrets-values
   (let [{:keys [printed]} (drift (cluster (assoc-in live [["secret" "web-token"] :data :token] "b3RoZXI=")))]
     (is (str/includes? printed "Secret web-token differs:") printed)

@@ -1340,7 +1340,13 @@ mostly data:
   It names each object that differs with its fields, and each rendered object
   that is not live. It says `no differences` only when every object was read
   and matches. An object whose read did not answer, or whose kind the cluster
-  does not serve, is named as NOT compared and the run fails. A Secret's
+  does not serve, is named as NOT compared and the run fails. It reads the
+  release's Ready condition before its Drifted one: a release in
+  `Ready=False`/`StateError` ("unable to determine cluster state", for
+  example a dry-run the API rejects) reports `Drifted=False` although
+  helm-controller compared nothing, so the book names it with Ready's
+  message, never says `no differences` for it, and fails when every object
+  matches; the picker lists such releases after the drifted ones. A Secret's
   values are never printed;
 - the gateway scan's `httproutes` detective judges a route only by the
   `status.parents` entries whose `parentRef` its `spec.parentRefs` still
