@@ -9,7 +9,14 @@
    side writes is drift to re-apply. A field two writers each set is a
    double-write to remove from one of them. A field the CRD defaults, which the
    chart has always set to the same value, is neither: Helm patches only what
-   changed between manifests, so an upgrade never corrects it."
+   changed between manifests, so an upgrade never corrects it.
+
+   kubectl diff shows the differences as a patch would; the verdict comes from
+   comparing every object of the manifest with its live object over the
+   fields the manifest sets (gumshoe.tools.flux-drift). The book says the live
+   objects match only when every one of them was read and matches; an object
+   it could not read or compare is named, and the run fails instead of
+   reporting no differences."
   (:require [clojure.string :as str]
             [gumshoe.conditions :as conditions]
             [gumshoe.kubectl :as kubectl]
@@ -18,7 +25,9 @@
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]
-            [gumshoe.tools.flux :as flux]))
+            [gumshoe.tools.flux :as flux]
+            [gumshoe.tools.flux-drift :as drift]
+            [gumshoe.tools.flux-retire :as retire]))
 
 (def helmrelease-select
   "The HelmRelease to compare. Its candidates are defined below, so the
@@ -58,25 +67,57 @@
    "value never changed is never corrected by an upgrade - and an object deleted"
    "from the cluster is not recreated by one either."])
 
-(defn report-diff
-  "kubectl diff exits 1 when differences exist, which here is the answer rather
-   than a failure; only above 1 is an error."
+(defn show-diff
+  "Prints kubectl diff's patch of the manifest against the live objects.
+   kubectl diff exits 1 when differences exist, which is the answer rather
+   than a failure; above 1 it failed, which is said, since the verdict does
+   not rest on it."
   [context namespace manifest]
   (let [{:keys [out err exit]} (shell/execute-with-stdin
                                 manifest "kubectl" (str "--context=" context)
                                 "-n" namespace "diff" "-f" "-")]
     (when-not (str/blank? out) (println out))
-    (cond
-      (> exit 1)
-      (do (stdout/error (str "kubectl diff failed: " err)) false)
+    (when (> exit 1)
+      (stdout/warn (str "kubectl diff failed, so no patch is shown: "
+                        (or (not-empty (str/trim (str err))) (str "exit " exit)))))))
 
-      (zero? exit)
-      (do (stdout/ok "no differences: live matches what the release applied") true)
+(defn report-comparison
+  "Prints the objects that do not match and the verdict over compared, as
+   gumshoe.tools.flux-drift judges them. True when the comparison finished,
+   whether or not something differs; false when an object was not
+   compared."
+  [compared]
+  (doseq [line (drift/lines compared)]
+    (stdout/err-println line))
+  (case (drift/verdict compared)
+    :matches
+    (do (stdout/ok (format "no differences: each of the %d objects the release applied matches what is live"
+                           (count compared)))
+        true)
 
-      :else
-      (do (stdout/print-section-marker)
-          (doseq [line reading] (stdout/ok line))
-          true))))
+    :differs
+    (do (stdout/print-section-marker)
+        (doseq [line reading] (stdout/ok line))
+        true)
+
+    :not-compared
+    (let [missed (filter #(#{:unread :unchecked} (:state %)) compared)]
+      (stdout/error (if (empty? compared)
+                      "the manifest holds no object to compare"
+                      (format "%d of the %d objects were NOT compared, so this is not a verdict on the release - read the lines above"
+                              (count missed) (count compared))))
+      false)))
+
+(defn report-diff
+  "Shows kubectl diff's patch, then compares every object of manifest with
+   its live object in namespace and reports the verdict (report-comparison).
+   A manifest that does not parse is not compared."
+  [context namespace manifest]
+  (let [{:keys [documents problem]} (retire/manifest-documents manifest)]
+    (if problem
+      (do (stdout/error (str "could not compare the release: " problem)) false)
+      (do (show-diff context namespace manifest)
+          (report-comparison (drift/compare-release context namespace documents))))))
 
 (defn read-release
   "{:release <the HelmRelease>} or {:unread <why>}: the HelmRelease read

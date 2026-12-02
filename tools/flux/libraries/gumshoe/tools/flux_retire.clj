@@ -180,16 +180,13 @@
   (let [parts (str/split (str api-version) #"/")]
     (when (= 2 (count parts)) (first parts))))
 
-(defn manifest-claims
-  "Pure: the objects a rendered manifest claims, as {:claims [{:kind :group
-   :namespace :name}]} in the order they appear, each once, or {:problem
-   why}. :group is nil for the core group and :namespace nil where the
-   manifest names none (Helm puts a namespaced one in the release
-   namespace). The YAML is parsed with clj-yaml's alias and nesting limits
-   and at most max-release-bytes code points, unknown tags read as their
-   value. A document that is empty is skipped; one that names no kind and
-   name, and a List, are problems, because their objects could not be
-   checked for survival."
+(defn manifest-documents
+  "Pure: the objects of a rendered manifest, as {:documents [object ..]} in
+   the order they appear, or {:problem why}. The YAML is parsed with
+   clj-yaml's alias and nesting limits and at most max-release-bytes code
+   points, unknown tags read as their value. A document that is empty is
+   skipped; one that names no kind and name, and a List, are problems,
+   because their objects could not be read one by one."
   [manifest]
   (let [docs (try (vec (yaml/parse-string (str manifest)
                                           :load-all true
@@ -198,7 +195,7 @@
                   (catch Exception e {::unparsable (or (ex-message e) (.getName (class e)))}))]
     (if (map? docs)
       {:problem (str "the manifest is not YAML: " (::unparsable docs))}
-      (let [docs (remove nil? docs)
+      (let [docs (vec (remove nil? docs))
             bad (some (fn [doc]
                         (cond
                           (not (map? doc)) "a document of the manifest is not an object"
@@ -209,11 +206,28 @@
                       docs)]
         (if bad
           {:problem bad}
-          {:claims (vec (distinct (for [doc docs]
-                                    {:kind (:kind doc)
-                                     :group (group-of (:apiVersion doc))
-                                     :namespace (some-> (get-in doc [:metadata :namespace]) str not-empty)
-                                     :name (get-in doc [:metadata :name])})))})))))
+          {:documents docs})))))
+
+(defn document-claim
+  "Pure: the claim a document of the manifest makes, {:kind :group
+   :namespace :name}. :group is nil for the core group and :namespace nil
+   where the manifest names none (Helm puts a namespaced one in the release
+   namespace)."
+  [doc]
+  {:kind (:kind doc)
+   :group (group-of (:apiVersion doc))
+   :namespace (some-> (get-in doc [:metadata :namespace]) str not-empty)
+   :name (get-in doc [:metadata :name])})
+
+(defn manifest-claims
+  "Pure: the objects a rendered manifest claims, as {:claims [{:kind :group
+   :namespace :name}]} in the order they appear, each once, or {:problem
+   why}, as manifest-documents and document-claim read them."
+  [manifest]
+  (let [{:keys [documents problem]} (manifest-documents manifest)]
+    (if problem
+      {:problem problem}
+      {:claims (vec (distinct (map document-claim documents)))})))
 
 (defn describe-claim
   "A claimed object as the confirmation names it: \"<Kind> <namespace>/<name>\"."
@@ -488,10 +502,11 @@
       (str/blank? out) nil
       :else out)))
 
-(defn read-claim
-  "The reading of one claimed object, read now with its managedFields. A
-   claim without a namespace is read in release-namespace, and an answer
-   without one is taken as the cluster-scoped object it names."
+(defn read-claimed
+  "The gumshoe.reads result of one claimed object, read now with its
+   managedFields. A claim without a namespace is read in release-namespace,
+   and an answer without one is taken as the cluster-scoped object it
+   names."
   [context release-namespace {:keys [namespace name] :as claim}]
   (let [type (claim-type claim)
         ref {:type type :namespace (or namespace release-namespace) :name name}
@@ -501,7 +516,12 @@
         result (reads/classify-object ref raw unserved)
         cluster-scoped (when (and (nil? namespace) (reads/unread? result) (= 0 (:exit raw)))
                          (reads/classify-object (assoc ref :namespace nil) raw unserved))]
-    (reading (if (and cluster-scoped (reads/present? cluster-scoped)) cluster-scoped result))))
+    (if (and cluster-scoped (reads/present? cluster-scoped)) cluster-scoped result)))
+
+(defn read-claim
+  "The reading of one claimed object (see read-claimed and reading)."
+  [context release-namespace claim]
+  (reading (read-claimed context release-namespace claim)))
 
 (defn- now-seconds
   "The current time in seconds since the epoch."
