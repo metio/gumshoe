@@ -14,8 +14,8 @@
 ;; casebook's file at that path when there is one, else the dependency's. babashka
 ;; resolves the git dep once via tools.deps (needs a JVM - the gumshoe devShell
 ;; provides it) and caches it under ~/.gitlibs.
-{:deps {io.github.metio/gumshoe {:git/tag "2026.12.2035946"
-                                 :git/sha "ba883851c0396d8e859a91b568818e1b9d924e06"}}
+{:deps {io.github.metio/gumshoe {:git/tag "2026.12.2193900"
+                                 :git/sha "3dc1374d83bcb618520663c4252070b42b1e2386"}}
  :paths ["libraries" "runbooks" "playbooks" "firebooks"]
  :tasks {gumshoe {:doc "The one front door"
                   :requires ([gumshoe.main :as main])
