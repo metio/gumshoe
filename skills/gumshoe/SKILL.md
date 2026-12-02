@@ -377,7 +377,8 @@ and current list.
    relying on the plan. A book that changes something without posting to
    the changelog (etcd `check_performance`, netshoot `run`) is bannered as
    a change too. A playbook passes its
-   pauses under `--dry-run`; a
+   pauses under `--dry-run`, and prints `would wait: <step>` with each check
+   and its timeout for a wait step, polling nothing; a
    real run without a terminal stops at the first pause with a `PAUSED`
    banner naming the `--from-segment` that continues after the human acted.
    A change whose `--help` says `skips it, asking nothing, when …` is
@@ -974,7 +975,10 @@ mostly data:
   A step is a change map without `:gumshoe/dsl` and `:target`, compiled
   with every safeguard of a change; `[:pause {:says "…" :until [{:read
   [:get …] :holds … :says …}] :unattended :continue}]`, where
-  `:unattended` requires `:until`; or `[:check {:title … :reads … :checks
+  `:unattended` requires `:until` and a pause means a person must act;
+  `[:wait {:title "…" :until […]}]`, which polls those checks until they
+  hold or time out, asking nothing and changing nothing, for state a
+  controller brings about; or `[:check {:title … :reads … :checks
   … :blocking? …}]`, a detective that may read `[:target]`. It asks once,
   listing every step with what its data says it does and the objects of
   the change judged before the confirmation, typed yes when any step is
@@ -1017,12 +1021,17 @@ mostly data:
   `(:on cronjob-suspending)`, because conformance reads `(merge <var> {…})`
   (`gumshoe.steps.workloads` holds the CronJob and Deployment pairs);
 - a playbook is `(playbook/book {:select … :confirm … :steps […]})`, whose
-  steps are mutation specs, checks and pauses; it derives its prerequisites
+  steps are mutation specs, checks, wait steps and pauses; it derives its prerequisites
   and options from the steps and asks for one confirmation. Before that
   confirmation it judges every change's pick and the refusal of the first
-  change unless a waiting pause comes before it (`playbook/prejudgeable`);
-  a change after another change or after a waiting pause is judged only
-  when reached, because its evidence is what the run is about to change. A
+  change unless a waiting pause or a wait step comes before it
+  (`playbook/prejudgeable`); a change after another change, a wait step or
+  a waiting pause is judged only when reached, because its evidence is what the run is about to change. A
+  wait step, `{:title "…" :wait (fn [ctx] post-checks)}`, runs one post-check
+  or a vector of them through `verify/all`, asking, announcing and changing
+  nothing; it fails closed on a read that did not answer, refuses a wait
+  with no check or a `:soft?` one, and declares nothing but `:wait` beside
+  `:title`, `:prerequisites`, `:options` and `:recovery`. A
   driver that confirms a segment itself calls `(playbook/prejudge! steps
   ctx waits-first?)` before its confirmation. A change step's `:outline`
   (lines) shows under it in the confirmation and `--help`, and its

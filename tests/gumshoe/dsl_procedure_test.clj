@@ -158,6 +158,20 @@
                                                   :says "a hold ConfigMap remains in {target}"}]}]]}
                       {:phase :cleanup :title "clean up" :steps [purge-step]}])))
 
+(def ^:private until-installed
+  {:read [:get "configmaps" "release" {:namespace [:target]}]
+   :holds [:field [:data :state] := "installed"]
+   :says "the release in {target} is installed"
+   :timeout 900 :interval 15})
+
+(defn- waiting
+  "The adoption with a wait for the release between the write and the
+   purge: nobody acts, the run polls until the release is installed."
+  [dir]
+  (assoc (procedure dir) :steps [stamp-step (write-step dir)
+                                 [:wait {:title "Flux installs the release" :until [until-installed]}]
+                                 purge-step]))
+
 (defn- standalone
   "A step as a change of its own."
   [step]
@@ -405,7 +419,25 @@
                    [(assoc-in base [:steps 1 :target] target) [:steps 1 :target] "procedure's target"]
                    [(assoc-in base [:steps 1 :gumshoe/dsl] :v0-experimental) [:steps 1 :gumshoe/dsl] "declares the version"]
                    [(assoc-in base [:steps 1 :kind] :detective) [:steps 1 :kind] "declares no :kind"]
-                   [(assoc-in base [:steps 1] [:wait 5]) [:steps 1] "a step is a change map"]
+                   [(assoc-in base [:steps 1] [:wait 5]) [:steps 1] "a wait is"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until [until-installed]} 5]) [:steps 1] "a wait is"]
+                   [(assoc-in base [:steps 1] [:wait {:until [until-installed]}]) [:steps 1 1 :title] "non-blank"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w"}]) [:steps 1 1 :until] "declare one or more checks"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until []}]) [:steps 1 1 :until] "one or more"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until until-installed}]) [:steps 1 1 :until] "one or more"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :says "x" :until [until-installed]}]) [:steps 1 1 :says] "not a key of a wait"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :unattended :continue :until [until-installed]}])
+                    [:steps 1 1 :unattended] "not a key of a wait"]
+                   [(assoc-in base [:steps 1] [:wait {:title "wait for {target}" :until [until-installed]}]) [:steps 1 1 :title] "no placeholder"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until [(assoc until-installed :read [:list "configmaps" {:namespace [:target]}])]}])
+                    [:steps 1 1 :until 0 :read] "a wait waits on one object"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until [(assoc until-installed :timeout 7200)]}])
+                    [:steps 1 1 :until 0 :timeout] "at most"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until [(assoc until-installed :check "x")]}])
+                    [:steps 1 1 :until 0 :check] "not a key of a check of a wait's :until"]
+                   [(assoc-in base [:steps 1] [:wait {:title "w" :until [until-installed until-installed]}])
+                    [:steps 1 1 :until 1 :says] "earlier check"]
+                   [(assoc base :steps [[:wait {:title "w" :until [until-installed]}]]) [:steps] "only reads is a detective"]
                    [(assoc-in base [:steps 1] "write") [:steps 1] "a step is a change map"]
                    [(assoc base :steps [[:pause {:says "look"}]]) [:steps] "only reads is a detective"]
                    [(assoc base :confirm {:action "adopt" :destructive? false}) [:confirm :destructive?] "[:steps 2] is destructive"]
@@ -602,6 +634,59 @@
             (is (= 2 (count mutations)))
             (is (str/includes? recovery "not run: 3/4 install: no hold remains; 4/4 clean up: purge")
                 recovery)))))))
+
+(deftest a-wait-compiles-to-a-playbook-wait-step
+  (with-dir
+    (fn [dir]
+      (let [p (dsl/compile-procedure (waiting dir))
+            wait (nth (:steps p) 2)
+            checks ((:wait wait) {:context "ctx" :cluster "cluster" :target "shop" :opts {}})]
+        (is (= [:change :change :wait :change] (mapv playbook/kind (:steps p))))
+        (is (= "Flux installs the release" (:title wait)))
+        (is (= #{:title :wait} (set (keys wait))) "it declares nothing but its title and its checks")
+        (is (= [{:description "the release in shop is installed" :timeout 900 :interval 15}]
+               (mapv #(select-keys % [:description :timeout :interval :soft?]) checks)))
+        (is (every? (comp fn? :check) checks))
+        (is (= [:change :change :wait :change] (mapv :kind (:steps (dsl/safeguards-of p)))))
+        (is (= "install: Flux installs the release"
+               (:title (nth (:steps (dsl/compile-procedure
+                                     (-> (procedure dir) (dissoc :steps)
+                                         (assoc :phases [{:phase :prepare :title "prepare" :steps [stamp-step]}
+                                                         {:phase :install :title "install"
+                                                          :steps [[:wait {:title "Flux installs the release" :until [until-installed]}]
+                                                                  purge-step]}]))))
+                            1))))))))
+
+(deftest a-wait-polls-its-checks-asking-nothing
+  (with-dir
+    (fn [dir]
+      (let [spec (dsl/compile-procedure (waiting dir))]
+        (testing "the release installed: every step runs under the one confirmation, with no terminal"
+          (let [{:keys [result mutations confirmations printed]} (run-procedure spec {:objects (shop installed)})]
+            (is (true? result) printed)
+            (is (= 1 (count confirmations)))
+            (is (some #{"3/4 Flux installs the release"} (:items (first confirmations))))
+            (is (= 4 (count mutations)))
+            (is (not (str/includes? printed "Press ENTER")) printed)
+            (is (not (str/includes? printed "PAUSED")) printed)))
+        (testing "the release not installed: the wait fails and the purge never runs"
+          (let [{:keys [result mutations recovery printed]} (run-procedure spec {:objects (shop)})]
+            (is (false? result))
+            (is (str/includes? printed "NOT verified within 0s: the release in shop is installed") printed)
+            (is (= 2 (count mutations)) "the stamp ran, the purge did not")
+            (is (str/includes? recovery "stopped at: 3/4 Flux installs the release") recovery)
+            (is (str/includes? recovery "not run: 4/4 purge") recovery)))))))
+
+(deftest a-dry-run-says-it-would-wait-and-polls-nothing
+  (with-dir
+    (fn [dir]
+      (let [{:keys [result confirmations mutations printed]}
+            (run-procedure (dsl/compile-procedure (waiting dir)) {:objects (shop) :dry-run? true})]
+        (is (true? result) "the release is not installed, and a rehearsal that polled would fail")
+        (is (= [] confirmations))
+        (is (= [] mutations))
+        (is (str/includes? printed "would wait: Flux installs the release") printed)
+        (is (str/includes? printed "until the release in shop is installed (up to 900s)") printed)))))
 
 (deftest a-check-step-with-a-critical-finding-stops-the-procedure
   (with-dir

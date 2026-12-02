@@ -8,10 +8,24 @@
    A step is one of
      a mutation spec (see gumshoe.mutation)    a confirmed, announced, verified change
      {:check (fn [ctx] -> bool)}               reads and reports; false stops the playbook
+     {:wait (fn [ctx] -> post-checks)}         polls until every check holds, see below
      {:pause \"what the operator does now\"     waits for ENTER, then proves the result
       :verify (fn [ctx] -> post-checks)        optional
       :unattended :continue}                   optional, see below
-   and may carry :title, :prerequisites, :options and :recovery. A change
+   and may carry :title, :prerequisites, :options and :recovery.
+
+   A wait step waits for state that something other than the operator brings
+   about, such as a controller installing what an earlier change committed.
+   Its function returns one post-check or a vector of them, in the shape
+   gumshoe.verify takes ({:description :check :timeout :interval}), and the
+   step runs them through gumshoe.verify/all. It asks nothing, announces
+   nothing and changes nothing, so the one confirmation covers it like a
+   check. It fails closed: a check whose read did not answer is not
+   verified, and a wait that names no check, or a :soft? check that would let
+   the run go on without the state, fails the step. It declares nothing but
+   :wait beside :title, :prerequisites, :options and :recovery. A change after
+   it is judged when reached, as after a pause that waits, and --dry-run says
+   what it would wait for and polls nothing. A change
    step may also carry :outline, lines the one confirmation and --help show
    under it (what it acts on and how, known before anything is read), and
    :outline-now, (fn [ctx] -> lines) over the context the judgement before
@@ -139,13 +153,23 @@
             [gumshoe.verify :as verify]))
 
 (defn kind
-  "Whether a step is a :change, a :check or a :pause."
+  "Whether a step is a :change, a :check, a :wait or a :pause. A wait step
+   declares a :wait function and none of the keys that make another kind."
   [step]
   (cond
+    (contains? step :wait)
+    (cond
+      (some #(contains? step %) [:effect :check :pause :verify])
+      (throw (ex-info "a wait step only waits: it declares :wait and none of :effect, :check, :pause or :verify"
+                      {:step (dissoc step :options :prerequisites)}))
+      (not (fn? (:wait step)))
+      (throw (ex-info "a wait step's :wait is a function of the step's context returning its post-checks"
+                      {:step (dissoc step :options :prerequisites)}))
+      :else :wait)
     (contains? step :pause) :pause
     (contains? step :effect) :change
     (contains? step :check) :check
-    :else (throw (ex-info "a playbook step needs an :effect, a :check or a :pause"
+    :else (throw (ex-info "a playbook step needs an :effect, a :check, a :wait or a :pause"
                           {:step (dissoc step :options :prerequisites)}))))
 
 ;; --- positions -------------------------------------------------------------------
@@ -240,6 +264,7 @@
   (case (kind step)
     :change (or (get-in step [:confirm :action]) (:description step))
     :check (or (:title step) (:description step) "check")
+    :wait (or (:title step) (:description step) "wait")
     :pause (:pause step)))
 
 (defn numbered
@@ -351,6 +376,51 @@
 
       :else true)))
 
+(defn- wait-checks
+  "The post-checks a wait step declares for ctx, as a vector: its :wait
+   returns one post-check map or a sequence of them. Built where nothing can
+   be read, since building them only names what the checks will read."
+  [step ctx]
+  (offline/forbidding "a wait step's :wait names its post-checks, and reads nothing itself"
+                      #(let [checks ((:wait step) ctx)]
+                         (if (map? checks) [checks] (vec checks)))))
+
+(defn- wait-refusal
+  "Why the post-checks a wait step declared cannot prove what it waits for,
+   or nil. A wait with no check would hold on nothing, and a :soft? check
+   counts as held when it times out, so either would let the run go on
+   without the state the wait exists for."
+  [checks]
+  (cond
+    (empty? checks) "the wait declares no post-check, so nothing would prove what it waits for"
+    (not-every? map? checks) "the wait's :wait returns post-check maps, and one of them is not a map"
+    (some :soft? checks) "a wait's post-checks are hard: a :soft? check would let the run go on without the state it waits for"))
+
+(defn- would-wait!
+  "What a rehearsal prints for a wait step: the step and, when its checks
+   can be named without reading anything, each check and its timeout. It
+   polls nothing."
+  [step ctx]
+  (stdout/err-println (str "  " (stdout/blue "would wait:") " " (label step)))
+  (let [checks (try (wait-checks step ctx) (catch Exception _ nil))]
+    (when-not (wait-refusal checks)
+      (doseq [{:keys [description timeout] :or {timeout 60}} checks]
+        (stdout/err-println (format "    until %s (up to %ds)" description timeout))))))
+
+(defn- wait!
+  "Runs a wait step: polls its post-checks through gumshoe.verify/all until
+   every one holds or its window ends, asking nothing and changing nothing.
+   Under --dry-run it says what it would wait for and polls nothing."
+  [step ctx]
+  (if flow/*dry-run*
+    (do (would-wait! step ctx) true)
+    (let [[checks problem] (try [(wait-checks step ctx) nil]
+                                (catch Exception e
+                                  [nil (str "the wait could not name its post-checks - " (ex-message e))]))]
+      (if-let [why (or problem (wait-refusal checks))]
+        (do (stdout/error why) false)
+        (verify/all checks)))))
+
 (defn- run-change!
   "Runs a change step through gumshoe.mutation, keeping the plan its :effect
    built in `plan`, so the run can name what the step applied, and setting
@@ -382,8 +452,9 @@
    reached, after the confirmation, and never before it, where it would be
    refused for a state the run itself is about to change. A change judged
    done alters nothing, so the change after it is judged as the first one
-   would be. Checks read and change nothing, so they do not end the
-   judgeable prefix. `waits-first?` says whether a pause opening `steps`
+   would be. A wait step waits for state the run is about to bring about,
+   so it ends the judgeable prefix as a waiting pause does. Checks read and
+   change nothing, so they do not end the judgeable prefix. `waits-first?` says whether a pause opening `steps`
    waits; one that does not - the pause opening a resumed segment, whose
    manual step is done - does not end it either. Pure."
   ([steps waits-first?] (prejudgeable steps waits-first? #{}))
@@ -393,6 +464,7 @@
        (not-empty judged)
        (case (kind step)
          :check (recur more (inc i) judged)
+         :wait (not-empty judged)
          :pause (if (or (pos? i) waits-first?) (not-empty judged) (recur more (inc i) judged))
          :change (if (contains? done i)
                    (recur more (inc i) (conj judged i))
@@ -475,6 +547,7 @@
               (do (vreset! skipped true) (mutation/skipped! step (::done step)))
               (run-change! step ctx plan skipped))
     :check (boolean ((:check step) ctx))
+    :wait (wait! step ctx)
     :pause (pause! step ctx wait?)))
 
 ;; --- recovery --------------------------------------------------------------------
@@ -575,8 +648,9 @@
    applied effects are kept as the run goes, so a playbook without :recovery
    still names them when a later step fails.
 
-   A rehearsal applies no change and waits at no pause, so once it has
-   rehearsed a change it did not skip, or a pause that would wait, the
+   A rehearsal applies no change and waits at no pause or wait step, so once
+   it has rehearsed a change it did not skip, a wait step, or a pause that
+   would wait, the
    state the later changes find is not the one a real run would give them:
    it judges none of them done, and rehearses each, as a real run reaching
    them after that change or pause would judge them over what it left."
@@ -600,7 +674,7 @@
                     ok? (try (run-step! step ctx wait? plan skipped)
                              (catch Throwable e (stop!) (throw e)))]
                 (when (and flow/*dry-run*
-                           (case (kind step) :change (not @skipped) :pause wait? :check false))
+                           (case (kind step) :change (not @skipped) :pause wait? :wait true :check false))
                   (vreset! rehearsed-ahead? true))
                 (if ok?
                   (let [effects (applied-effects @plan (- (outcome/applied-count) before))]
@@ -730,6 +804,7 @@
   [step]
   (case (kind step)
     :check (str "  " (::title step) " - reads and reports")
+    :wait (str "  " (::title step) " - waits until its checks hold, asking nothing")
     :pause (str "  " (::title step)
                 (if (= :continue (:unattended step))
                   " - waits for ENTER, or goes on without a terminal"

@@ -487,13 +487,17 @@ node health with the detectives.
 
 A playbook is `(playbook/book {:select … :confirm … :steps […]})`. Its steps are
 the same mutation specs the runbooks run (`gumshoe.steps.nodes/cordon`), checks
-that read and report, and pauses where the operator acts outside gumshoe. Each
+that read and report, wait steps that poll post-checks until the state they name
+holds, and pauses where the operator acts outside gumshoe. A wait step,
+`{:title "…" :wait (fn [ctx] post-checks)}`, asks nothing and changes nothing; it
+fails when a check does not hold within its window, a check whose read did not
+answer included, and `--dry-run` says what it would wait for without polling. Each
 step declares the prerequisites and options it needs, and the playbook checks
 all of them before its first step. The checks before the first change run
 before the one confirmation, which lists every later step. Before asking, the
 playbook judges every change's pick and the refusal of its first change, so it
 does not ask for a playbook whose first change will be refused; a change after
-another change or after a pause is judged when the run reaches it. A change
+another change, a wait step or a pause is judged when the run reaches it. A change
 that declares `:done` is skipped when it is already done, so a playbook stopped
 part-way is run again from the top: the confirmation marks the steps that took
 effect, each is judged again when reached, and a run with nothing left asks
@@ -859,7 +863,7 @@ the same machine-enforced contract:
   `(mutation/book (merge nodes/cordon {:description "…"}))`, so the catalog
   reads it without loading the book.
 - **A playbook** is `(playbook/book {:select … :confirm … :steps […]})` - the
-  steps are mutation specs, checks and pauses, and the prerequisites and
+  steps are mutation specs, checks, wait steps and pauses, and the prerequisites and
   options come from the steps.
 - **A dispatcher** is `(dispatch/book {:select … :classify … :routes {…}})` -
   it picks a subject, asks it what it is, and runs the playbook that kind
@@ -1243,7 +1247,7 @@ scanning book declares its own flags.
 
 ### Procedures written as data
 
-A procedure - changes, pauses and checks in order, against one picked
+A procedure - changes, pauses, waits and checks in order, against one picked
 target, under one confirmation - is data too. It declares `:kind
 :procedure`, and `gumshoe.dsl/compile-procedure` turns it into the spec
 `playbook/book` takes, so it runs, rehearses with `--dry-run`, resumes
@@ -1269,7 +1273,7 @@ scale changes around a pause:
          {:title "scale back" :values {:replicas [:opt :replicas]} …}]}
 ```
 
-A step is one of three forms:
+A step is one of four forms:
 
 - **A change**: a map in the change vocabulary above, without
   `:gumshoe/dsl` and `:target`, which it takes from the procedure. It is
@@ -1283,7 +1287,17 @@ A step is one of three forms:
   "template" :timeout s :interval s}` (or `:holds :absent`), fail-closed as
   a post-check. `:unattended :continue` goes on without a terminal and
   waits for those checks instead, so it requires `:until`. `:says` is shown
-  before anything is read and holds no placeholder.
+  before anything is read and holds no placeholder. A pause means a person
+  must act.
+- **`[:wait {:title "…" :until […]}]`**: polls each check of `:until`, in the
+  shape a pause's `:until` takes, until it holds or its `:timeout` ends, for
+  state something other than the operator brings about, such as Flux
+  installing a release an earlier step committed. It asks nothing, announces
+  nothing and changes nothing. It fails closed: a check whose read did not
+  answer is not verified, so the wait fails when its window ends. A change
+  after it is judged when the run reaches it, and `--dry-run` names what it
+  would wait for and polls nothing. `:title` is shown before anything is read
+  and holds no placeholder.
 - **`[:check {:title "…" :reads {…} :checks […]}]`**: a read-only
   detective, compiled as `compile-detective` compiles one, judged when the
   run reaches it; its reads and templates may also name `[:target]`. A

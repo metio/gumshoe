@@ -2442,7 +2442,7 @@
 
 ;; --- procedures ----------------------------------------------------------------------
 ;;
-;; A procedure is an ordered vector of changes, pauses and checks against one
+;; A procedure is an ordered vector of changes, pauses, waits and checks against one
 ;; picked target, under one confirmation: data declaring :kind :procedure,
 ;; which compile-procedure turns into the spec gumshoe.playbook/book runs.
 ;; Each change step is a change of this vocabulary compiled on its own, so it
@@ -2453,6 +2453,8 @@
   #{:gumshoe/dsl :kind :description :title :options :prerequisites :target :confirm :recovery :steps :phases})
 
 (def ^:private pause-keys #{:says :title :unattended :until})
+
+(def ^:private wait-keys #{:title :until})
 
 (def ^:private until-keys #{:read :holds :says :timeout :interval})
 
@@ -2500,7 +2502,7 @@
   [path step target n phase-title description options]
   (doseq [[k why] [[:gumshoe/dsl "the procedure declares the version, and its steps share it"]
                    [:target "a step acts on the procedure's target, picked once for every step"]
-                   [:kind "a step is a change map, [:pause {..}] or [:check {..}], and declares no :kind"]]
+                   [:kind "a step is a change map, [:pause {..}], [:wait {..}] or [:check {..}], and declares no :kind"]]
           :when (contains? step k)]
     (invalid! (conj path k) why))
   (let [{:keys [spec outline-now destructive? safeguards]}
@@ -2519,24 +2521,25 @@
      :safeguards safeguards}))
 
 (defn- until-check-of
-  "A check of a pause's :until at path, as (fn [ctx] -> post-check)."
-  [path check scope]
-  (check-keys! path check until-keys "a check of a pause's :until")
+  "A check of the :until of `owner` (\"a pause\" or \"a wait\") at path, as
+   (fn [ctx] -> post-check)."
+  [path check scope owner]
+  (check-keys! path check until-keys (str "a check of " owner "'s :until"))
   (check-state! path (select-keys check [:holds :says :timeout :interval]))
   (let [form (:read check)
         _ (when-not (and (vector? form) (= :get (first form)))
-            (invalid! (conj path :read) "a pause waits on one object, read as [:get \"type\" name {:namespace expr}]"))
+            (invalid! (conj path :read) (str owner " waits on one object per check, read as [:get \"type\" name {:namespace expr}]")))
         [_ type object-name opts & more] form
         _ (when (or (nil? object-name) (seq more))
             (invalid! (conj path :read) "[:get \"type\" name {:namespace expr}] takes a type, a name and its options"))
         _ (non-blank! (conj path :read 1) type "a read's type")
-        name-place (place scope "a pause's :until" #{:target :opt :call} #{:value})
+        name-place (place scope (str owner "'s :until") #{:target :opt :call} #{:value})
         object-name (expr (conj path :read 2) object-name name-place)
         namespace (namespace-arg (conj path :read 3) opts name-place)
         absent? (absent-state? check)
         holds (when-not absent?
                 (predicate (conj path :holds) (:holds check)
-                           (assoc (place scope "a pause's :until" #{:target :opt :call :each} #{:value}) :field-root :each)))
+                           (assoc (place scope (str owner "'s :until") #{:target :opt :call :each} #{:value}) :field-root :each)))
         says (template (conj path :says) (:says check) name-place)
         {:keys [timeout interval] :or {timeout 60 interval 5}} check]
     (fn [{:keys [context] :as ctx}]
@@ -2551,6 +2554,21 @@
                          :check (fn [] (or (some-> (fetch) :metadata :deletionTimestamp some?)
                                            (kubectl/confirmed-gone? context ns type n))))
           (not absent?) (assoc :check (fn [] (verify/object-holds? (fetch) #(holds (assoc env :each %))))))))))
+
+(defn- until-checks-of
+  "The :until of `owner` at path - a vector of one or more checks, each
+   saying something no earlier one says - as a vector of (fn [ctx] ->
+   post-check)."
+  [path until scope owner]
+  (when-not (and (vector? until) (seq until))
+    (invalid! (conj path :until) "the :until is a vector of one or more {:read [:get ..] :holds predicate :says \"template\"}"))
+  (let [checks (vec (map-indexed (fn [i c] (until-check-of (conj path :until i) c scope owner)) until))]
+    (reduce (fn [seen [i c]]
+              (when (seen (:says c))
+                (invalid! (conj path :until i :says) (format "%s is said by an earlier check of the :until - each says what it checks" (pr-str (:says c)))))
+              (conj seen (:says c)))
+            #{} (map-indexed vector until))
+    checks))
 
 (defn- pause-step-of
   "A [:pause {..}] at path as a gumshoe.playbook pause."
@@ -2569,22 +2587,31 @@
         (invalid! (conj path :unattended) (format ":unattended is :continue, not %s" (pr-str unattended))))
       (when-not (contains? opts :until)
         (invalid! (conj path :unattended) "a pause that goes on without a terminal must prove the operator's part happened - declare :until")))
-    (let [checks (when (contains? opts :until)
-                   (when-not (and (vector? until) (seq until))
-                     (invalid! (conj path :until) "the :until is a vector of one or more {:read [:get ..] :holds predicate :says \"template\"}"))
-                   (vec (map-indexed (fn [i c] (until-check-of (conj path :until i) c scope)) until)))]
-      (when checks
-        (reduce (fn [seen [i c]]
-                  (when (seen (:says c))
-                    (invalid! (conj path :until i :says) (format "%s is said by an earlier check of the :until - each says what it checks" (pr-str (:says c)))))
-                  (conj seen (:says c)))
-                #{} (map-indexed vector until)))
+    (let [checks (when (contains? opts :until) (until-checks-of path until scope "a pause"))]
       (cond-> {:pause says}
         (or title phase-title) (assoc :title (cond (and title phase-title) (str phase-title ": " title)
                                                    title title
                                                    :else (str phase-title ": " says)))
         checks (assoc :verify (fn [ctx] (mapv #(% ctx) checks)))
         unattended (assoc :unattended :continue)))))
+
+(defn- wait-step-of
+  "A [:wait {..}] at path as a gumshoe.playbook wait step: it polls its
+   :until checks, fail-closed as post-checks, and asks nothing."
+  [path [_ opts & more :as form] scope phase-title]
+  (when (or (not (map? opts)) (seq more))
+    (invalid! path (format "a wait is [:wait {:title \"what it waits for\" :until [..]}], not %s" (pr-str form))))
+  (let [path (conj path 1)
+        {:keys [title until]} opts]
+    (check-keys! path opts wait-keys "a wait")
+    (non-blank! (conj path :title) title "a wait's :title")
+    (when (re-find placeholder title)
+      (invalid! (conj path :title) "a wait's :title is shown before anything is read, so it holds no placeholder"))
+    (when-not (contains? opts :until)
+      (invalid! (conj path :until) "a wait polls its :until - declare one or more checks"))
+    (let [checks (until-checks-of path until scope "a wait")]
+      {:title (if phase-title (str phase-title ": " title) title)
+       :wait (fn [ctx] (mapv #(% ctx) checks))})))
 
 (defn- check-step-of
   "A [:check {..}] at path: a read-only detective, judged when the run
@@ -2685,9 +2712,11 @@
                                        (map? form) (assoc (change-step-of path form target n phase-title description options) :kind :change)
                                        (and (vector? form) (= :pause (first form)))
                                        {:kind :pause :step (pause-step-of path form scope phase-title)}
+                                       (and (vector? form) (= :wait (first form)))
+                                       {:kind :wait :step (wait-step-of path form scope phase-title)}
                                        (and (vector? form) (= :check (first form)))
                                        {:kind :check :step (check-step-of path form own-options phase-title)}
-                                       :else (invalid! path (format "a step is a change map, [:pause {..}] or [:check {..}], not %s" (pr-str form))))]
+                                       :else (invalid! path (format "a step is a change map, [:pause {..}], [:wait {..}] or [:check {..}], not %s" (pr-str form))))]
                                  (assoc compiled :path path :phase phase)))
                              forms))
         _ (when-not (some #(= :change (:kind %)) compiled-steps)
@@ -2757,10 +2786,11 @@
                 :steps [{:confirm {:action \"stamp the adoptees\" :destructive? false}
                          :reads {..} :effect [[:each :adoptees {..} [:kubectl :patch {..}]]]}]}
                {:phase :install :title \"install\"
-                :steps [[:pause {:says \"merge the release\" :unattended :continue
-                                 :until [{:read [:get \"helmreleases.helm.toolkit.fluxcd.io\" \"moodle\" {:namespace [:target]}]
-                                          :holds [:field [:status :observedGeneration] :>= 1]
-                                          :says \"the release is reconciled\" :timeout 900 :interval 15}]}]
+                :steps [[:pause {:says \"merge the release\"}]
+                        [:wait {:title \"Flux reconciles the release\"
+                                :until [{:read [:get \"helmreleases.helm.toolkit.fluxcd.io\" \"moodle\" {:namespace [:target]}]
+                                         :holds [:field [:status :observedGeneration] :>= 1]
+                                         :says \"the release is reconciled\" :timeout 900 :interval 15}]}]
                         [:check {:title \"the release is healthy\" :reads {..} :checks [..]}]]}]}
 
    Keys:
@@ -2803,7 +2833,21 @@
                      :unattended :continue goes on without a terminal and
                      waits for the checks instead, so it needs :until. :says
                      is shown before anything is read and holds no
-                     placeholder.
+                     placeholder. A pause means a person must act.
+     [:wait {:title \"what it waits for\"
+             :until [{:read [:get \"type\" name {:namespace expr}]
+                      :holds predicate | :absent :says \"template\"
+                      :timeout s :interval s} ..]}]
+                     polls each :until check, fail-closed as a post-check,
+                     until it holds or its :timeout ends, for state that
+                     something other than the operator brings about, such
+                     as a controller installing a release. It asks nothing,
+                     announces nothing and changes nothing; a check whose
+                     read did not answer is not verified, so the wait
+                     fails when its window ends. A change after it is
+                     judged when reached, and --dry-run says what it would
+                     wait for and polls nothing. :title is shown before
+                     anything is read and holds no placeholder.
      [:check {:title \"..\" :blocking? true :prerequisites {..}
               :reads {..} :checks [..]}]
                      a read-only detective, judged when the run reaches
