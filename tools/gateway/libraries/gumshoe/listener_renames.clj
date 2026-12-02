@@ -233,35 +233,42 @@
                   (some #(and (= "Accepted" (:type %)) (= "True" (:status %))) conditions)))
            (-> route :status :parents)))))
 
-(defn accepted-results?
-  "Whether, over route results read now, every section names lists has at
-   least one route attaching to it on the ListenerSet ref names, and every
-   such route reports that parent Accepted. False when a read did not
-   answer and when a section has no route left."
-  [ref sections results]
-  (boolean
-   (and (seq sections)
-        (every? reads/answered? results)
-        (let [routes (route-items results)]
-          (every? (fn [section]
-                    (let [attaching (filter (fn [route]
-                                              (some #(and (attaches? ref (kubectl/namespace-of route) %)
-                                                          (= section (:sectionName %)))
-                                                    (-> route :spec :parentRefs)))
-                                            routes)]
-                      (and (seq attaching)
-                           (every? #(accepted-by? ref section %) attaching))))
-                  sections)))))
+(defn attaching-parents
+  "Every parentRef of routes that names the ListenerSet ref names, each
+   with its route, as [{:route route :parent-ref parent-ref}] in route
+   order."
+  [ref routes]
+  (vec (for [route routes
+             parent-ref (-> route :spec :parentRefs)
+             :when (attaches? ref (kubectl/namespace-of route) parent-ref)]
+         {:route route :parent-ref parent-ref})))
+
+(defn parent-accepted?
+  "Whether the route of an attaching-parents entry reports its parentRef
+   Accepted on the ListenerSet ref names."
+  [ref {:keys [route parent-ref]}]
+  (accepted-by? ref (:sectionName parent-ref) route))
+
+(defn unaccepted
+  "Pure: the attachments of routes to the ListenerSet ref names that are
+   not Accepted, as {:route \"<Kind> <namespace>/<name>\" :section
+   <sectionName or nil>}, in route order."
+  [ref routes]
+  (vec (for [{:keys [route parent-ref] :as entry} (attaching-parents ref routes)
+             :when (not (parent-accepted? ref entry))]
+         {:route (str (:kind route) " " (kubectl/namespace-of route) "/" (kubectl/name-of route))
+          :section (:sectionName parent-ref)})))
 
 (defn accepted-check
-  "The post-check that the routes attaching to the renamed sections are
-   Accepted on the ListenerSet ref names. A read that did not answer never
-   holds it."
-  [context ref renames]
-  (let [sections (mapv :to renames)]
-    {:description (format "the routes attaching to %s of %s are Accepted" (names sections) (describe ref))
-     :timeout 120 :interval 5
-     :check #(accepted-results? ref sections (read-route-results context))}))
+  "The post-check that every route attaching to the ListenerSet ref names
+   reports it Accepted, over the routes read on every attempt. A read that
+   did not answer never holds it, and with no route attaching there is
+   nothing to verify, which never holds either."
+  [context ref]
+  {:description (format "every route attaching to %s is Accepted on it" (describe ref))
+   :timeout 120 :interval 5
+   :over #(attaching-parents ref (route-items (read-route-results context)))
+   :each #(parent-accepted? ref %)})
 
 ;; ---------------------------------------------------------------------------
 ;; picking a ListenerSet

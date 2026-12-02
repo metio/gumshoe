@@ -375,7 +375,7 @@
                                    (when between (between state))
                                    (and (if precondition (precondition) true)
                                         (every? #(apply-effect! state %) effect)
-                                        (every? #(true? (verify/attempt (:check %))) post-checks)))]
+                                        (every? #(true? (verify/attempt (verify/check-of %))) post-checks)))]
         (let [out (java.io.StringWriter.)
               result (binding [*out* out *err* out]
                        (mutation/run-on! spec target {} nil))]
@@ -402,7 +402,7 @@
     (is (= ["rename listener \"https-0\" of ListenerSet shop/web to \"https\", which HTTPRoute shop/web, GRPCRoute blog/api attach to"
             "patch only the listener names of ListenerSet shop/web: hostnames, TLS and annotations stay as they are"]
            (get-in config [:confirmation :items])))
-    (is (= ["the routes attaching to \"https\" of ListenerSet shop/web are Accepted"]
+    (is (= ["every route attaching to ListenerSet shop/web is Accepted on it"]
            (mapv :description (:post-checks config))))))
 
 (deftest the-book-refuses-an-ambiguous-host-before-the-confirmation
@@ -421,6 +421,63 @@
     (is (nil? config))
     (is (str/includes? out "skipped, already done") out)
     (is (empty? (:patched @state)))))
+
+(deftest the-book-refuses-a-listener-set-whose-routes-name-sections-that-are-not-accepted
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org")])
+                       (shop-route "https")
+                       (route "GRPCRoute" "blog" "api" (parent :section "https" :namespace "shop")))]
+    (swap! state assoc :frozen? true)
+    (let [{:keys [result out config]} (run-book steps/rename-picked state pick)]
+      (is (false? result) "it fails instead of skipping")
+      (is (nil? config) "refused before anything is asked")
+      (is (not (str/includes? out "skipped")) out)
+      (is (str/includes? out "nothing to rename, and 2 routes attach to ListenerSet shop/web without being Accepted on it, which no rename changes: HTTPRoute shop/web (\"https\"), GRPCRoute blog/api (\"https\")") out)
+      (is (empty? (:patched @state))))))
+
+(deftest the-book-skips-only-when-every-route-is-accepted
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org") (listener "admin" "admin.example.org")])
+                       (shop-route "https")
+                       (route "HTTPRoute" "shop" "admin" (parent :section "admin")))]
+    (testing "all Accepted"
+      (let [{:keys [result out]} (run-book steps/rename-picked state pick)]
+        (is (true? result))
+        (is (str/includes? out "skipped, already done") out)))
+    (testing "one route on a section that exists but that the controller rejects"
+      (swap! state assoc :frozen? true)
+      (swap! state update :objects
+             (fn [objects]
+               (into {} (for [[k o] objects]
+                          [k (if (renames/kind-of-type (first k))
+                               o
+                               (controller-status objects o))]))))
+      (swap! state assoc-in [:objects [httproutes "shop" "admin" ] :status :parents 0 :conditions 0]
+             {:type "Accepted" :status "False" :reason "NotAllowedByListeners"})
+      (let [{:keys [result out]} (run-book steps/rename-picked state pick)]
+        (is (false? result))
+        (is (not (str/includes? out "skipped")) out)
+        (is (str/includes? out "a route attaches to ListenerSet shop/web without being Accepted on it, which no rename changes: HTTPRoute shop/admin (\"admin\")") out)))))
+
+(deftest the-book-refuses-a-listener-set-no-route-attaches-to
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org")])
+                       (route "HTTPRoute" "shop" "other" (parent :name "api" :section "https")))
+        {:keys [result out config]} (run-book steps/rename-picked state pick)]
+    (is (false? result))
+    (is (nil? config))
+    (is (not (str/includes? out "skipped")) out)
+    (is (str/includes? out "no route attaches to ListenerSet shop/web, so there is nothing to rename and nothing to verify") out)))
+
+(deftest a-rename-whose-other-routes-are-not-accepted-fails-its-post-check
+  (let [state (cluster (listener-set [(listener "https-0" "shop.example.org") (listener "admin" "admin.example.org")])
+                       (shop-route "https")
+                       (route "HTTPRoute" "shop" "admin" (parent :section "admin")))
+        reject-admin (fn [r] (if (= "admin" (get-in r [:metadata :name]))
+                               (assoc-in r [:status :parents 0 :conditions 0] {:type "Accepted" :status "False" :reason "NotAllowedByListeners"})
+                               r))
+        {:keys [result config]} (with-redefs [renames/route-items (let [items renames/route-items] (fn [rs] (mapv reject-admin (items rs))))]
+                                  (run-book steps/rename-picked state pick))]
+    (is (some? config) "the rename is decidable, so it is planned and asked")
+    (is (= 1 (count (:patched @state))) "and applied")
+    (is (false? result) "but a route that stays rejected leaves the post-check unheld")))
 
 (deftest the-book-refuses-a-listener-set-whose-spec-changed-after-the-confirmation
   (let [state (cluster adopted (shop-route "https"))
@@ -520,22 +577,30 @@
 
 ;; --- the post-check ------------------------------------------------------------------
 
-(deftest the-post-check-holds-only-when-every-route-on-a-renamed-section-is-accepted
+(deftest the-post-check-holds-only-when-every-route-attaching-is-accepted
   (let [renamed (listener-set [(listener "https" "shop.example.org")])
         objects {[ls-type "shop" "web"] renamed}
         accepted (controller-status objects (shop-route "https"))
-        rejected (controller-status {} (shop-route "https"))
-        list-of (fn [& rs] {:state (if (seq rs) :present :absent) :ref {} :items (vec rs)})
-        unread {:state :unread :ref {} :reason "i/o timeout"}
-        none (repeat 4 (list-of))]
-    (is (true? (renames/accepted-results? ref ["https"] (cons (list-of accepted) none))))
-    (is (false? (renames/accepted-results? ref ["https"] (cons (list-of accepted rejected) none))) "one route left behind")
-    (is (false? (renames/accepted-results? ref ["https"] (cons (list-of) none))) "no route attaches")
-    (is (false? (renames/accepted-results? ref ["https"] (cons (list-of accepted) (cons unread (rest none))))) "a type did not answer")
-    (is (false? (renames/accepted-results? ref [] (cons (list-of accepted) none))) "nothing to verify is not verified")))
+        rejected (controller-status {} (route "HTTPRoute" "shop" "admin" (parent :section "admin")))
+        elsewhere (route "HTTPRoute" "shop" "other" (parent :name "api" :section "https"))
+        holds? (fn [routes]
+                 (let [state (atom {:answering? true :frozen? true
+                                    :objects (into objects (for [r routes] [(key-of r httproutes) r]))})]
+                   (shell/with-runner (commands/answering (fake-cluster state))
+                     (verify/attempt (verify/check-of (renames/accepted-check "ctx" ref))))))]
+    (is (true? (holds? [accepted elsewhere])) "a route on another ListenerSet is not judged")
+    (is (false? (holds? [accepted rejected])) "one route left behind")
+    (is (= :vacuous (holds? [elsewhere])) "no route attaches: nothing to verify, never held")
+    (is (= :vacuous (holds? [])))))
+
+(deftest the-post-check-does-not-hold-when-a-route-type-does-not-answer
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org")]) (shop-route "https"))]
+    (swap! state assoc :unanswered #{grpcroutes})
+    (shell/with-runner (commands/answering (fake-cluster state))
+      (is (string? (verify/attempt (verify/check-of (renames/accepted-check "ctx" ref))))))))
 
 (deftest the-post-check-fails-closed
-  (is (empty? (verify/fail-closed-findings [(renames/accepted-check "ctx" ref [{:index 0 :from "https-0" :to "https"}])]))))
+  (is (empty? (verify/fail-closed-findings [(renames/accepted-check "ctx" ref)]))))
 
 ;; --- plan coverage -------------------------------------------------------------------
 

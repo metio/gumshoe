@@ -53,6 +53,29 @@
   (when (seq (kubectl/missing-rights context namespace [["patch" type]]))
     (format "you may not patch %s in namespace %s, which renaming its listeners needs" type namespace)))
 
+(defn- nothing-to-rename
+  "Why a step with no rename to make is refused, or nil when every route
+   attaching to the ListenerSet ref names reports it Accepted. A
+   ListenerSet is reached here only when it was not judged done, so a
+   route that is not Accepted is one a rename cannot fix, and no route at
+   all leaves nothing to rename or to verify."
+  [ref routes]
+  (let [attachments (renames/attachments ref routes)
+        rejected (renames/unaccepted ref routes)]
+    (cond
+      (empty? attachments)
+      (format "no route attaches to %s, so there is nothing to rename and nothing to verify" (renames/describe ref))
+
+      (seq rejected)
+      (format "nothing to rename, and %s attach%s to %s without being Accepted on it, which no rename changes: %s"
+              (if (= 1 (count rejected)) "a route" (str (count rejected) " routes"))
+              (if (= 1 (count rejected)) "es" "")
+              (renames/describe ref)
+              (str/join ", " (for [{:keys [route section]} rejected]
+                               (str route (if section (str " (\"" section "\")") " (every listener)")))))
+
+      :else nil)))
+
 (defn- refusal
   [listener-set]
   (fn [{:keys [context objects routes planned] :as ctx}]
@@ -70,9 +93,10 @@
                                   (if (seq (:renames fresh))
                                     (str/join ", " (for [{:keys [from to]} (:renames fresh)] (str from " to " to)))
                                     "nothing"))]))]
-          (if (seq reasons)
-            (str/join "; " reasons)
-            (rights-refusal context ref)))))))
+          (cond
+            (seq reasons) (str/join "; " reasons)
+            (empty? (:renames fresh)) (nothing-to-rename ref routes)
+            :else (rights-refusal context ref)))))))
 
 (defn- rename-line
   [ref attachments {:keys [from to]}]
@@ -82,9 +106,12 @@
 
 (defn rename
   "The parts of a step that renames the listeners of the ListenerSet
-   (listener-set ctx) names (see the namespace doc). The step is done when
-   every section its routes attach to exists; its post-check holds once
-   every route attaching to a renamed section reports it Accepted."
+   (listener-set ctx) names (see the namespace doc). Its post-check holds
+   once every route attaching to the ListenerSet reports it Accepted, and
+   the step is done when every section its routes attach to exists and
+   that post-check holds already. A ListenerSet with nothing to rename
+   that is not done is refused: its routes attach to sections that exist
+   without being Accepted, or no route attaches at all."
   [listener-set]
   {:subjects (fn [ctx]
                (when-let [ref (:ref (request listener-set ctx))]
@@ -121,10 +148,10 @@
                (if (or (seq problems) (empty? (:renames planned)))
                  [[:note "nothing to rename"]]
                  (effect/plan (renames/rename-effect context ref (:renames planned))))))
-   :verify (fn [{:keys [context planned] :as ctx}]
+   :verify (fn [{:keys [context] :as ctx}]
              (let [{:keys [ref]} (request listener-set ctx)]
-               (if (and ref (seq (:renames planned)))
-                 [(renames/accepted-check context ref (:renames planned))]
+               (if ref
+                 [(renames/accepted-check context ref)]
                  [])))})
 
 ;; ---------------------------------------------------------------------------

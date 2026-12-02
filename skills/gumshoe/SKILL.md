@@ -1393,8 +1393,11 @@ mostly data:
   re-asserted. Every route type (HTTP, GRPC, TLS, TCP, UDP) is read across all
   namespaces, an unserved type as none and an unanswered one as a refusal.
   `gumshoe.steps.listener-renames/rename` takes `(fn [ctx] -> {:ref <ListenerSet
-  ref>})` for a casebook to compose; the post-check waits until every route
-  on a renamed section reports it Accepted;
+  ref>})` for a casebook to compose; its post-check waits until every route
+  attaching to the ListenerSet reports it Accepted, the step is skipped as
+  done only when that already holds, and a ListenerSet with nothing to
+  rename whose routes are not all Accepted, or that no route attaches to,
+  is refused instead of skipped;
 - a test proves a refusal with `gumshoe.testing.refusal`, which runs the
   spec through the engine twice against a stubbed cluster: once with one
   read unanswered, where the change must refuse with the reason the test
