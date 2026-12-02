@@ -17,5 +17,5 @@
 ;; deadlines, XDG paths, atomic and private writes, digests. babashka carries
 ;; babashka.fs and babashka.process, which briko builds on, itself.
 {:paths ["libraries" "runbooks" "playbooks" "firebooks"]
- :deps {io.github.metio/briko {:git/tag "2026.12.1210038"
-                               :git/sha "215339ec91c22e8859094feb1928434b0c134797"}}}
+ :deps {io.github.metio/briko {:git/tag "2026.12.2201650"
+                               :git/sha "a36db405e21203440cde57c9ab849f5acf942eca"}}}
