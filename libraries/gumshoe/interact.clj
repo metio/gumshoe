@@ -179,26 +179,16 @@
   [setting]
   (if (= :picker setting) :picker :typed))
 
-(def ^:private label-limit
-  "The longest action a consequence label quotes before it is cut short; the
-   whole action is printed in the confirmation summary above the picker."
-  72)
-
 (defn consequence-label
-  "Pure: the affirmative option of a destructive picker, naming what approving
-   does - \"Yes, <action>\", with \" (N items)\" when the request lists more
-   than one item - or nil when the request names no action, which leaves the
-   picker nothing to name. Control characters are stripped (see printable) and
-   a long action is cut short with an ellipsis."
-  [{:keys [action items]}]
-  (let [action (text/printable action)
-        n (count items)]
-    (when-not (str/blank? action)
-      (str "Yes, "
-           (if (> (count action) label-limit)
-             (str (str/trimr (subs action 0 (dec label-limit))) "…")
-             action)
-           (when (> n 1) (format " (%d items)" n))))))
+  "Pure: the affirmative option of a destructive picker - a plain \"Yes\" when
+   the request names an action, whatever its text or the number of its items,
+   or nil when it names none (nothing printable once control characters are
+   stripped, see printable), which leaves the picker nothing to approve and
+   keeps the typed word. The confirmation summary above the picker states the
+   whole action and every item, so the option does not repeat them."
+  [{:keys [action]}]
+  (when-not (str/blank? (text/printable action))
+    "Yes"))
 
 (defn- attended?
   "Whether the operator answers at a terminal (see gumshoe.stdout/attended?)."
@@ -216,7 +206,7 @@
 
 (defn- gum-destructive-yes?
   "gum's picker for a destructive action: No selected, the affirmative option
-   naming the consequence, and no timeout, so an inherited GUM_CONFIRM_TIMEOUT
+   from consequence-label, and no timeout, so an inherited GUM_CONFIRM_TIMEOUT
    can never answer for the operator."
   [affirmative]
   (zero? (shell/run-with-output "gum" "confirm" "--default=false" "--timeout=0s"
@@ -226,7 +216,7 @@
 (defn- destructive-approved?
   "Asks for a destructive action. The typed word is the default and the
    fallback; the picker is used only when the estate opted in, the request
-   names a consequence, the operator is at a terminal and a picker can honour
+   names an action, the operator is at a terminal and a picker can honour
    a default of No: a backend declaring :confirm-options?, or gum when no
    backend overrides :confirm. A backend that does not declare it may ignore
    the default, so it gets the typed word, as does every other case."
@@ -287,8 +277,7 @@
   (stdout/err-println (confirmation-message request))
   ;; A destructive action asks for the typed word 'yes' unless env.edn opts the
   ;; estate in to the picker, and even then only where a picker can start on No
-  ;; and name the consequence on its affirmative option; everywhere else the
-  ;; typed word stays. Other changes take the backend's or gum's yes/no.
+  ;; below a summary naming the action; everywhere else the typed word stays. Other changes take the backend's or gum's yes/no.
   (let [approved (if destructive?
                    (destructive-approved? request)
                    (change-approved?))]
@@ -302,8 +291,8 @@
   "Second verification before touching a running system: states exactly what
    is about to happen and asks for approval. Destructive actions require the
    literal word 'yes', unless env.edn sets `:confirmations {:destructive
-   :picker}`: then a picker that starts on No and names the consequence asks
-   instead, where one is available at a terminal. Other changes use the UI
+   :picker}`: then a Yes/No picker that starts on No asks instead, below the
+   summary of the action, where one is available at a terminal. Other changes use the UI
    backend's or gum's yes/no picker when there is one. Returns true only when
    the user approves.
 

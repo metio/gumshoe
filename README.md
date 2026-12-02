@@ -248,8 +248,8 @@ Every book behaves the same way:
   installed, or the yes/no of the UI backend `env.edn :ui` selects. An estate
   can opt destructive actions in to the picker with `:confirmations
   {:destructive :picker}` at the top level of `env.edn`: the picker then starts
-  on No and its affirmative option names the consequence (`Yes, delete 34 fdb
-  rows`), and the red banner stays. The typed `yes` remains wherever no picker
+  on No, offers a plain `Yes` below the summary that names the action and its
+  items, and the red banner stays. The typed `yes` remains wherever no picker
   can honour that: away from a terminal, without gum or a UI backend, with a
   UI backend that does not declare `:confirm-options?`, or for a confirmation
   that names no action. A book cannot change this setting, and it is read from
