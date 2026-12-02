@@ -180,13 +180,24 @@
   (let [parts (str/split (str api-version) #"/")]
     (when (= 2 (count parts)) (first parts))))
 
+(defn- plain
+  "x with every map a hash map and every sequence a vector: clj-yaml reads
+   ordered maps, which clojure.walk cannot rebuild, and a document is
+   walked when a change realizes what it read."
+  [x]
+  (cond
+    (map? x) (into {} (map (fn [[k v]] [k (plain v)])) x)
+    (sequential? x) (mapv plain x)
+    :else x))
+
 (defn manifest-documents
   "Pure: the objects of a rendered manifest, as {:documents [object ..]} in
    the order they appear, or {:problem why}. The YAML is parsed with
    clj-yaml's alias and nesting limits and at most max-release-bytes code
    points, unknown tags read as their value. A document that is empty is
    skipped; one that names no kind and name, and a List, are problems,
-   because their objects could not be read one by one."
+   because their objects could not be read one by one. The documents are
+   plain maps and vectors."
   [manifest]
   (let [docs (try (vec (yaml/parse-string (str manifest)
                                           :load-all true
@@ -206,7 +217,7 @@
                       docs)]
         (if bad
           {:problem bad}
-          {:documents docs})))))
+          {:documents (mapv plain docs)})))))
 
 (defn document-claim
   "Pure: the claim a document of the manifest makes, {:kind :group

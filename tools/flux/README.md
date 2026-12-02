@@ -38,6 +38,10 @@ about Flux, in one place, registered through a single `plugin/provide!` in
   counters are what `reconcile` alone leaves in place), `runbooks/flux/drift.clj`
   (compares every object of the stored manifest with its live object over the
   fields the manifest sets, and fails when an object could not be read or compared),
+  `runbooks/flux/reapply.clj` (replaces each live object that differs from what the
+  release rendered with the rendered object, keeping Helm's ownership, for a field no
+  upgrade corrects because its rendered value never changed; destructive, and it
+  verifies that every object matches afterwards),
   `runbooks/flux/suspend.clj` / `runbooks/flux/resume.clj` (set `spec.suspend` on a
   HelmRelease, Kustomization, GitRepository or OCIRepository; resuming also
   requests a reconcile), and `runbooks/flux/clear_helm_storage.clj` (clears a

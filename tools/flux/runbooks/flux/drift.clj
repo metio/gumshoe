@@ -134,23 +134,6 @@
         {:unread (format "could not read HelmRelease %s - %s" target (ex-message e))}
         (throw e)))))
 
-(defn read-manifest
-  "{:manifest <text>} or {:unread <why>}: what Helm stored for the release.
-   A helm that failed reports its own error; only one that answered with
-   nothing is an absent manifest."
-  [context storage helm-name]
-  (let [{:keys [exit out err]} (shell/execute "helm" (str "--kube-context=" context)
-                                              "-n" storage "get" "manifest" helm-name)]
-    (cond
-      (not (zero? exit))
-      {:unread (format "helm get manifest %s in %s failed: %s" helm-name storage
-                       (or (not-empty (str/trim (str err))) (str "exit " exit)))}
-
-      (str/blank? out)
-      {:unread (format "helm has no manifest for release %s in %s" helm-name storage)}
-
-      :else {:manifest out})))
-
 (defn compare-release
   "Reads the HelmRelease `target` and diffs what Helm stored for it against
    what is live. Stops with the reason when the release or its manifest
@@ -170,7 +153,7 @@
           (stdout/ok (format "%s reports drift:%n%s" target message))
           (stdout/ok (format "%s reports no drift - diffing anyway" target)))
         (stdout/print-section-marker)
-        (let [{:keys [manifest unread]} (read-manifest context storage helm-name)]
+        (let [{:keys [manifest unread]} (drift/read-manifest context storage helm-name)]
           (if unread
             (do (stdout/error unread) false)
             (report-diff context objects manifest)))))))

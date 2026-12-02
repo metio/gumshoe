@@ -22,10 +22,14 @@
    not compared is never counted as matching, so a comparison that could
    not finish says so instead of reporting no differences.
 
-   Collection (read-live) is apart from judgement (differences,
-   compare-object, verdict), which is pure."
+   replacement builds the object that rewrites a differing live object
+   with what the manifest renders.
+
+   Collection (read-live, compare-release) is apart from judgement
+   (differences, compare-object, verdict, replacement), which is pure."
   (:require [clojure.string :as str]
             [gumshoe.reads :as reads]
+            [gumshoe.shell :as shell]
             [gumshoe.tools.flux-retire :as retire])
   (:import (java.nio.charset StandardCharsets)
            (java.util Base64)))
@@ -103,15 +107,17 @@
 
 (defn compare-object
   "Pure: the state of one manifest document against the gumshoe.reads
-   result of its live object, as {:claim :state} with :differences when it
-   :differs and :why when it was not compared (see the namespace doc)."
+   result of its live object, as {:claim :state} with :differences, the
+   document as :doc and the live object as :live when it :differs, and :why
+   when it was not compared (see the namespace doc)."
   [doc result]
   (let [claim (retire/document-claim doc)]
     (reads/on-state result
                     {:present (fn [r]
-                                (let [diffs (differences (rendered-object doc) (reads/object! r))]
+                                (let [live (reads/object! r)
+                                      diffs (differences (rendered-object doc) live)]
                                   (if (seq diffs)
-                                    {:claim claim :state :differs :differences diffs}
+                                    {:claim claim :state :differs :differences diffs :doc doc :live live}
                                     {:claim claim :state :matches})))
                      :absent (fn [r]
                                (if (:unserved r)
@@ -121,6 +127,23 @@
                      :unread (fn [r]
                                {:claim claim :state :unread
                                 :why (or (:reason r) "the read did not answer")})})))
+
+(defn read-manifest
+  "{:manifest <text>} or {:unread <why>}: what Helm stored for the release.
+   A helm that failed reports its own error; only one that answered with
+   nothing is an absent manifest."
+  [context storage helm-name]
+  (let [{:keys [exit out err]} (shell/execute "helm" (str "--kube-context=" context)
+                                              "-n" storage "get" "manifest" helm-name)]
+    (cond
+      (not (zero? exit))
+      {:unread (format "helm get manifest %s in %s failed: %s" helm-name storage
+                       (or (not-empty (str/trim (str err))) (str "exit " exit)))}
+
+      (str/blank? out)
+      {:unread (format "helm has no manifest for release %s in %s" helm-name storage)}
+
+      :else {:manifest out})))
 
 (defn read-live
   "The gumshoe.reads result of the live object a manifest document names,
@@ -171,3 +194,25 @@
                                       (format "  %s: rendered %s, live %s" (path-text path)
                                               (shown-value claim rendered) (shown-value claim live)))))))
                compared)))
+
+(defn replacement
+  "Pure: the object that replaces live with what doc renders. Everything
+   but the metadata comes from the rendered document, so a field the
+   manifest sets is written as rendered and one it does not set is left to
+   the API server's defaults. The metadata keeps the live object's
+   identity (name, namespace, uid and resourceVersion, so a replace of an
+   object changed meanwhile fails rather than overwrite it), its owner
+   references and finalizers, and its labels and annotations with the
+   rendered ones over them, so the ownership Helm stamps at apply time
+   stays."
+  [doc live]
+  (let [rendered (dissoc (rendered-object doc) :status)
+        lm (:metadata live)
+        rm (:metadata rendered)
+        labels (merge (:labels lm) (:labels rm))
+        annotations (merge (:annotations lm) (:annotations rm))]
+    (assoc rendered :metadata
+           (cond-> (merge (dissoc rm :labels :annotations :namespace :name)
+                          (select-keys lm [:name :namespace :uid :resourceVersion :ownerReferences :finalizers]))
+             (seq labels) (assoc :labels labels)
+             (seq annotations) (assoc :annotations annotations)))))

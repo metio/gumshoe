@@ -108,6 +108,7 @@
                    [gumshoe.namespace-deletion-conditions-test]
                    [gumshoe.report-printable-test]
                    [gumshoe.flux-reset-drift-test]
+                   [gumshoe.flux-reapply-test]
                    [gumshoe.change-books-test]
                    [gumshoe.resize-books-test]
                    [gumshoe.pick-books-test]
@@ -446,6 +447,7 @@
                                                          'gumshoe.namespace-deletion-conditions-test
                                                          'gumshoe.report-printable-test
                                                          'gumshoe.flux-reset-drift-test
+                                                         'gumshoe.flux-reapply-test
                                                          'gumshoe.change-books-test
                                                          'gumshoe.resize-books-test
                                                          'gumshoe.pick-books-test
