@@ -11,6 +11,7 @@
   (:require [briko.digest :as digest]
             [clojure.string]
             [gumshoe.conditions :as conditions]
+            [gumshoe.detectives.helm :as helm]
             [gumshoe.effect :as effect]
             [gumshoe.evidence :as evidence]
             [gumshoe.investigation :as investigation]
@@ -389,16 +390,18 @@
 
 (defn action-in-flight?
   "Whether a Helm action on this release may still be running: a pending
-   revision whose last change is younger than spec.timeout. An older one is
+   revision whose last change, the newest of its timestamps as
+   helm/changed-at reads them, is younger than spec.timeout. An older one is
    parked - helm-controller gave up on it - and is exactly what clearing the
-   storage removes. `now` is epoch seconds, as the revision labels are."
+   storage removes. A pending revision with no readable timestamp counts as
+   running. `now` is epoch seconds, as the revision labels are."
   [rows release now]
   (let [name (release-name release)
         namespace (storage-namespace release)
         timeout (helm-timeout-seconds release)]
     (boolean
      (some (fn [row]
-             (let [changed (or (:modified-at row) (:created-at row))]
+             (let [changed (some-> (helm/changed-at row (java.time.Instant/ofEpochSecond now)) .getEpochSecond)]
                (and (= name (:release row)) (= namespace (:namespace row))
                     (pending-release? row)
                     (or (nil? changed) (<= (- now changed) timeout)))))

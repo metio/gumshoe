@@ -1165,7 +1165,8 @@ mostly data:
   Kustomization or ResourceSet whose `status.inventory` lists the
   HelmRelease), `quiet?`, `quiet-revisions?` and `action-running-refusal`
   (whether a Helm action is running: a pending revision younger than
-  `spec.timeout`; an unread storage is never quiet),
+  `spec.timeout`, dated as `helm/changed-at` dates it, and one with no
+  readable timestamp counts as running; an unread storage is never quiet),
   `read-release-objects`, `released-by?` and `claimed-from-template?` (the
   Helm-stamped workloads and claims, and the claims StatefulSets made from
   their `volumeClaimTemplates`), and the fragment builders
@@ -1440,7 +1441,14 @@ mostly data:
   server. A book that knows where a release is stored uses the namespaced
   form: on a busy cluster the cluster-wide listing can outrun the 30s
   request timeout, and it needs list rights on every namespace's Secrets.
-  Both honour `kubectl/*strict-reads*`. The `:kubectl-can-*` prerequisites
+  Both honour `kubectl/*strict-reads*`. Date a revision row with
+  `(gumshoe.detectives.helm/changed-at row now)`: the newest of the
+  `modifiedAt` and `createdAt` labels and the Secret's `creationTimestamp`,
+  ignoring an unreadable value and one more than ten minutes after `now`,
+  and nil when none is left. The first value present is not enough, because
+  a stale label would age a revision the API server created minutes ago;
+  the helm-releases detective and the flux storage books read revisions
+  this way, and treat nil as stuck or running respectively. The `:kubectl-can-*` prerequisites
   (`get`, `create`, `update`, `patch`, `delete`, `exec`) always check a right
   across every namespace, so a book whose namespace is known only once it
   reads the cluster leaves that read's resource out of them and asks

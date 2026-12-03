@@ -49,7 +49,20 @@
       (is (false? (flux/action-in-flight? [(assoc (row "pending-install" now) :release "other")] release now))))
     (testing "a pending revision without a modified time falls back to its creation time"
       (is (true? (flux/action-in-flight? [{:namespace "apps" :release "podinfo" :status "pending-install"
-                                           :created-at (- now 10)}] release now))))))
+                                           :created-at (- now 10)}] release now))))
+    (testing "the newest timestamp counts, so a stale label does not park a fresh revision"
+      (is (true? (flux/action-in-flight? [{:namespace "apps" :release "podinfo" :status "pending-upgrade"
+                                           :modified-at (- now 5000) :created-at (- now 5000)
+                                           :creation-timestamp (str (java.time.Instant/ofEpochSecond (- now 60)))}]
+                                         release now)))
+      (is (false? (flux/action-in-flight? [{:namespace "apps" :release "podinfo" :status "pending-upgrade"
+                                            :modified-at (- now 5000) :creation-timestamp "garbage"}]
+                                          release now))
+          "an unreadable creationTimestamp leaves the old label deciding"))
+    (testing "a pending revision with no readable timestamp counts as running"
+      (is (true? (flux/action-in-flight? [{:namespace "apps" :release "podinfo" :status "pending-upgrade"
+                                           :creation-timestamp "garbage"}]
+                                         release now))))))
 
 ;; --- the owner ----------------------------------------------------------------
 

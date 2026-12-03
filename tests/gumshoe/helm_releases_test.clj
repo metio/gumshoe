@@ -29,10 +29,78 @@
     (is (= [] (kubectl/parse-helm-listing nil)))))
 
 (deftest when-a-revision-changed
-  (is (= (java.time.Instant/ofEpochSecond 20) (helm/changed-at {:modified-at 20 :created-at 10 :creation-timestamp "2026-01-01T00:00:00Z"})))
-  (is (= (java.time.Instant/ofEpochSecond 10) (helm/changed-at {:created-at 10 :creation-timestamp "2026-01-01T00:00:00Z"})))
-  (is (= (java.time.Instant/parse "2026-01-01T00:00:00Z") (helm/changed-at {:creation-timestamp "2026-01-01T00:00:00Z"})))
-  (is (nil? (helm/changed-at {}))))
+  (testing "the newest of the three timestamps counts, whichever field holds it"
+    (is (= (java.time.Instant/ofEpochSecond 20) (helm/changed-at {:modified-at 20 :created-at 10 :creation-timestamp "1970-01-01T00:00:05Z"})))
+    (is (= (java.time.Instant/ofEpochSecond 30) (helm/changed-at {:modified-at 20 :created-at 30 :creation-timestamp "1970-01-01T00:00:05Z"})))
+    (is (= (java.time.Instant/parse "2026-01-01T00:00:00Z") (helm/changed-at {:modified-at 20 :created-at 10 :creation-timestamp "2026-01-01T00:00:00Z"}))))
+  (testing "one timestamp alone"
+    (is (= (java.time.Instant/ofEpochSecond 20) (helm/changed-at {:modified-at 20})))
+    (is (= (java.time.Instant/ofEpochSecond 10) (helm/changed-at {:created-at 10})))
+    (is (= (java.time.Instant/parse "2026-01-01T00:00:00Z") (helm/changed-at {:creation-timestamp "2026-01-01T00:00:00Z"}))))
+  (testing "none"
+    (is (nil? (helm/changed-at {})))
+    (is (nil? (helm/changed-at {:modified-at nil :created-at nil :creation-timestamp nil}))))
+  (testing "an unreadable value counts as absent and never throws"
+    (is (nil? (helm/changed-at {:creation-timestamp "yesterday"})))
+    (is (= (java.time.Instant/ofEpochSecond 20) (helm/changed-at {:modified-at 20 :creation-timestamp "not-a-time"})))
+    (is (nil? (helm/changed-at {:modified-at Long/MAX_VALUE})) "out of Instant's range")
+    (is (nil? (helm/changed-at {:modified-at "1763550000"})) "a label the listing did not parse"))
+  (testing "with now, a reading from far in the future is ignored"
+    (is (= (java.time.Instant/parse "2026-11-19T11:00:00Z")
+           (helm/changed-at {:modified-at (epoch "2030-01-01T00:00:00Z") :creation-timestamp "2026-11-19T11:00:00Z"} now)))
+    (is (= (java.time.Instant/parse "2026-11-19T12:05:00Z")
+           (helm/changed-at {:creation-timestamp "2026-11-19T12:05:00Z"} now))
+        "a few minutes of clock skew still counts")
+    (is (nil? (helm/changed-at {:modified-at (epoch "2030-01-01T00:00:00Z")} now)))))
+
+(defn- pending
+  "A pending-upgrade revision carrying exactly the timestamps given."
+  [timestamps]
+  (merge {:namespace "shop" :release "web" :status "pending-upgrade" :version 2} timestamps))
+
+(deftest a-stale-label-does-not-age-a-fresh-revision
+  (testing "a fresh creationTimestamp beside a stale modifiedAt is inside the grace"
+    (is (nil? (helm/release-finding (pending {:modified-at (epoch "2026-08-01T00:00:00Z")
+                                              :created-at (epoch "2026-08-01T00:00:00Z")
+                                              :creation-timestamp "2026-11-19T11:57:00Z"})
+                                    now))))
+  (testing "a fresh label beside an old creationTimestamp is inside the grace"
+    (is (nil? (helm/release-finding (pending {:modified-at (epoch "2026-11-19T11:57:00Z")
+                                              :creation-timestamp "2026-08-01T00:00:00Z"})
+                                    now))))
+  (testing "an unparseable creationTimestamp leaves an old label old"
+    (let [finding (helm/release-finding (pending {:modified-at (epoch "2026-08-01T00:00:00Z")
+                                                  :creation-timestamp "garbage"})
+                                        now)]
+      (is (= :critical (:severity finding)))
+      (is (= "2026-08-01T00:00:00Z" (:since finding)))))
+  (testing "an unparseable creationTimestamp beside a fresh label stays inside the grace"
+    (is (nil? (helm/release-finding (pending {:modified-at (epoch "2026-11-19T11:57:00Z")
+                                              :creation-timestamp "garbage"})
+                                    now))))
+  (testing "nothing readable reports, without an onset"
+    (let [finding (helm/release-finding (pending {:creation-timestamp "garbage"}) now)]
+      (is (= :critical (:severity finding)))
+      (is (nil? (:since finding)))))
+  (testing "a label from a broken clock does not hide a stuck release"
+    (is (= :critical (:severity (helm/release-finding (pending {:modified-at (epoch "2030-01-01T00:00:00Z")
+                                                                :creation-timestamp "2026-08-01T00:00:00Z"})
+                                                      now)))))
+  (testing "a genuinely stuck release, every timestamp old, is reported from its newest one"
+    (let [finding (helm/release-finding (pending {:modified-at (epoch "2026-08-01T00:00:00Z")
+                                                  :created-at (epoch "2026-07-01T00:00:00Z")
+                                                  :creation-timestamp "2026-09-01T00:00:00Z"})
+                                        now)]
+      (is (= "Helm release is stuck in pending-upgrade (revision 2)" (:summary finding)))
+      (is (= "2026-09-01T00:00:00Z" (:since finding)))))
+  (testing "through the detective, from listing lines"
+    (let [rows (kubectl/parse-helm-listing
+                (str "shop\tweb\tdeployed\t1\t" (epoch "2026-08-01T00:00:00Z") "\t" (epoch "2026-08-01T00:00:00Z") "\t2026-08-01T00:00:00Z\n"
+                     "shop\tweb\tpending-upgrade\t2\t" (epoch "2026-08-01T00:00:00Z") "\t" (epoch "2026-08-01T00:00:00Z") "\t2026-11-19T11:57:00Z\n"))]
+      (is (empty? (helm/detect-helm-releases {:now now "helm-releases" rows})))
+      (is (= ["Helm release is stuck in pending-upgrade (revision 2)"]
+             (map :summary (helm/detect-helm-releases {:now (.plus now (java.time.Duration/ofMinutes 10)) "helm-releases" rows})))
+          "ten minutes after the API server created it, it is stuck"))))
 
 (deftest only-the-newest-revision-is-judged
   (let [[latest] (helm/latest-revisions [(rev 1 "superseded") (rev 10 "failed") (rev 9 "deployed") (rev 2 "superseded")])]
