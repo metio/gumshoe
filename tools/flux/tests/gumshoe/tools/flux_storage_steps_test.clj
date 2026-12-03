@@ -200,9 +200,13 @@
                 {:exit 1 :out "" :err "Error from server (NotFound)"})))))
 
 (defn- revision
-  "A tab-separated helm-storage revision row of apps/podinfo with `status` and `version`."
-  [status version]
-  (str/join "\t" ["apps" "podinfo" status (str version) "" "" "2026-11-24T08:00:00Z"]))
+  "A tab-separated helm-storage revision row of apps/podinfo with `status` and
+   `version`, created at `created` (2026-11-24T08:00:00Z unless given; \"\"
+   for none) and without Helm's time labels."
+  ([status version]
+   (revision status version "2026-11-24T08:00:00Z"))
+  ([status version created]
+   (str/join "\t" ["apps" "podinfo" status (str version) "" "" created])))
 
 (def ^:private ready
   "Ready on the reconcile the step requested at the token \"T\"."
@@ -242,10 +246,16 @@
   (testing "nothing done"
     (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {}}}
                                                      helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
-                                                    (revision "pending-upgrade" 4)
+                                                    (revision "pending-upgrade" 4 "")
                                                     #{["deployments" "web"] ["statefulsets" "db"] ["persistentvolumeclaims" "data-db-0"]}))
       (is (= [[] [false] [false] [false false] [false] [false] [false] [false]] (checks full))
-          "the HelmRelease is suspended, but a pending revision without a time is an action still running"))))
+          "the HelmRelease is suspended, but a pending revision without a time is an action still running"))
+    (shell/with-runner (commands/answering (cluster {kustomization {"apps" {:spec {}}}
+                                                     helmrelease {"podinfo" (assoc-in release [:spec :suspend] true)}}
+                                                    (revision "pending-upgrade" 4)
+                                                    #{["deployments" "web"] ["statefulsets" "db"] ["persistentvolumeclaims" "data-db-0"]}))
+      (is (= [[] [false] [true] [false false] [false] [false] [false] [false]] (checks full))
+          "a pending revision whose Secret the API server created long ago is parked, even without Helm's time labels"))))
 
 ;; --- recovery ----------------------------------------------------------------------
 
