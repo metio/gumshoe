@@ -189,10 +189,11 @@
     (is (= [{:description "always" :answer :unanswered} {:description "always" :answer :absent}]
            (verify/fail-closed-findings [{:description "always" :check (constantly true)}]))))
   (testing "a check that reads around strict reads is caught when nothing answers"
-    (is (= [{:description "lax" :answer :unanswered}]
-           (verify/fail-closed-findings
-            [{:description "lax" :verifies-absence? true
-              :check #(clojure.string/blank? (shell/stdout-of "kubectl" "get" "nodes" "n1" "--output=json"))}])))))
+    (is (= [{:description "lax" :answer :unanswered} {:description "lax" :answer :mixed}]
+           (map #(select-keys % [:description :answer])
+                (verify/fail-closed-findings
+                 [{:description "lax" :verifies-absence? true
+                   :check #(clojure.string/blank? (shell/stdout-of "kubectl" "get" "nodes" "n1" "--output=json"))}]))))))
 
 (deftest a-cluster-holding-nothing-answers-as-the-api-server-does
   (let [answers (atom [])
