@@ -593,6 +593,88 @@
     (is (= :vacuous (holds? [elsewhere])) "no route attaches: nothing to verify, never held")
     (is (= :vacuous (holds? [])))))
 
+;; A dropped parentRef leaves its status entry behind for good, Accepted=False
+;; with NoMatchingParent (kajero aac4585d: HTTPRoute hedgedoc on
+;; kube.bastelgenosse.de, 2026-12-02, declares https, status holds https-0 and
+;; https). A stale entry that differs from the declared ref only in its port
+;; also names the declared ListenerSet section, so only the declared-parent
+;; filter keeps it from speaking for that section.
+
+(defn- status-parent
+  "A status.parents entry for parent-ref with one Accepted condition."
+  [parent-ref accepted? reason]
+  {:parentRef (merge {:group "gateway.networking.k8s.io" :namespace "shop"} parent-ref)
+   :conditions [{:type "Accepted" :status (if accepted? "True" "False") :reason reason}]})
+
+(defn- with-status
+  [route & parents]
+  (assoc route :status {:parents (vec parents)}))
+
+(defn- accepted?
+  "Whether every parentRef of route attaching to the ListenerSet ref is
+   judged Accepted, or nil when none attaches."
+  [route]
+  (when-let [entries (seq (renames/attaching-parents ref [route]))]
+    (every? #(renames/parent-accepted? ref %) entries)))
+
+(def ^:private stale-https-0
+  (status-parent (parent :section "https-0") false "NoMatchingParent"))
+
+(def ^:private stale-port
+  "A stale entry of a parentRef that named the declared section on port 8443."
+  (status-parent (assoc (parent :section "https") :port 8443) true "Accepted"))
+
+(deftest a-stale-refused-entry-beside-an-accepted-declared-parent-reads-accepted
+  (let [route (with-status (shop-route "https")
+                stale-https-0
+                (status-parent (parent :section "https") true "Accepted"))]
+    (is (true? (accepted? route)))
+    (is (empty? (renames/unaccepted ref [route])))))
+
+(deftest a-declared-parent-the-controller-refuses-is-not-accepted
+  (testing "alone"
+    (is (false? (accepted? (with-status (shop-route "https")
+                             (status-parent (parent :section "https") false "NotAllowedByListeners"))))))
+  (testing "beside a stale entry of the same section that reports Accepted"
+    (let [route (with-status (shop-route "https")
+                  stale-port
+                  (status-parent (parent :section "https") false "NotAllowedByListeners"))]
+      (is (false? (accepted? route)))
+      (is (= [{:route "HTTPRoute shop/web" :section "https"}] (renames/unaccepted ref [route]))))))
+
+(deftest a-route-whose-status-holds-no-declared-parent-is-not-accepted
+  (testing "only a stale refused entry"
+    (is (false? (accepted? (with-status (shop-route "https") stale-https-0)))))
+  (testing "only a stale entry of the same section that reports Accepted"
+    (is (false? (accepted? (with-status (shop-route "https") stale-port)))))
+  (testing "no status at all"
+    (is (false? (accepted? (shop-route "https"))))))
+
+(deftest the-book-skips-a-listener-set-whose-routes-carry-a-stale-refused-entry
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org")]) (shop-route "https"))]
+    (swap! state assoc :frozen? true)
+    (swap! state assoc-in [:objects [httproutes "shop" "web"]]
+           (with-status (shop-route "https")
+             stale-https-0
+             (status-parent (parent :section "https") true "Accepted")))
+    (let [{:keys [result out config]} (run-book steps/rename-picked state pick)]
+      (is (true? result) out)
+      (is (nil? config))
+      (is (str/includes? out "skipped, already done") out)
+      (is (empty? (:patched @state))))))
+
+(deftest the-book-does-not-skip-when-only-a-stale-entry-reports-the-section-accepted
+  (let [state (cluster (listener-set [(listener "https" "shop.example.org")]) (shop-route "https"))]
+    (swap! state assoc :frozen? true)
+    (swap! state assoc-in [:objects [httproutes "shop" "web"]]
+           (with-status (shop-route "https")
+             stale-port
+             (status-parent (parent :section "https") false "NotAllowedByListeners")))
+    (let [{:keys [result out]} (run-book steps/rename-picked state pick)]
+      (is (false? result))
+      (is (not (str/includes? out "skipped")) out)
+      (is (str/includes? out "a route attaches to ListenerSet shop/web without being Accepted on it, which no rename changes: HTTPRoute shop/web (\"https\")") out))))
+
 (deftest the-post-check-does-not-hold-when-a-route-type-does-not-answer
   (let [state (cluster (listener-set [(listener "https" "shop.example.org")]) (shop-route "https"))]
     (swap! state assoc :unanswered #{grpcroutes})

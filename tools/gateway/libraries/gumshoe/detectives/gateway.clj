@@ -156,7 +156,7 @@
   "The values a ParentReference takes for a field it leaves out."
   {:group "gateway.networking.k8s.io" :kind "Gateway"})
 
-(defn- parent-ref-key
+(defn parent-ref-key
   "A parentRef of a route in route-namespace with its defaults filled in, so a
    ref the spec writes short and the ref the controller echoes in status
    compare equal. The core group is the empty string, which a ref may name,
