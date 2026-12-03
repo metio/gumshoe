@@ -15,20 +15,46 @@
    than running - longer than helm's default --timeout of five minutes."
   10)
 
+(defn- epoch-instant
+  "The Instant of a unix-seconds label value, or nil when it is absent or out
+   of range."
+  [seconds]
+  (when (integer? seconds)
+    (try (java.time.Instant/ofEpochSecond seconds)
+         (catch java.time.DateTimeException _ nil))))
+
 (defn changed-at
-  "When a revision last changed: Helm's modifiedAt label, else createdAt
-   (both unix seconds), else the Secret's creationTimestamp."
-  [{:keys [modified-at created-at creation-timestamp]}]
-  (cond
-    modified-at (java.time.Instant/ofEpochSecond modified-at)
-    created-at (java.time.Instant/ofEpochSecond created-at)
-    creation-timestamp (java.time.Instant/parse creation-timestamp)
-    :else nil))
+  "When a revision last changed: the newest of Helm's modifiedAt and createdAt
+   labels (both unix seconds) and the Secret's metadata.creationTimestamp, or
+   nil when none of them can be read.
+
+   The newest counts, because each can lag behind the others: the labels come
+   from the helm client's clock and from whatever wrote the revision last,
+   while the API server stamps creationTimestamp when the Secret is created. A
+   stale label must not age a revision the API server created minutes ago,
+   which would report a running operation as stuck.
+
+   With now, a reading more than stuck-minutes after now is ignored: a label
+   from a broken clock would otherwise keep a stuck release looking fresh. An
+   unreadable value counts as absent, so it can neither throw nor make a
+   revision look fresh; a revision with no readable value has nil, which
+   release-finding treats as stuck."
+  ([revision]
+   (changed-at revision nil))
+  ([{:keys [modified-at created-at creation-timestamp]} ^java.time.Instant now]
+   (let [latest-plausible (some-> now (.plus (java.time.Duration/ofMinutes stuck-minutes)))
+         readings (cond->> (keep identity [(epoch-instant modified-at)
+                                           (epoch-instant created-at)
+                                           (onset/instant creation-timestamp)])
+                    latest-plausible (remove #(.isAfter ^java.time.Instant % latest-plausible)))]
+     (when (seq readings)
+       (reduce (fn [^java.time.Instant a ^java.time.Instant b] (if (.isAfter b a) b a)) readings)))))
 
 (defn- minutes-since
   [revision now]
-  (when-let [at (changed-at revision)]
-    (when now (.toMinutes (java.time.Duration/between at ^java.time.Instant now)))))
+  (when now
+    (when-let [at (changed-at revision now)]
+      (.toMinutes (java.time.Duration/between at ^java.time.Instant now)))))
 
 (defn latest-revisions
   "The newest revision of every release, keyed by [namespace release], with the
@@ -76,7 +102,7 @@
                 :hint "a resource it deletes is held by a finalizer, or the helm process died - helm uninstall again once the resources are gone"))
 
        :else nil)
-     (onset/since (some-> (changed-at revision) str)))))
+     (onset/since (some-> (changed-at revision now) str)))))
 
 (defn detect-helm-releases
   [evidence]
