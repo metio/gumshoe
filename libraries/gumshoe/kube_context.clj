@@ -27,6 +27,12 @@
    context than the run pinned is refused rather than followed: the pick
    and the reads before it were made on the pinned one.
 
+   A detective book takes the same :kube-context. Code that runs inside a
+   run and needs the kube context or its cluster - a detective's :collect,
+   a summary naming the cluster - asks current-context and current-cluster
+   here, which answer with the pinned connection and fall back to the
+   kubeconfig only in a run that pinned nothing.
+
    The seam is apart from a change's :connect, which names something that
    is not a kube cluster (an SSH host, a storage API); change/normalize
    refuses a spec naming both."
@@ -59,6 +65,43 @@
    read."
   [kube-context opts]
   (when kube-context (kube-context opts)))
+
+(defn declaration-refusal
+  "Pure: why `kube-context` cannot be a book's :kube-context, nil when it
+   can: absent, or a function of the parsed opts. A name or a map is
+   refused, because the seam is called with the flags of each run."
+  [kube-context]
+  (when-not (or (nil? kube-context) (fn? kube-context))
+    (format ":kube-context is (fn [opts] -> a kube context name or nil), not %s" (pr-str kube-context))))
+
+(defn pin
+  "The resolution a top-level run makes for its :kube-context
+   `kube-context` and the parsed opts: nil when it declares none (the run
+   pins nothing), else what resolve answers for the name it returns:
+   {:connection ..} or {:refusal ..}. A run that is refused must stop
+   before it checks or reads anything."
+  [kube-context opts]
+  (when kube-context
+    (resolve (named kube-context opts))))
+
+(defn current-context
+  "The kube context the run reads: the pinned one's when a run pinned one
+   (nil when the kubeconfig named no current context as it was pinned),
+   else the kubeconfig's current context as kubectl/current-context reads
+   it now."
+  []
+  (if-let [pinned *pinned*]
+    (:context pinned)
+    (kubectl/current-context)))
+
+(defn current-cluster
+  "The cluster of the kube context the run reads: the pinned one's when a
+   run pinned one, else the cluster of the kubeconfig's current context as
+   kubectl/current-cluster reads it now."
+  []
+  (if-let [pinned *pinned*]
+    (:cluster pinned)
+    (kubectl/current-cluster)))
 
 (defn mismatch
   "Pure: why a spec naming `context-name` must not run inside a run pinned

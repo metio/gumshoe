@@ -2300,8 +2300,7 @@
                              (for [[k o] outcomes]
                                [(key-of k) (when-not (= :unread (:state o)) o)]))))
         collect (fn [opts]
-                  (collect-in (or (:context kube-context/*pinned*)
-                                  (try (kubectl/current-context) (catch Exception _ nil)))
+                  (collect-in (try (kube-context/current-context) (catch Exception _ nil))
                               opts nil))
         extra (fn [evidence]
                 {:reads (vec (for [[k {:keys [state reason items]}] (::outcomes evidence)]

@@ -35,7 +35,7 @@
   (:require [clojure.string :as str]
             [gumshoe.concurrent :as concurrent]
             [gumshoe.detectives.unmanaged :as unmanaged]
-            [gumshoe.kubectl :as kubectl]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.outcome :as outcome]
             [gumshoe.reads :as reads]
             [gumshoe.shell :as shell]
@@ -234,7 +234,8 @@
 
 (defn collect
   "The :collect of a detective book: the evidence for the unmanaged-objects
-   detective in the namespace --namespace names, on the current context. An
+   detective in the namespace --namespace names, on the kube context the
+   run pinned, the current one when it pinned none. An
    inventory that could not be taken is nil evidence, so the detective
    counts as unread and the run reports that nothing was checked; the
    reason is printed. A partial inventory is recorded as incomplete, so the
@@ -245,7 +246,7 @@
    (let [namespace (:namespace opts)]
      (if (str/blank? (str namespace))
        (do (stdout/error "--namespace is required: name the namespace to audit") nil)
-       (let [inv (inventory (kubectl/current-context) namespace inventory-opts)]
+       (let [inv (inventory (kube-context/current-context) namespace inventory-opts)]
          (if-let [why (:unread inv)]
            (do (stdout/error (str "nothing was audited: " why))
                {unmanaged/inventory-key nil})

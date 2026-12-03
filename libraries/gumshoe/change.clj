@@ -207,6 +207,7 @@
    normalize makes them when the composed spec runs or its book loads."
   (:require [clojure.string :as str]
             [gumshoe.flags :as flags]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.offline :as offline]
             [gumshoe.prerequisites :as prerequisites]
             [gumshoe.reads.result :as result]
@@ -624,9 +625,8 @@
   "The canonical :kube-context of spec: a function, or nil when absent."
   [spec]
   (let [f (:kube-context spec)]
-    (when-not (or (nil? f) (fn? f))
-      (invalid! (format ":kube-context is (fn [opts] -> a kube context name or nil), not %s" (pr-str f))
-                {:kube-context f}))
+    (when-let [why (kube-context/declaration-refusal f)]
+      (invalid! why {:kube-context f}))
     f))
 
 (defn- prerequisites-of

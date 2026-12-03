@@ -15,7 +15,7 @@
    lives, with the flag always winning for a one-off override."
   (:require [clojure.string :as str]
             [gumshoe.config :as config]
-            [gumshoe.kubectl :as kubectl]))
+            [gumshoe.kube-context :as kube-context]))
 
 (def registry
   "Every host-specific input, keyed. :flag is the book option that overrides it;
@@ -77,10 +77,11 @@
       (:default entry)))
 
 (defn current-signals
-  "The signals that pick the active environment - the cluster you are on - safe
-   to call when kubectl is absent or there is no current cluster."
+  "The signals that pick the active environment - the cluster the run pinned,
+   or the current one when it pinned none - safe to call when kubectl is
+   absent or there is no current cluster."
   []
-  {:kubernetes-cluster (try (kubectl/current-cluster) (catch Exception _ nil))})
+  {:kubernetes-cluster (try (kube-context/current-cluster) (catch Exception _ nil))})
 
 (defn env-default
   "A key path from env.edn for the environment of the current cluster - what

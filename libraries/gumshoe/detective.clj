@@ -32,7 +32,7 @@
             [gumshoe.flags :as flags]
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.investigation :as investigation]
-            [gumshoe.kubectl :as kubectl]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.onset :as onset]
             [gumshoe.outcome :as outcome]
             [gumshoe.report :as report]
@@ -368,10 +368,12 @@
    yields no evidence, so the corresponding detectives simply report nothing.
    A collector that throws or runs past *collector-timeout-ms* yields nil for
    its key, which marks the detectives requiring it unread; the keys that timed
-   out are named once collection ends."
+   out are named once collection ends. The evidence names the cluster of
+   the kube context the run pinned, the current one's when it pinned none
+   (see gumshoe.kube-context/current-cluster)."
   [context detectives]
   (let [types (required-keys detectives)
-        cluster (try (kubectl/current-cluster) (catch Exception _ nil))
+        cluster (try (kube-context/current-cluster) (catch Exception _ nil))
         timeout-ms *collector-timeout-ms*
         timed-out (atom [])
         read-warnings (atom {})]
@@ -889,13 +891,27 @@
           :when-to-run \"one-line orientation shown before the run\" (optional)
           :collect (fn [opts]) -> evidence | nil    ; optional, see scan!
           :around (fn [opts run])                   ; optional, see scan!
-          :extra (fn [evidence]) -> map}            ; optional, see scan!
+          :extra (fn [evidence]) -> map             ; optional, see scan!
+          :kube-context (fn [opts]) -> name | nil}  ; optional, see below
 
    Without :collect the evidence is read from the current cluster, one read per
    resource type the detectives require. With :collect the book gathers it
    from anywhere - DNS, SSH, an HTTP API, a port-forward - and still marks the
    checks that read nothing, so a collection that came back empty fails with
    \"nothing was checked\" rather than passing.
+
+   :kube-context names the kube context the book reads, from the parsed
+   flags (nil for the current one), so a book can offer --context. The
+   harness resolves it once from the kubeconfig and pins it before the
+   prerequisites (see runbook/execute! and gumshoe.kube-context): the
+   cluster and permission prerequisites, the evidence reads, the cluster
+   the evidence and the report name and the drill-down all use that one
+   context. A name the kubeconfig does not hold stops the book before
+   anything is checked or read. A :collect or :around asks
+   gumshoe.kube-context/current-context for the context to read, not
+   kubectl/current-context, which would read the kubeconfig's current
+   context instead of the pinned one. Without :kube-context the book pins
+   nothing and reads the current context as each read finds it.
 
    The parsed :options reach every detective as the \"options\" evidence, so
    a threshold a check reads is set on the command line while :detect stays
@@ -907,19 +923,22 @@
    see no-detectives-message. With both, the book runs the scope and the listed
    detectives besides, which is how a book opts into a check its scope leaves
    out, such as one registered into an opt-in scope."
-  [{:keys [description detectives scope prerequisites when-to-run options collect around extra]}]
+  [{:keys [description detectives scope prerequisites when-to-run options collect around extra kube-context]}]
+  (when-let [why (kube-context/declaration-refusal kube-context)]
+    (throw (ex-info why {:kube-context kube-context})))
   (runbook/execute!
-   {:description description
-    :options (flags/merge-ordered options output-option)
-    :prerequisites prerequisites
-    :announce? false
-    :action (fn [opts _ctx]
-              (let [resolved (registry/with-capabilities (book-detectives scope detectives))]
-                (if (empty? resolved)
-                  (do (stdout/error (no-detectives-message scope)) false)
-                  (do (when-to-run! when-to-run)
-                      (if collect
-                        (scan! {:collect collect :around around :extra extra
-                                :context (delay (kubectl/current-context))}
-                               resolved opts)
-                        (investigate! (kubectl/current-context) resolved opts))))))}))
+   (cond-> {:description description
+            :options (flags/merge-ordered options output-option)
+            :prerequisites prerequisites
+            :announce? false
+            :action (fn [opts _ctx]
+                      (let [resolved (registry/with-capabilities (book-detectives scope detectives))]
+                        (if (empty? resolved)
+                          (do (stdout/error (no-detectives-message scope)) false)
+                          (do (when-to-run! when-to-run)
+                              (if collect
+                                (scan! {:collect collect :around around :extra extra
+                                        :context (delay (kube-context/current-context))}
+                                       resolved opts)
+                                (investigate! (kube-context/current-context) resolved opts))))))}
+     kube-context (assoc :kube-context kube-context))))
