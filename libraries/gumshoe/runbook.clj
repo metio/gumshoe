@@ -469,9 +469,7 @@
      :git-commit (git-commit)
      :username username
      :hostname host
-     :cluster (if-let [connection kube-context/*pinned*]
-                (:cluster connection)
-                (try (kubectl/current-cluster) (catch Exception _ nil)))
+     :cluster (try (kube-context/current-cluster) (catch Exception _ nil))
      :actor (format "%s@%s" username host)}))
 
 (defn- book-heading
@@ -583,7 +581,7 @@
    before any prerequisite is checked or anything is read."
   [{:keys [kube-context]} opts]
   (when kube-context
-    (let [{:keys [connection refusal]} (kube-context/resolve (kube-context/named kube-context opts))]
+    (let [{:keys [connection refusal]} (kube-context/pin kube-context opts)]
       (when refusal
         (stdout/error refusal)
         (stdout/print-banner stdout/red (str (theme/token :error) " UNKNOWN KUBE CONTEXT - nothing was attempted"))

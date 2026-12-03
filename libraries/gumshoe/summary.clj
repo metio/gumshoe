@@ -11,7 +11,7 @@
   (:require [gumshoe.clipboard :as clipboard]
             [gumshoe.config :as config]
             [gumshoe.fuzzy-finder :as fuzzy]
-            [gumshoe.kubectl :as kubectl]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.pad :as pad]
             [gumshoe.stdout :as stdout]))
 
@@ -41,7 +41,7 @@
 
 (defn- summary-of
   [title findings]
-  (let [meta {:cluster (try (kubectl/current-cluster) (catch Exception _ nil))
+  (let [meta {:cluster (try (kube-context/current-cluster) (catch Exception _ nil))
               :when (str (java.time.LocalDate/now))}]
     {:title title
      :findings findings

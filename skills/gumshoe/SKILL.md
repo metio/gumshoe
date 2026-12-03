@@ -491,8 +491,13 @@ mostly data:
   [opts] evidence)`, returning nil when it can not collect after printing
   why; `:around (fn [opts run] …)` wraps it in a port-forward or connection
   check and calls `(run opts)`, and `:extra (fn [evidence] map)` adds rows to
-  the json/edn report. Checks whose `:requires` all came back nil are marked
-  unread, so a collection that read nothing fails with "nothing was
+  the json/edn report. A detective that reads another kube context than the
+  current one takes `:kube-context (fn [opts] …)` as a change does (see
+  below), so its banner, its cluster-capability check, its reads and its
+  report name the one pinned context; a `:collect` or `:around` then asks
+  `gumshoe.kube-context/current-context` for the context to read, since
+  `kubectl/current-context` reads the kubeconfig's current one. Checks
+  whose `:requires` all came back nil are marked unread, so a collection that read nothing fails with "nothing was
   checked". `:requires` must name the evidence keys as the collection
   returns them, keywords or strings. A check that judges a chosen set of
   subjects names their keys as `:judges` and is unread when every one is
@@ -866,7 +871,8 @@ mostly data:
 - a change on a kube context other than the current one names it with
   `:kube-context (fn [opts] …)`, which returns a context name from the
   parsed flags (or nil for the current one), so a book can offer
-  `--context`. A mutation spec, a playbook and a dispatcher each take it.
+  `--context`. A mutation spec, a playbook, a dispatcher and a detective
+  book each take it.
   The run resolves it once from the kubeconfig, without contacting any API
   server, before the prerequisites, and pins it
   (`gumshoe.kube-context/*pinned*`): the cluster and permission
@@ -875,14 +881,18 @@ mostly data:
   post-checks all receive that `:context`, and the confirmation, the
   changelog and the announcement environment name its cluster from the
   kubeconfig. A name the kubeconfig does not hold stops the run before any
-  read. Without `:kube-context` the current context is resolved once and
-  pinned the same way, so switching contexts in another terminal mid-run
-  moves nothing. A step inside a pinned playbook that names a different
+  read. Without `:kube-context` a change, playbook or dispatcher resolves
+  the current context once and pins it the same way, so switching contexts
+  in another terminal mid-run moves nothing; a detective book without one
+  pins nothing and reads the current context as each read finds it. A step inside a pinned playbook that names a different
   context is refused, so a step shared with a standalone book takes the
   same `:kube-context` as the playbook. `:connect` and `:kube-context`
   exclude each other, and a `:derive` may not return another `:context` or
   `:cluster`. A callback that calls `kubectl/current-context` itself
-  instead of using its `:context` bypasses the pin;
+  instead of using its `:context` bypasses the pin; code without a
+  `:context` of its own, such as a detective's `:collect`, asks
+  `gumshoe.kube-context/current-context` and `current-cluster`, which
+  answer with the pin;
 - every spec shape above is an alias of one canonical change map, and
   `gumshoe.change/normalize` maps a spec onto it before the engine reads it
   (its docstring lists the map and the aliases): `:subject`, a `:subjects`
