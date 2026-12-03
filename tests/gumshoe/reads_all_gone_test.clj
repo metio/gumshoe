@@ -162,10 +162,11 @@
       (is (true? (shell/with-runner (scripted {"n0" :absent "n1" :absent}) ((:check check)))))
       (is (false? (shell/with-runner (scripted {"n0" :absent "n1" :present}) ((:check check))))))
     (testing "positive control: the negation of some-exist? holds on a cluster that does not answer"
-      (is (= [{:description "negated" :answer :unanswered}]
-             (verify/fail-closed-findings
-              [{:description "negated" :verifies-absence? true
-                :check #(not (reads/some-exist? "ctx" refs))}]))))))
+      (is (= [{:description "negated" :answer :unanswered} {:description "negated" :answer :mixed}]
+             (map #(select-keys % [:description :answer])
+                  (verify/fail-closed-findings
+                   [{:description "negated" :verifies-absence? true
+                     :check #(not (reads/some-exist? "ctx" refs))}])))))))
 
 (deftest the-post-check-takes-a-description
   (is (= "the Ansible leftovers are gone"

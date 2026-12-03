@@ -714,7 +714,18 @@ mostly data:
   one holding nothing, with every captured command answered by a scripted
   runner, and names each
   check that holds where it must not; a casebook can call it from its own
-  tests, as gumshoe's mutation-book harness does for every book;
+  tests, as gumshoe's mutation-book harness does for every book. It also
+  runs each check in mixed worlds, where each kubectl get the check makes
+  separately does not answer, answers NotFound or answers with a bare
+  object, and reports `:answer :mixed` for a check that held while one of
+  its reads went unanswered but fails once that read answers: a check, or
+  a quantified check's `:over`, that falls through from a read that did not
+  answer to a sibling that did. The finding names the `:world` it held in,
+  the `:silent` read and the `:answered` world where it failed. The worlds
+  are enumerated as the check makes its reads, varying at most 6 distinct
+  reads per check (`{:max-reads n}` as a second argument);
+  `verify/mixed-worlds` lists them, and leaves stopped by the bound carry
+  `:truncated? true`;
 - a post-check never takes the change's own write for its result: a claim
   requesting the new size proves only that the patch landed. It waits for
   what the cluster reports in turn (a capacity, a status, a condition), and

@@ -27,7 +27,9 @@
    not exist: build it on object-holds?, which is false for nil. Only a
    check whose success is an absence - something deleted, nothing left -
    holds on NotFound, and it says so with :verifies-absence? true.
-   fail-closed-findings tests a set of checks against both rules.
+   A check that holds while one of its reads did not answer must hold
+   whatever that read would have said, so silence never decides a verdict.
+   fail-closed-findings tests a set of checks against all three rules.
 
    A check about every member of a set declares the set instead of folding
    it into its :check: :over, a collection or a function returning one,
@@ -38,7 +40,8 @@
    on every attempt, so a set that is empty only until the change lands is
    waited for; a collection :over cannot change, so an empty one is judged
    at once."
-  (:require [clojure.string :as str]
+  (:require [briko.json :as briko-json]
+            [clojure.string :as str]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.outcome :as outcome]
             [gumshoe.progress :as progress]
@@ -302,6 +305,32 @@
 (def ^:private unanswered
   {:exit 1 :out "" :err "Unable to connect to the server: dial tcp 192.0.2.1:6443: i/o timeout"})
 
+(defn- kubectl-get?
+  [argv]
+  (and (= "kubectl" (first argv)) (boolean (some #{"get"} argv))))
+
+(defn- positionals
+  "The type and name a kubectl get names: the arguments after get that are
+   not flags."
+  [argv]
+  (remove #(str/starts-with? % "-") (rest (drop-while #(not= "get" %) argv))))
+
+(defn- flag?
+  [argv flag]
+  (boolean (some #{flag} argv)))
+
+(defn- output?
+  "Whether argv asks for the output format, as --output=<format>…."
+  [argv format]
+  (boolean (some #(str/starts-with? % (str "--output=" format)) argv)))
+
+(defn- namespace-flag
+  [argv]
+  (some (fn [[a b]]
+          (cond (str/starts-with? a "--namespace=") (subs a (count "--namespace="))
+                (#{"-n" "--namespace"} a) b))
+        (partition-all 2 1 argv)))
+
 (defn- answered-absent
   "What a cluster holding nothing answers for argv: NotFound for a kubectl get
    of one named object, an empty list for a listing, and no output for a get
@@ -309,32 +338,158 @@
    command fails as an unreachable host does, since only the API server can
    answer that something does not exist."
   [argv]
-  (let [positional (remove #(str/starts-with? % "-") (rest (drop-while #(not= "get" %) argv)))]
+  (let [[type name] (positionals argv)]
     (cond
-      (not (and (= "kubectl" (first argv)) (some #{"get"} argv))) unanswered
-      (some #(or (= "--ignore-not-found" %)
-                 (str/starts-with? % "--output=name")
-                 (str/starts-with? % "--output=jsonpath"))
-            argv)
+      (not (kubectl-get? argv)) unanswered
+      (or (flag? argv "--ignore-not-found") (output? argv "name") (output? argv "jsonpath"))
       {:exit 0 :out "" :err ""}
-      (second positional)
-      {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" (first positional) (second positional))}
+      name
+      {:exit 1 :out "" :err (format "Error from server (NotFound): %s \"%s\" not found" type name)}
       :else {:exit 0 :out "{\"apiVersion\":\"v1\",\"items\":[]}" :err ""})))
+
+(defn- answered-present
+  "What a cluster holding the object argv reads answers: the object, named
+   and namespaced as the read asked, with nothing but its metadata; a
+   listing of one such object named \"present\"; its type/name for
+   --output=name; its name for a jsonpath. A check about the state of an
+   object therefore does not hold on it, and one about its existence does."
+  [argv]
+  (let [[type name] (positionals argv)
+        ns (namespace-flag argv)
+        object (fn [n] (cond-> {:apiVersion "v1" :kind type :metadata {:name n}}
+                         ns (assoc-in [:metadata :namespace] ns)))]
+    (cond
+      (output? argv "name") {:exit 0 :out (str type "/" (or name "present") "\n") :err ""}
+      (output? argv "jsonpath") {:exit 0 :out (or name "present") :err ""}
+      name {:exit 0 :out (briko-json/write-string (object name)) :err ""}
+      :else {:exit 0 :out (briko-json/write-string {:apiVersion "v1" :items [(object "present")]}) :err ""})))
+
+(defn read-outcomes
+  "The answers a world may give the command argv: a kubectl get that names
+   a type may answer, answer that nothing is there, or answer with the
+   object; a raw get may answer or answer nothing; any other command only
+   fails to answer, since only the API server can say what exists."
+  [argv]
+  (cond
+    (not (kubectl-get? argv)) [:unanswered]
+    (flag? argv "--raw") [:unanswered :absent]
+    :else [:unanswered :absent :present]))
+
+(defn answer
+  "What a cluster answers for the command argv when that read's outcome is
+   :unanswered, :absent or :present, in gumshoe.shell/execute's result
+   shape."
+  [outcome argv]
+  (case outcome
+    :unanswered unanswered
+    :absent (answered-absent argv)
+    :present (answered-present argv)))
+
+(def default-max-reads
+  "How many distinct reads of one check mixed-worlds varies by default:
+   at most 3^6 = 729 runs of a check."
+  6)
+
+(defn explore
+  "Every world run can meet, as leaves {:world {read outcome} :held? ..
+   :reads [read ..]}. run is a function of a world returning {:held? bool
+   :reads [read ..]}, the reads in the order it made them, and answering
+   every read the world does not name as :unanswered. outcomes-of names the
+   outcomes of one read. Starting from the empty world, each run's first
+   read the world does not name and that has more than one outcome is
+   varied over its outcomes, until a run makes no such read or the world
+   names max-reads reads; a leaf stopped by the bound carries :truncated?
+   true. Two runs that see the same world must make the same reads."
+  [run outcomes-of max-reads]
+  (loop [pending [{}] leaves []]
+    (if (empty? pending)
+      leaves
+      (let [world (peek pending)
+            {:keys [reads] :as leaf} (run world)
+            open (first (filter #(and (not (contains? world %)) (< 1 (count (outcomes-of %)))) reads))]
+        (cond
+          (nil? open) (recur (pop pending) (conj leaves (assoc leaf :world world)))
+          (<= max-reads (count world)) (recur (pop pending) (conj leaves (assoc leaf :world world :truncated? true)))
+          :else (recur (into (pop pending) (map #(assoc world open %) (reverse (outcomes-of open)))) leaves))))))
+
+(defn- silent-count
+  [world]
+  (count (filter #{:unanswered} (vals world))))
+
+(defn silence-tipped
+  "The leaves where silence decided the verdict, as {:world .. :silent read
+   :answered world}: a leaf that held although read went :unanswered, and
+   another leaf that answered that read and did not hold while every other
+   read both made had the same outcome; of several, the one with the fewest
+   reads unanswered. A check that holds without hearing from a read must
+   hold whatever that read would have said; one that falls through from a
+   read that did not answer to a sibling that did holds on the sibling here
+   and fails once the first read answers."
+  [leaves]
+  (vec (for [{:keys [world held?]} leaves
+             :when held?
+             [read outcome] world
+             :when (= :unanswered outcome)
+             :let [shared? (set (keys world))
+                   answered (->> leaves
+                                 (remove :held?)
+                                 (map :world)
+                                 (filter (fn [w]
+                                           (and (not= :unanswered (get w read :unanswered))
+                                                (every? #(= (get world %) (get w %))
+                                                        (disj (set (filter shared? (keys w))) read)))))
+                                 (sort-by silent-count)
+                                 first)]
+             :when answered]
+         {:world world :silent read :answered answered})))
+
+(defn- run-in
+  "One attempt of check against world: a scripted runner answers each
+   command by the outcome world names for it, :unanswered when it names
+   none. {:held? :reads}, the reads in the order the check made them."
+  [check world]
+  (let [reads (atom [])
+        held (shell/with-runner (commands/answering (fn [& argv]
+                                                      (let [argv (vec argv)]
+                                                        (swap! reads conj argv)
+                                                        (answer (get world argv :unanswered) argv))))
+               (attempt check))]
+    {:held? (true? held) :reads @reads}))
+
+(defn mixed-worlds
+  "The leaves of explore for post-check c: every world in which some of the
+   reads it makes do not answer, some answer that nothing is there and
+   some answer with the object, varying at most max-reads distinct reads
+   (default-max-reads by default)."
+  ([c] (mixed-worlds c default-max-reads))
+  ([c max-reads]
+   (explore (partial run-in (check-of c)) read-outcomes max-reads)))
 
 (defn fail-closed-findings
   "The checks among post-checks that hold where they must not, as
-   {:description .. :answer :unanswered|:absent}. Each check runs once, as
+   {:description .. :answer :unanswered|:absent|:mixed}. Each check runs as
    eventually runs it, with a scripted runner answering every command:
-   once as a cluster that does not answer, where no check may hold, and
-   once as a cluster that answers that nothing exists, where only a check
-   declaring :verifies-absence? may hold. Every read a post-check makes runs
-   a command through gumshoe.shell, so nothing is reached; a check
-   that talks to a host by other means is outside what this can judge."
-  [post-checks]
-  (vec (for [{:keys [description verifies-absence?] :as post-check} post-checks
-             :let [check (check-of post-check)]
-             [answer respond] [[:unanswered (constantly unanswered)] [:absent answered-absent]]
-             :when (not (and (= :absent answer) verifies-absence?))
-             :when (true? (shell/with-runner (commands/answering (fn [& argv] (respond (vec argv))))
-                            (attempt check)))]
-         {:description description :answer answer})))
+   once as a cluster that does not answer, where no check may hold; once as
+   a cluster that answers that nothing exists, where only a check declaring
+   :verifies-absence? may hold; and in every mixed world mixed-worlds
+   enumerates, where a check that held while one of its reads went
+   unanswered must hold whichever way that read answers. A :mixed finding
+   carries the :world it held in, the :silent read and the :answered world
+   where it did not. Every read a post-check makes runs a command through
+   gumshoe.shell, so nothing is reached; a check that talks to a host by
+   other means is outside what this can judge. opts takes :max-reads, the
+   bound of mixed-worlds."
+  ([post-checks] (fail-closed-findings post-checks {}))
+  ([post-checks {:keys [max-reads] :or {max-reads default-max-reads}}]
+   (into []
+         (mapcat (fn [{:keys [description verifies-absence?] :as post-check}]
+                   (let [check (check-of post-check)
+                         uniform (vec (for [outcome [:unanswered :absent]
+                                            :when (not (and (= :absent outcome) verifies-absence?))
+                                            :when (true? (shell/with-runner (commands/answering (fn [& argv] (answer outcome (vec argv))))
+                                                           (attempt check)))]
+                                        {:description description :answer outcome}))]
+                     (if-let [tipped (first (silence-tipped (mixed-worlds post-check max-reads)))]
+                       (conj uniform (merge {:description description :answer :mixed} tipped))
+                       uniform))))
+         post-checks)))
