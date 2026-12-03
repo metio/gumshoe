@@ -39,6 +39,7 @@
    keep a read that did not answer apart from an empty list."
   (:require [briko.json :as briko-json]
             [clojure.string :as str]
+            [gumshoe.detectives.gateway :as gateway]
             [gumshoe.effect :as effect]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.reads :as reads]))
@@ -70,8 +71,6 @@
    "tcproutes.gateway.networking.k8s.io"
    "udproutes.gateway.networking.k8s.io"])
 
-(def ^:private default-parent-group "gateway.networking.k8s.io")
-
 (defn describe
   "A ListenerSet ref as an operator reads it: \"ListenerSet shop/web\"."
   [{:keys [type namespace name]}]
@@ -83,15 +82,16 @@
 (defn attaches?
   "Whether parent-ref, a parentRef of a route in route-namespace, names
    the ListenerSet ref names. The Kind and group must both match the
-   ref's type: parentRef's group defaults to gateway.networking.k8s.io, its
-   kind to Gateway, its namespace to the route's own."
+   ref's type, after gumshoe.detectives.gateway/parent-ref-key fills in
+   the defaults: group gateway.networking.k8s.io, kind Gateway, the
+   route's own namespace."
   [{:keys [type namespace name]} route-namespace parent-ref]
-  (let [{:keys [group]} (get kinds (get kind-of-type type))]
+  (let [kind (get kind-of-type type)
+        {:keys [group]} (get kinds kind)]
     (and (some? group)
-         (= (get kind-of-type type) (:kind parent-ref))
-         (= group (or (:group parent-ref) default-parent-group))
-         (= name (:name parent-ref))
-         (= namespace (or (:namespace parent-ref) route-namespace)))))
+         (= {:group group :kind kind :namespace namespace :name name}
+            (select-keys (gateway/parent-ref-key route-namespace parent-ref)
+                         [:group :kind :namespace :name])))))
 
 (defn attachments
   "Every parentRef of routes that names the ListenerSet ref names, as
@@ -223,7 +223,10 @@
 
 (defn- accepted-by?
   "Whether route's status reports the parentRef naming section of the
-   ListenerSet ref as Accepted."
+   ListenerSet ref as Accepted. Only the status entries whose parentRef
+   the spec still declares count: the controller keeps an entry for a
+   parentRef the spec dropped and never updates it again, so its
+   conditions say nothing about how the route attaches now."
   [ref section route]
   (let [route-namespace (kubectl/namespace-of route)]
     (boolean
@@ -231,7 +234,7 @@
              (and (attaches? ref route-namespace parentRef)
                   (= section (:sectionName parentRef))
                   (some #(and (= "Accepted" (:type %)) (= "True" (:status %))) conditions)))
-           (-> route :status :parents)))))
+           (gateway/declared-parents route)))))
 
 (defn attaching-parents
   "Every parentRef of routes that names the ListenerSet ref names, each
