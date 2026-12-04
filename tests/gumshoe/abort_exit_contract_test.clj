@@ -13,8 +13,7 @@
   "The reasons interact and flow record with outcome/aborted!; each of those
    paths returns false, so the run's outcome is :failed."
   ["declined at the confirmation"
-   "the precondition no longer held after the confirmation"
-   "this book does not support a dry run"])
+   "the precondition no longer held after the confirmation"])
 
 (deftest every-abort-exits-1-whether-or-not-anything-changed
   (doseq [reason abort-reasons]
@@ -37,7 +36,10 @@
     (is (some? bullet) "the skill has its exit-code bullet")
     (is (str/includes? bullet "Every abort exits 1 whether or not anything changed"))
     (is (str/includes? bullet "`ABORTED`"))
-    (is (not (str/includes? bullet "an abort after something changed")))))
+    (is (not (str/includes? bullet "an abort after something changed")))
+    (is (not (str/includes? bullet "a confirmation refused under `--dry-run`"))
+        "a rehearsal stopped at a bare confirmation is no abort")
+    (is (str/includes? bullet "`DRY RUN - this book supports no dry run - nothing was run`"))))
 
 (deftest the-readme-says-every-abort-exits-1
   (is (str/includes? (str/replace (slurp "README.md") #"\s+" " ")

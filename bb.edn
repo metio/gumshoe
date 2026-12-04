@@ -57,6 +57,7 @@
                    [gumshoe.reads-all-gone-test]
                    [gumshoe.refusal-polarity-test]
                    [gumshoe.abort-exit-contract-test]
+                   [gumshoe.unsupported-rehearsal-test]
                    [gumshoe.strict-json-test]
                    [gumshoe.ceph-strict-json-test]
                    [gumshoe.restic-answer-test]
@@ -401,6 +402,7 @@
                                                          'gumshoe.reads-all-gone-test
                                                          'gumshoe.refusal-polarity-test
                                                          'gumshoe.abort-exit-contract-test
+                                                         'gumshoe.unsupported-rehearsal-test
                                                          'gumshoe.strict-json-test
                                                          'gumshoe.ceph-strict-json-test
                                                          'gumshoe.restic-answer-test
