@@ -256,7 +256,7 @@
                                           {:cluster "kind-laptop" :actor "me@laptop"}))
         [confirmation] (:confirmations run)
         [[system data message]] (:announced run)]
-    (is (= "This will label a namespace on 'kube.prod.example':\n  - web"
+    (is (= "This will label a namespace on 'kube.prod.example':\n  - label namespace web\n  - kubectl apply --filename - (with stdin)"
            (interact/confirmation-message confirmation)))
     (testing "the changelog names the overridden cluster and picks its environment"
       (is (= "kube.prod.example" system))

@@ -1815,10 +1815,7 @@
                                                          parts))))
           ;; the confirmation lists the subject or the change's own items,
           ;; every object an :each acts on, and what each registered effect
-          ;; will do as its :describe says it. The list is derived from the
-          ;; change's own plan here, so it replaces the lines the engine
-          ;; derives (gumshoe.touched) instead of repeating them; a change
-          ;; with none of these confirms the engine's derived lines
+          ;; will do as its :describe says it
           items-fn (when (or own-items (seq eaches) registered? (seq execs))
                      (fn [ctx]
                        (vec (concat (if own-items
@@ -1851,7 +1848,7 @@
                  title (assoc :title title)
                  (seq compiled-reads) (assoc :reads compiled-reads)
                  (seq all-values) (assoc :values all-values)
-                 items-fn (assoc :items items-fn :items-mode :replace)
+                 items-fn (assoc :items items-fn)
                  (string? announce) (assoc :announce (ctx-template [:announce] announce pure))
                  (false? announce) (assoc :announce false)
                  (and subject-verify (empty? eaches)) (assoc :verify subject-verify)

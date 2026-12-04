@@ -9,7 +9,7 @@
    {:action "start a privileged netshoot debug pod on a node",
     :target "cluster",
     :destructive? false,
-    :items ["n2"],
+    :items ["kubectl netshoot debug node/n2 --context=ctx"],
     :plan [[:kubectl-plugin "ctx" "netshoot" "debug" "node/n2"]]}},
   :surface
   {:description
@@ -56,7 +56,9 @@
    {:action "attach a netshoot debug container to a running pod",
     :target "cluster",
     :destructive? false,
-    :items ["shop/web-1"],
+    :items
+    ["kubectl netshoot debug web-1 --namespace shop --context=ctx"
+     "shop/web-1"],
     :plan
     [[:kubectl-plugin
       "ctx"
@@ -358,7 +360,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",
@@ -382,7 +384,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",
@@ -433,7 +435,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",
@@ -457,7 +459,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",
@@ -481,7 +483,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",
@@ -539,7 +541,7 @@
    {:action "bring an OSD back in - data migrates back onto it",
     :target "mgr-1",
     :destructive? false,
-    :items ["osd.3"],
+    :items ["ssh host mgr-1" "osd.3"],
     :plan
     [[:ssh
       {:host "mgr-1",

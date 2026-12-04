@@ -378,7 +378,9 @@
     (is (= 3 (count (remove (fn [[[t]]] (= hr-type t)) (:objects @state)))) "every claimed object that existed is still there")
     (is (= 2 (count (:storage @state))))
     (is (= [["patch" hr-type "wiki"] ["patch" hr-type "wiki"] ["delete" hr-type "wiki"]] (:writes @state)))
-    (is (= ["suspend HelmRelease wiki/wiki, so nothing reconciles it while it is retired"
+    (is (= ["patch helmreleases.helm.toolkit.fluxcd.io wiki/wiki"
+            "delete helmreleases.helm.toolkit.fluxcd.io wiki/wiki"
+            "suspend HelmRelease wiki/wiki, so nothing reconciles it while it is retired"
             "strip finalizers.fluxcd.io from HelmRelease wiki/wiki, keeping no other finalizer - without it the delete reaches no helm uninstall"
             "delete HelmRelease wiki/wiki"
             "keep ConfigMap settings, written by product-reconciler"

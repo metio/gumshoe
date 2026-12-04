@@ -248,8 +248,8 @@
    while it runs - after those lines. :items-mode :replace makes :items the
    whole list instead, for a change whose items are a review of content the
    one effect line would collapse (every value an instance resolves to); a
-   change without :items lists the derived lines, or its picks when the
-   plan names nothing. gumshoe.testing.plan tests that a replacing :items
+   change without :items lists the derived lines and each pick they do not
+   already contain, so its picks alone when the plan names nothing. gumshoe.testing.plan tests that a replacing :items
    still covers every object the effect touches.
 
    :refusal returns why the change must not run, or nil. The engine prints
@@ -1175,15 +1175,18 @@
    gumshoe.touched/lines derives from the plan, :declared what the spec's
    :items returned (nil without :items), :mode its :items-mode, :picks the
    selection. With :items-mode :replace the declared items are the whole
-   list; otherwise the derived lines come first and the declared items
-   follow them. A change without :items whose plan names nothing (no plan,
-   or only :notes) lists its picks."
+   list; otherwise the derived lines come first, less any the declared
+   items repeat word for word, and the declared items follow them. A change without :items lists the derived lines, then each
+   pick no derived line already contains, since a pick can say more than
+   the object it names (the finalizer to strip, the instance to promote);
+   one whose plan names nothing (no plan, or only :notes) lists its picks."
   [{:keys [derived declared mode picks]}]
-  (cond
-    (= :replace mode) (vec declared)
-    (some? declared) (into (vec derived) declared)
-    (seq derived) (vec derived)
-    :else (vec picks)))
+  (let [derived (vec derived)
+        unsaid (remove (fn [pick] (some #(str/includes? % (str pick)) derived)) picks)]
+    (cond
+      (= :replace mode) (vec declared)
+      (some? declared) (into (vec (remove (set declared) derived)) declared)
+      :else (into derived unsaid))))
 
 (defn planned
   "The plan of spec over ctx, the context its :derive phase made, as the

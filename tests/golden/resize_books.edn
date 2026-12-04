@@ -19,7 +19,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}]},
   :claims-unanswered
   {:result false,
@@ -43,7 +50,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}]},
   :delete-fails
   {:result false,
@@ -72,7 +86,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :announced
    [["cluster" "Enlarge volumes of StatefulSet shop/web to 20Gi"]],
@@ -130,7 +151,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}]},
   :deletion-stalls
   {:result false,
@@ -164,7 +192,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :announced
    [["cluster" "Enlarge volumes of StatefulSet shop/web to 20Gi"]],
@@ -227,6 +262,11 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated on 'cluster':"
+    "  - patch persistentvolumeclaims shop/data-web-0"
+    "  - patch persistentvolumeclaims shop/data-web-1"
+    "  - delete statefulset shop/web"
+    "  - kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+    "  - apply StatefulSet shop/web"
     "  - data-web-0"
     "  - data-web-1"
     "  would run: kubectl --namespace=shop patch persistentvolumeclaims data-web-0 --type=merge --patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}"
@@ -324,7 +364,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :out
    ["▸ StatefulSet: shop/web"
@@ -368,7 +415,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :announced
    [["cluster" "Enlarge volumes of StatefulSet shop/web to 20Gi"]],
@@ -508,7 +562,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :out
    ["▸ StatefulSet: shop/web"
@@ -586,7 +647,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :announced
    [["cluster" "Enlarge volumes of StatefulSet shop/web to 20Gi"]],
@@ -749,7 +817,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :out
    ["▸ StatefulSet: shop/web"
@@ -805,7 +880,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}],
    :announced
    [["cluster" "Enlarge volumes of StatefulSet shop/web to 20Gi"]],
@@ -901,7 +983,14 @@
    [{:action
      "enlarge the volumes of StatefulSet shop/web to 20Gi - the StatefulSet is deleted (pods orphaned) and recreated",
      :target "cluster",
-     :items ("data-web-0" "data-web-1"),
+     :items
+     ["patch persistentvolumeclaims shop/data-web-0"
+      "patch persistentvolumeclaims shop/data-web-1"
+      "delete statefulset shop/web"
+      "kubectl --namespace=shop wait --for=delete statefulset/web --timeout=120s"
+      "apply StatefulSet shop/web"
+      "data-web-0"
+      "data-web-1"],
      :destructive? true}]},
   :unpicked
   {:result false,
@@ -935,8 +1024,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}]},
   :declined
   {:result false,
@@ -952,8 +1045,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}]},
   :delete-fails
   {:result false,
@@ -983,8 +1080,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :announced
    [["cluster" "Resize storage of Prometheus monitoring/k8s to 20Gi"]],
@@ -1045,6 +1146,10 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated on 'cluster':"
+    "  - patch prometheuses.monitoring.coreos.com monitoring/k8s"
+    "  - patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+    "  - patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+    "  - kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
     "  - prometheus-k8s-db-prometheus-k8s-0"
     "  - prometheus-k8s-db-prometheus-k8s-1"
     "  would run: kubectl --namespace=monitoring patch prometheuses.monitoring.coreos.com k8s --type=merge --patch={\"spec\":{\"paused\":true,\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"20Gi\"}}}}}}}"
@@ -1154,8 +1259,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
@@ -1208,8 +1317,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :announced
    [["cluster" "Resize storage of Prometheus monitoring/k8s to 20Gi"]],
@@ -1300,8 +1413,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
@@ -1421,8 +1538,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
@@ -1532,8 +1653,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
@@ -1638,8 +1763,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :out
    ["▸ Prometheus: monitoring/k8s"
@@ -1695,8 +1824,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :announced
    [["cluster" "Resize storage of Prometheus monitoring/k8s to 20Gi"]],
@@ -1814,8 +1947,12 @@
      "resize the storage of Prometheus monitoring/k8s to 20Gi - the StatefulSet is recreated",
      :target "cluster",
      :items
-     ("prometheus-k8s-db-prometheus-k8s-0"
-      "prometheus-k8s-db-prometheus-k8s-1"),
+     ["patch prometheuses.monitoring.coreos.com monitoring/k8s"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-0"
+      "patch persistentvolumeclaims monitoring/prometheus-k8s-db-prometheus-k8s-1"
+      "kubectl --namespace=monitoring delete statefulset --selector=operator.prometheus.io/name=k8s --ignore-not-found --interactive=false --cascade=orphan"
+      "prometheus-k8s-db-prometheus-k8s-0"
+      "prometheus-k8s-db-prometheus-k8s-1"],
      :destructive? true}],
    :announced
    [["cluster" "Resize storage of Prometheus monitoring/k8s to 20Gi"]],
