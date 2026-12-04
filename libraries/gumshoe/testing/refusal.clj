@@ -47,8 +47,8 @@
    No real process can start inside the helper. Every command gumshoe.shell
    would run is answered by the stub, a command neither :read nor :cluster
    matches is recorded and fails the polarity, naming the command, and the
-   process launchers of babashka.process and clojure.java.shell are
-   replaced for the duration as well, so a read that bypasses gumshoe.shell
+   other process launchers are replaced for the duration as well
+   (gumshoe.testing.engine/stubbed), so a read that bypasses gumshoe.shell
    is caught too. The command is recorded before anything else happens, so
    a caller that catches the exception still fails the polarity. The kube
    context is pinned to :context (gumshoe.kube-context/*pinned*), so no
@@ -79,57 +79,64 @@
 
    A result names every failure as a sentence that says which polarity and
    which judgement did not hold; `is-polar` reports them through
-   clojure.test. The helper rebinds vars with with-redefs, so tests using
-   it must not run concurrently with other tests that stub the same vars."
-  (:require [babashka.process :as process]
-            [briko.json :as briko-json]
-            [briko.process.fake :as fake]
-            [briko.text :as text]
-            [clojure.java.shell :as java-shell]
-            [clojure.string :as str]
+   clojure.test.
+
+   `fail-closed` needs no read named by hand. It proves the other half of
+   a gate that fails closed: a change that refuses against a cluster
+   answering that nothing exists must still refuse when any one of its
+   reads stops answering.
+
+     (refusal/is-fail-closed spec {:target \"apps/web\"})
+
+   It runs both judgements once against that cluster - a command :cluster
+   answers as it says, every other `kubectl get` as empty
+   (gumshoe.testing.engine/empty-cluster) - and both must refuse, for any
+   reason. The reads
+   are the distinct commands those runs made, so the list follows the code
+   and cannot drift from it. Then, for each read, it runs both judgements
+   again with that command answered `unanswered` at every call; and for a
+   command a judgement made more than once, such as a subject read again
+   after the confirmation, that judgement once more per call, with only
+   that call unanswered.
+   Every one of those judgements must refuse too: proceeding, skipping the
+   change as already done, or throwing is a failure that names the read
+   and the judgement. A read that only a silenced run makes is answered
+   from the same cluster and is not swept in turn.
+
+   Both helpers judge through gumshoe.mutation/prejudge and run-on!, as
+   gumshoe.testing.engine does, because the order of :reads, :recheck,
+   :refusal and :precondition is where a hand-rolled harness goes wrong: a
+   :refusal comparing its reading with the :recheck's refuses whatever the
+   cluster answers in a harness that skips :recheck. They rebind vars with
+   with-redefs, so tests using them must not run concurrently with other
+   tests that stub the same vars."
+  (:require [clojure.string :as str]
             [clojure.test :as test]
-            [gumshoe.change :as change]
-            [gumshoe.flow :as flow]
-            [gumshoe.kube-context :as kube-context]
-            [gumshoe.kubectl :as kubectl]
-            [gumshoe.mutation :as mutation]
-            [gumshoe.shell :as shell]
-            [gumshoe.testing.commands :as commands]))
+            [gumshoe.testing.engine :as engine]))
 
 ;; ---------------------------------------------------------------------------
 ;; answers
 
 (def unanswered
   "What a read that does not answer gets: kubectl could not reach the API
-   server. Every reader takes it for a read that did not answer - a strict
-   read throws, gumshoe.reads classifies it :unread - and none takes it for
-   an absence."
-  {:exit 1 :out ""
-   :err "Unable to connect to the server: dial tcp 192.0.2.1:6443: i/o timeout"})
+   server (gumshoe.testing.engine/unanswered)."
+  engine/unanswered)
 
 (def absent
   "The answer of a named `kubectl get --ignore-not-found` for an object that
-   does not exist: a clean exit with no output. gumshoe.reads classifies it
-   :absent."
-  {:exit 0 :out "" :err ""})
+   does not exist (gumshoe.testing.engine/absent)."
+  engine/absent)
 
 (defn not-found
   "The answer of a named `kubectl get` without --ignore-not-found for an
-   object of type that does not exist. The plain getters return nil for it,
-   and a strict read does not throw."
+   object of type that does not exist (gumshoe.testing.engine/not-found)."
   [type name]
-  {:exit 1 :out ""
-   :err (format "Error from server (NotFound): %s \"%s\" not found" type name)})
+  (engine/not-found type name))
 
 (def unmet
   "The reason a :precondition that returned false refuses with, in both
    judgements."
-  mutation/unmet-before-confirmation)
-
-(defn- result?
-  "Whether answer is a ready-made process result, a map holding :exit."
-  [answer]
-  (and (map? answer) (contains? answer :exit)))
+  engine/unmet)
 
 (defn answer
   "The process result a stubbed call returns for answer: a map holding
@@ -137,10 +144,7 @@
    clean exit; anything else is encoded as JSON, the output of a clean exit
    (an object, a List)."
   [answer]
-  (cond
-    (result? answer) (merge {:out "" :err ""} answer)
-    (string? answer) {:exit 0 :out answer :err ""}
-    :else {:exit 0 :out (briko-json/write-string answer) :err ""}))
+  (engine/answer answer))
 
 ;; ---------------------------------------------------------------------------
 ;; matchers
@@ -215,153 +219,19 @@
     {:description (str/join " " prefix)}))
 
 ;; ---------------------------------------------------------------------------
-;; the stub
-
-(defn- argv-of
-  "The argv of a stubbed call as a flat vector of strings, however the call
-   nested its arguments."
-  [args]
-  (mapv str (flatten args)))
-
-(defn- answer-from
-  "The answer the cluster gives argv, or nil when nothing in it matches.
-   cluster is a function of argv, or a seq of [matcher answer] pairs, the
-   first match winning."
-  [cluster argv]
-  (if (fn? cluster)
-    (some-> (cluster argv) answer)
-    (some (fn [[matches? a]] (when (matches? argv) (answer a))) cluster)))
-
-(defn- unstubbed!
-  "Records argv as a call nothing answers and throws, so nothing real runs."
-  [calls argv]
-  (swap! calls update :unstubbed conj argv)
-  (throw (ex-info (str "the refusal polarity helper refuses to run a real command: "
-                       (str/join " " argv))
-                  {::unstubbed argv})))
-
-(defn- stubbed
-  "Calls f with every process launch replaced: a captured command of
-   gumshoe.shell runs through a runner answering with the read under test
-   (read-answer when it matches) or with cluster, and anything else - an
-   unmatched capture, a streamed or started command, a launch through
-   babashka.process or clojure.java.shell - is recorded in calls and
-   throws."
-  [calls read read-answer cluster context f]
-  (let [runner (fake/runner
-                [[(constantly true)
-                  (fn [argv opts]
-                    (swap! calls update :all conj argv)
-                    (commands/response
-                     (cond
-                       (commands/terminal? opts) (unstubbed! calls argv)
-                       (read argv) (do (swap! calls update :read conj argv) read-answer)
-                       :else (or (answer-from cluster argv) (unstubbed! calls argv)))))]])
-        refuse (fn [& args] (unstubbed! calls (argv-of (remove map? args))))]
-    (with-redefs-fn {#'shell/start-alongside refuse
-                     #'process/process refuse
-                     #'process/shell refuse
-                     #'process/sh refuse
-                     #'java-shell/sh refuse
-                     #'kubectl/resource-kinds-cache (#'kubectl/kinds-cache)}
-      (fn []
-        (binding [kube-context/*pinned* {:context context :cluster context :announce-as context}
-                  kubectl/*read-cache* nil
-                  shell/*runner* runner]
-          (f))))))
-
-;; ---------------------------------------------------------------------------
-;; the two judgements
-
-(defn- plain
-  "text as a string with its terminal escape sequences removed
-   (briko.text/strip-escapes)."
-  [text]
-  (text/strip-escapes text))
-
-(def ^:private unread-prefix "could not read what the change rests on - ")
-
-(defn- reason-shape
-  "A reason as a failure compares it: the one message of a reason that
-   names one as that string, several as their vector, anything else as it
-   is."
-  [why]
-  (let [messages (when (or (string? why) (sequential? why)) (change/refusal-messages why))]
-    (cond
-      (nil? messages) why
-      (= 1 (count messages)) (first messages)
-      :else messages)))
-
-(defn- printed-reason
-  "The reason a run printed: the text after each \"refusing: \" (one
-   string for one line, their vector for several), else the line saying a
-   :derive read did not answer, else nil."
-  [text]
-  (let [text (plain text)
-        refusing (mapv (comp str/trim second) (re-seq #"(?m)refusing: (.*)$" text))]
-    (or (when (seq refusing) (reason-shape refusing))
-        (some->> (re-find (re-pattern (str "(?m)" (java.util.regex.Pattern/quote unread-prefix) "(.*)$")) text)
-                 second str/trim (str unread-prefix)))))
-
-(defn- printed
-  "[what f returned, what it printed to *out* and *err*], or [::threw e]."
-  [f]
-  (let [[result chunks] (try (mutation/held f)
-                             (catch Throwable e [[::threw e] nil]))]
-    [result (apply str (map second chunks))]))
-
-(defn- judge-before
-  "The judgement before the confirmation, as prejudge makes it."
-  [spec target opts]
-  (let [[result text] (printed #(mutation/prejudge spec target opts nil))
-        {:keys [refusal unread done cache]} (when (map? result) result)]
-    (cond
-      (and (vector? result) (= ::threw (first result)))
-      {:verdict :threw :reason (ex-message (second result))}
-      refusal {:verdict :refused :reason (reason-shape refusal)}
-      unread {:verdict :refused :reason (str unread-prefix unread)}
-      done {:verdict :done}
-      cache {:verdict :proceeds}
-      :else {:verdict :refused :reason (or (printed-reason text) (str/trim (plain text)))})))
-
-(defn- judge-after
-  "The judgement after the confirmation, as run-on! makes it for a change
-   whose confirmation was given: the :precondition thunk the engine hands
-   gumshoe.flow, called once, with nothing asked, announced or applied."
-  [spec target opts]
-  (let [reached (atom nil)
-        stand-in (fn [{:keys [precondition]}]
-                   (let [[ok? text] (printed #(if precondition (precondition) true))]
-                     (reset! reached {:ok? ok? :text text})
-                     true))
-        [result text] (with-redefs [flow/change! stand-in]
-                        (printed #(mutation/run-on! (assoc spec :confirmed? true) target opts nil)))
-        {:keys [ok?] judged :text} @reached]
-    (cond
-      (and (vector? ok?) (= ::threw (first ok?)))
-      {:verdict :threw :reason (ex-message (second ok?))}
-      (and (vector? result) (= ::threw (first result)))
-      {:verdict :threw :reason (ex-message (second result))}
-      @reached (if ok?
-                 {:verdict :proceeds}
-                 {:verdict :refused :reason (or (printed-reason judged) unmet)})
-      result {:verdict :done}
-      :else {:verdict :refused :reason (or (printed-reason text) (str/trim (plain text)))})))
-
-(def ^:private judges {:before judge-before :after judge-after})
-
-(def ^:private phase-words
-  {:before "before the confirmation" :after "after the confirmation"})
+;; the runs
 
 (defn- run
-  "Both judgements of spec with read answered by read-answer, and the calls
-   they made."
-  [spec {:keys [target opts read cluster context phases]} read-answer]
+  "Both judgements of spec with read answered by read-answer and every
+   other call from cluster, and the calls they made."
+  [spec {:keys [read cluster phases] :as opts} read-answer]
   (let [calls (atom {:all [] :read [] :unstubbed []})
+        respond (fn [argv]
+                  (if (read argv)
+                    (do (swap! calls update :read conj argv) read-answer)
+                    (engine/answer-from cluster argv)))
         verdicts (into {}
-                       (map (fn [phase]
-                              [phase (stubbed calls read read-answer cluster context
-                                              #((judges phase) spec target opts))]))
+                       (map (fn [phase] [phase (engine/judge spec opts phase respond calls)]))
                        phases)]
     (assoc verdicts :calls @calls)))
 
@@ -385,7 +255,7 @@
   [expected reason]
   (boolean
    (cond
-     (vector? expected) (= (reason-shape expected) reason)
+     (vector? expected) (= (engine/reason-shape expected) reason)
      (not (string? reason)) (when (fn? expected) (expected reason))
      (string? expected) (= expected reason)
      (instance? java.util.regex.Pattern expected) (re-find expected reason)
@@ -399,7 +269,7 @@
   (let [must (format "while %s %s, the gate must refuse with %s" read-name
                      (if refusing? "gives the refusing answer" "does not answer")
                      (describe-expected expected))
-        when-said (phase-words phase)]
+        when-said (engine/phase-words phase)]
     (case verdict
       :refused (when-not (expected? expected reason)
                  (format "%s, but %s it refused with another reason: %s" must when-said (pr-str reason)))
@@ -412,7 +282,7 @@
    proceeded. A refusal, a skip as already done, and a throw are failures."
   [read-name phase {:keys [verdict reason]}]
   (let [must (format "once %s answers, the gate must proceed" read-name)
-        when-said (phase-words phase)]
+        when-said (engine/phase-words phase)]
     (case verdict
       :proceeds nil
       :refused (format "%s, but %s it refused: %s" must when-said (pr-str reason))
@@ -423,13 +293,11 @@
   "The failure messages about the calls of both runs: every unstubbed command
    that was attempted, and the reads the answered run made."
   [read-name {:keys [unanswered answered]}]
-  (let [unstubbed (distinct (concat (get-in unanswered [:calls :unstubbed])
-                                    (get-in answered [:calls :unstubbed])))
+  (let [unstubbed (concat (get-in unanswered [:calls :unstubbed])
+                         (get-in answered [:calls :unstubbed]))
         reads (distinct (get-in answered [:calls :read]))]
     (concat
-     (for [argv unstubbed]
-       (format "a real command was attempted and refused: %s - answer it in :cluster, or it would reach a live system"
-               (str/join " " argv)))
+     (engine/unstubbed-failures unstubbed)
      (cond
        (empty? reads)
        [(format "%s was never made in the answered run, so this control proves nothing about it" read-name)]
@@ -472,7 +340,7 @@
                 (and (vector? refusal) (seq refusal) (every? #(and (string? %) (not (str/blank? %))) refusal)))
     (throw (IllegalArgumentException. "polarity needs :refusal, the reason the gate must refuse with - a string, a regex, a predicate or a non-empty vector of messages")))
   (let [opts (assoc opts
-                    :phases (or phases [:before :after])
+                    :phases (or phases engine/phases)
                     :context (or context "polarity-control"))
         read-name (describe read)
         refusing? (contains? opts :refusing-answer)
@@ -495,5 +363,180 @@
                                 (str "refusal polarity holds for " (describe (:read opts)))
                                 (str "refusal polarity does not hold:\n  " (str/join "\n  " failures)))
                      :expected (list 'polar? (describe (:read opts)))
+                     :actual (if holds? :holds failures)})
+    result))
+
+;; ---------------------------------------------------------------------------
+;; failing closed on every read
+
+(defn- silencer
+  "A function of no arguments returning a fresh predicate of an argv that
+   is true for the calls of silence: every call of its :command, or with
+   :nth only the nth call of it. Each judgement takes a fresh predicate,
+   so a judgement counts its own calls."
+  [{:keys [command nth]}]
+  (fn []
+    (let [seen (atom 0)]
+      (fn [argv]
+        (and (= command argv)
+             (let [i (swap! seen inc)]
+               (or (nil? nth) (= nth i))))))))
+
+(def ^:private silent-nowhere
+  (constantly (constantly false)))
+
+(defn- judge-silenced
+  "The judgements of scenario - only the :phase of silence when it names
+   one - with the calls silence picks answered `unanswered` and every
+   other call by world: {phase {:verdict .. :reason .. :calls {:all [..]
+   :silenced [..] :unstubbed [..]}}}."
+  [spec scenario world silence-spec]
+  (let [silence (if (map? silence-spec) (silencer silence-spec) silence-spec)
+        phases (if-let [phase (when (map? silence-spec) (:phase silence-spec))]
+                 [phase]
+                 (:phases scenario))]
+    (into {}
+          (map (fn [phase]
+                 (let [calls (atom {:all [] :silenced [] :unstubbed []})
+                       silent? (silence)
+                       respond (fn [argv]
+                                 (if (silent? argv)
+                                   (do (swap! calls update :silenced conj argv) unanswered)
+                                   (world argv)))
+                       verdict (engine/judge spec scenario phase respond calls)]
+                   [phase (assoc verdict :calls @calls)])))
+          phases)))
+
+(defn- answered-calls
+  "The calls a judgement made that something answered."
+  [{{:keys [all unstubbed]} :calls}]
+  (remove (set unstubbed) all))
+
+(defn silences
+  "Pure: what fail-closed silences, one at a time, given the baseline
+   judgements {phase {:calls {:all [..] :unstubbed [..]}}}: every distinct
+   command the judgements made and something answered, as {:command
+   argv}, in the order first made; and, for a command one judgement made
+   more than once, each of those calls alone in that judgement, as
+   {:command argv :phase phase :nth n}, n counting from 1."
+  [baseline]
+  (let [answered (map (fn [[phase verdict]] [phase (answered-calls verdict)]) baseline)
+        commands (distinct (mapcat second answered))]
+    (vec (mapcat (fn [command]
+                   (cons {:command command}
+                         (for [[phase calls] answered
+                               :let [n (count (filter #{command} calls))]
+                               :when (< 1 n)
+                               i (range 1 (inc n))]
+                           {:command command :phase phase :nth i})))
+                 commands))))
+
+(defn- ordinal
+  [n]
+  (str n (if (#{11 12 13} (mod n 100))
+           "th"
+           (case (mod n 10) 1 "st" 2 "nd" 3 "rd" "th"))))
+
+(defn describe-silence
+  "How a failure names silence: the command, or the one call of it in one
+   judgement."
+  [{:keys [command nth]}]
+  (if nth
+    (format "the %s call of %s (its other calls answering)" (ordinal nth) (str/join " " command))
+    (str/join " " command)))
+
+(defn- world-words
+  [cluster]
+  (if cluster
+    "the scenario's cluster, which answers that nothing else exists"
+    "a cluster answering that nothing exists"))
+
+(defn- not-refused
+  "The end of a failure sentence for a verdict that is not a refusal, or
+   nil for a refusal."
+  [phase {:keys [verdict reason]}]
+  (let [when-said (engine/phase-words phase)]
+    (case verdict
+      :refused nil
+      :proceeds (format "but %s it proceeded" when-said)
+      :done (format "but %s it skipped the change as already done" when-said)
+      :threw (format "but %s it threw: %s" when-said reason))))
+
+(defn- baseline-failures
+  [world-said phases baseline]
+  (for [phase phases
+        :let [tail (not-refused phase (get baseline phase))]
+        :when tail]
+    (format "against %s, the change must refuse, %s - fail-closed sweeps only a change that refuses there"
+            world-said tail)))
+
+(defn- sweep-failures
+  [world-said phases sweeps]
+  (for [{:keys [silence] :as sweep} sweeps
+        phase phases
+        :when (contains? sweep phase)
+        :let [tail (not-refused phase (get sweep phase))]
+        :when tail]
+    (format "while %s does not answer, the change must still refuse, as it does against %s, %s"
+            (describe-silence silence) world-said tail)))
+
+(defn fail-closed
+  "Proves that spec, which refuses against a cluster answering that
+   nothing exists, still refuses when any one of its reads stops answering
+   (see the namespace doc). No read is named by hand: the reads are the
+   commands the baseline judgements made. scenario:
+     :target   the pick, as the change's select would hand it
+     :opts     the parsed flags
+     :cluster  answers that take precedence over the empty cluster, in
+               every run: a seq of [matcher answer] pairs, the first match
+               winning, or a function of argv returning an answer or nil;
+               a command neither it nor the empty cluster answers, such as
+               `auth can-i`, ssh or `get --raw`, fails the sweep naming it
+     :context  the kube context the run is pinned to (default
+               \"fail-closed-control\")
+     :phases   which judgements to make (default [:before :after])
+   Returns {:holds? bool :failures [sentence ..] :baseline {phase
+   verdict} :silences [silence ..] :sweeps [{:silence .. phase verdict
+   ..} ..]}, where a verdict is {:verdict :refused|:proceeds|:done|:threw
+   :reason .. :calls ..}. The sweep runs only when every baseline
+   judgement refused; otherwise the baseline failures are the result."
+  [spec {:keys [cluster phases context] :as scenario}]
+  (let [scenario (assoc scenario
+                        :phases (or phases engine/phases)
+                        :context (or context "fail-closed-control"))
+        phases (:phases scenario)
+        world (engine/over-empty cluster)
+        world-said (world-words cluster)
+        baseline (judge-silenced spec scenario world silent-nowhere)
+        refused? (empty? (baseline-failures world-said phases baseline))
+        silences (if refused? (silences baseline) [])
+        sweeps (vec (for [silence silences]
+                      (assoc (judge-silenced spec scenario world silence) :silence silence)))
+        unstubbed (mapcat #(get-in % [:calls :unstubbed])
+                          (concat (vals baseline) (mapcat #(vals (dissoc % :silence)) sweeps)))
+        failures (vec (concat
+                       (engine/unstubbed-failures unstubbed)
+                       (baseline-failures world-said phases baseline)
+                       (when (and refused? (empty? silences))
+                         ["the change made no read the stubbed cluster answered, so no read could stop answering and the sweep proves nothing"])
+                       (sweep-failures world-said phases sweeps)))]
+    {:holds? (empty? failures)
+     :failures failures
+     :baseline baseline
+     :silences silences
+     :sweeps sweeps}))
+
+(defn is-fail-closed
+  "fail-closed as a clojure.test assertion: passes when the change refuses
+   against the empty cluster and keeps refusing while any one of its reads
+   does not answer, else fails with every failure, one per line. Returns
+   the result of fail-closed."
+  [spec scenario]
+  (let [{:keys [holds? failures silences] :as result} (fail-closed spec scenario)]
+    (test/do-report {:type (if holds? :pass :fail)
+                     :message (if holds?
+                                (format "the change fails closed on each of its %d silenced reads" (count silences))
+                                (str "the change does not fail closed:\n  " (str/join "\n  " failures)))
+                     :expected (list 'fail-closed? (:target scenario))
                      :actual (if holds? :holds failures)})
     result))

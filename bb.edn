@@ -58,6 +58,8 @@
                    [gumshoe.reads-test]
                    [gumshoe.reads-all-gone-test]
                    [gumshoe.refusal-polarity-test]
+                   [gumshoe.fail-closed-sweep-test]
+                   [gumshoe.prerequisites-driver-test]
                    [gumshoe.abort-exit-contract-test]
                    [gumshoe.unsupported-rehearsal-test]
                    [gumshoe.change-keys-test]
@@ -411,6 +413,8 @@
                                                          'gumshoe.reads-test
                                                          'gumshoe.reads-all-gone-test
                                                          'gumshoe.refusal-polarity-test
+                                                         'gumshoe.fail-closed-sweep-test
+                                                         'gumshoe.prerequisites-driver-test
                                                          'gumshoe.abort-exit-contract-test
                                                          'gumshoe.unsupported-rehearsal-test
                                                          'gumshoe.change-keys-test

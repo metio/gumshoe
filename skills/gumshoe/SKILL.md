@@ -1506,6 +1506,25 @@ mostly data:
   print, in order, and `:refusing-answer` as the answer it refuses (a
   rollout not finished) in place of the unanswered read, so the two runs
   differ only in what the read returned;
+- a test proves a change fails closed on every read without naming one
+  with `(refusal/is-fail-closed spec {:target "apps/web"})`. It judges the
+  change before and after the confirmation, through the same engine path
+  as `is-polar`, against a cluster answering that nothing exists (every
+  `kubectl get` empty; `:cluster` pairs take precedence, and a command
+  neither answers, such as `auth can-i`, ssh or `get --raw`, fails naming
+  it), where both judgements must refuse. Each distinct command those runs
+  made is then answered `refusal/unanswered`, one at a time, and so is each
+  single call of a command one judgement made more than once; every
+  judgement must still refuse. Proceeding, a skip as already done or a
+  throw fails with a sentence naming the read, e.g. "while kubectl … get
+  --namespace=apps secrets web-tls … does not answer, the change must still
+  refuse, as it does against a cluster answering that nothing exists, but
+  before the confirmation it proceeded". A change that does not refuse on
+  the empty cluster, or that made no read, fails instead of passing
+  vacuously. `refusal/fail-closed` returns the baseline, the silences and
+  each sweep's verdicts as data; `:phases [:before]` sweeps one side. The
+  stub and both judgements live in `gumshoe.testing.engine`, which the
+  refusal and prerequisite helpers share;
 - a cluster read no `gumshoe.kubectl` function wraps goes through
   `(kubectl/get-json context "namespaces" "--selector=…")`, nil when the read
   fails, or `get-json-result`, whose `:ok?` tells a failed read from an empty
@@ -1589,6 +1608,20 @@ mostly data:
   from its declaration builds its `:prerequisites` with this call over a
   scripted run of its own, whose runner answers every command, so nothing
   reaches a cluster;
+- a test holds a change's get declarations to its reads with no runner
+  and no list: `(prereqs/is-declared spec {:target "apps/web" :cluster
+  [[matcher answer] …]})` answers every command itself, lists the
+  `:select` candidates, judges the change before the confirmation and
+  after it (calling the `:precondition` thunk and attempting each
+  post-check once), so it also records the `:recheck`, `:refusal`,
+  `:precondition` and pin reads `derived` never makes, against a stub
+  answering every other `kubectl get` as an empty cluster. It fails for
+  each type read without a get declaration, for a command nothing
+  answered, and for a run that made no `kubectl get`. A change that
+  refuses early reads less, so pass a vector of scenarios, one per path;
+  `:except` names types no static declaration can name, and
+  `prereqs/undeclared` and `prereqs/recorded` return the types and the
+  commands as data;
 - a `namespace/name` target splits with `(kubectl/namespace-name-map
   target)`, which returns the map `{:namespace … :name …}`, so a book
   destructures it by key, `(let [{:keys [namespace name]} …])`. A vector

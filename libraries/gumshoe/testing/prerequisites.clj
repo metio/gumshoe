@@ -46,13 +46,35 @@
    a singular and its plural (namespace, namespaces). kubectl also accepts
    short names (deploy, pvc) that this does not resolve, so a book spells
    a type in its prerequisites as its reads spell it. A type a run reads that no static declaration can name,
-   such as the kind of an object a Helm manifest claims, goes in :except."
-  (:require [gumshoe.change :as change]
+   such as the kind of an object a Helm manifest claims, goes in :except.
+
+   declared needs neither a stub nor a list of commands: it answers every
+   command itself and compares what the run read with the declaration.
+
+     (prereqs/is-declared spec {:target \"apps/web\"
+                                :cluster [[matcher answer] ..]})
+
+   It lists the :select candidates, then makes both judgements through
+   gumshoe.testing.engine - before the confirmation through
+   gumshoe.mutation/prejudge, after it through run-on! with the
+   :precondition thunk called and each post-check attempted once - so it
+   also records the reads of :recheck, :refusal, :precondition and the
+   pins, which the read phases derived runs never make. A command :cluster
+   answers gets that answer, every other `kubectl get` the answer of a
+   cluster holding nothing (gumshoe.testing.engine/empty-cluster), and a
+   command neither answers never starts and fails the run. A scenario
+   where the change refuses early makes fewer reads than one where it
+   proceeds, so a test hands a vector of scenarios to cover each path."
+  (:require [clojure.string :as str]
+            [clojure.test :as test]
+            [gumshoe.change :as change]
             [gumshoe.effect :as effect]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.permissions :as permissions]
             [gumshoe.prerequisites :as prereqs]
             [gumshoe.shell :as shell]
+            [gumshoe.testing.engine :as engine]
             [gumshoe.touches :as touches]
             [gumshoe.verify :as verify]))
 
@@ -208,3 +230,102 @@
     (when problem
       (throw (ex-info (str "cannot derive the checklist: " problem) (select-keys result [:problem :commands]))))
     (:checklist result)))
+
+;; --- recording a run under its own stub -------------------------------------------
+
+(def ^:private run-phases [:select :before :after])
+
+(defn- list-candidates!
+  "Lists the :select candidates of spec for context under strict reads, as
+   gumshoe.select lists them; a read that did not answer ends the listing."
+  [spec context]
+  (when-let [candidates (get-in spec [:select :candidates])]
+    (try (binding [kubectl/*strict-reads* true]
+           (doall (candidates context)))
+         (catch Exception _ nil))))
+
+(defn- record-scenario
+  "The calls one scenario's run made: {:all [argv ..] :unstubbed [argv
+   ..]}."
+  [spec {:keys [cluster context phases] :as scenario}]
+  (let [context (or context "prerequisites-control")
+        scenario (assoc scenario :context context :post-checks? true)
+        respond (engine/over-empty cluster)
+        calls (atom {:all [] :unstubbed []})]
+    (doseq [phase (or phases run-phases)]
+      (if (= :select phase)
+        (engine/stubbed calls respond context #(list-candidates! spec context))
+        (engine/judge spec scenario phase respond calls)))
+    @calls))
+
+(defn- scenarios-of
+  [scenarios]
+  (if (sequential? scenarios) scenarios [scenarios]))
+
+(defn recorded
+  "Runs spec for each scenario against a recording stub (see the namespace
+   doc) and returns every command the runs made, {:argvs [argv ..]
+   :unstubbed [argv ..]}, :unstubbed holding the commands nothing
+   answered, which never started. scenarios is one scenario or a vector of
+   them, each a map of:
+     :target   the pick, as the change's select would hand it
+     :opts     the parsed flags
+     :cluster  answers that take precedence over the empty cluster: a seq
+               of [matcher answer] pairs, the first match winning, or a
+               function of argv returning an answer or nil
+               (gumshoe.testing.engine/answer)
+     :context  the kube context the run is pinned to (default
+               \"prerequisites-control\")
+     :phases   which parts to run (default [:select :before :after])
+     :except   types no static declaration can name (see undeclared-reads)"
+  [spec scenarios]
+  (let [runs (mapv #(record-scenario spec %) (scenarios-of scenarios))]
+    {:argvs (vec (mapcat :all runs))
+     :unstubbed (vec (distinct (mapcat :unstubbed runs)))}))
+
+(defn undeclared
+  "The sorted resource types the runs of spec for scenarios read that its
+   :prerequisites declare no get permission for, leaving out every
+   scenario's :except (see recorded and undeclared-reads)."
+  [spec scenarios]
+  (undeclared-reads (:prerequisites spec)
+                    (:argvs (recorded spec scenarios))
+                    (mapcat :except (scenarios-of scenarios))))
+
+(defn declared
+  "Runs spec for scenarios (see recorded) and judges what it read:
+   {:holds? bool :failures [sentence ..] :reads #{type ..} :undeclared
+   [type ..] :unstubbed [argv ..]}. It fails for each type read without a
+   declared get permission, for each command nothing answered, and when
+   the runs made no `kubectl get` at all, since a run that read nothing
+   proves nothing about the declarations."
+  [spec scenarios]
+  (let [{:keys [argvs unstubbed]} (recorded spec scenarios)
+        reads (kubectl-reads argvs)
+        missing (undeclared-reads (:prerequisites spec) argvs (mapcat :except (scenarios-of scenarios)))
+        failures (vec (concat
+                       (engine/unstubbed-failures unstubbed)
+                       (when (empty? reads)
+                         ["the run made no kubectl get, so it proves nothing about the declared reads - give a scenario the change proceeds in"])
+                       (for [type missing]
+                         (format "the change reads %s, but its :prerequisites declare no get permission for it - add it to :kubectl-can-get, or to :kubectl-can-get-if-served for a type only some clusters serve"
+                                 type))))]
+    {:holds? (empty? failures)
+     :failures failures
+     :reads reads
+     :undeclared missing
+     :unstubbed unstubbed}))
+
+(defn is-declared
+  "declared as a clojure.test assertion: passes when every type the runs
+   read is declared, else fails with every failure, one per line. Returns
+   the result of declared."
+  [spec scenarios]
+  (let [{:keys [holds? failures reads] :as result} (declared spec scenarios)]
+    (test/do-report {:type (if holds? :pass :fail)
+                     :message (if holds?
+                                (str "every type the change reads is declared: " (str/join ", " (sort reads)))
+                                (str "the change reads what it does not declare:\n  " (str/join "\n  " failures)))
+                     :expected (list 'declared? (vec (sort reads)))
+                     :actual (if holds? :holds failures)})
+    result))
