@@ -19,7 +19,12 @@ change asks for approval on standard input and a destructive one asks for
 the typed word `yes` read from the terminal itself, which no pipe can
 answer (or, where the estate's env.edn sets `:confirmations
 {:destructive :picker}`, a Yes/No picker that starts on No below the summary of the action).
-Never pipe an answer into that prompt; give the human the command
+Where that estate still gets the typed word, one line before the prompt
+says why: the request names no action, nobody is at a terminal, the UI
+backend does not declare `:confirm-options?`, or gum is not installed; a
+setting other than `:picker` or `:typed` is named as no confirmation mode.
+That line means the setting was read and declined for this run, not
+ignored. Never pipe an answer into that prompt; give the human the command
 instead.
 
 ## Kinds of books

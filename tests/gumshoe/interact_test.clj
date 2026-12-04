@@ -410,3 +410,122 @@
   (let [{:keys [approved err]} (ask-with {:request fdb-delete :attended? false :typed "yes\n"})]
     (is (false? approved) "nobody at a terminal cannot type the word")
     (is (str/includes? err "cannot ask for the typed 'yes'"))))
+
+;; --- why an opted-in picker falls back to the typed word ---------------------------
+
+(def ^:private picker-facts
+  "The facts of a run where the opted-in picker is used through gum."
+  {:setting :picker :label "Yes" :attended? true :backend? false :confirm-options? nil :gum? true})
+
+(deftest picker-fallback-names-each-reason-the-picker-is-kept-away
+  (is (= :no-action (interact/picker-fallback (assoc picker-facts :label nil))))
+  (is (= :unattended (interact/picker-fallback (assoc picker-facts :attended? false))))
+  (is (= :no-gum (interact/picker-fallback (assoc picker-facts :gum? false))))
+  (doseq [options? [nil false "true" 1]]
+    (testing (pr-str options?)
+      (is (= :backend-without-default
+             (interact/picker-fallback (assoc picker-facts :backend? true :confirm-options? options? :gum? nil)))))))
+
+(deftest picker-fallback-is-nil-when-the-picker-is-used
+  (is (nil? (interact/picker-fallback picker-facts)) "gum")
+  (is (nil? (interact/picker-fallback (assoc picker-facts :backend? true :confirm-options? true :gum? nil)))
+      "a backend honouring the options")
+  (is (nil? (interact/picker-fallback (assoc picker-facts :backend? true :confirm-options? true :gum? false)))
+      "gum is not needed behind a backend that honours the options"))
+
+(deftest picker-fallback-is-nil-when-the-estate-never-asked-for-the-picker
+  (doseq [setting [nil :typed]
+          facts [picker-facts (assoc picker-facts :gum? false) (assoc picker-facts :attended? false :label nil)]]
+    (testing (pr-str setting facts)
+      (is (nil? (interact/picker-fallback (assoc facts :setting setting)))))))
+
+(deftest picker-fallback-names-a-setting-that-is-no-mode
+  (doseq [setting ["picker" 'picker true :Picker :pickers {:picker true} [:picker]]]
+    (testing (pr-str setting)
+      (is (= :unknown-setting (interact/picker-fallback (assoc picker-facts :setting setting)))
+          "the typed word stays, and the setting is named rather than silently ignored"))))
+
+(deftest picker-fallback-reports-the-first-reason-in-the-order-it-is-asked
+  (is (= :no-action (interact/picker-fallback (assoc picker-facts :label nil :attended? false :gum? false))))
+  (is (= :unattended (interact/picker-fallback (assoc picker-facts :attended? false :gum? false))))
+  (is (= :unattended (interact/picker-fallback (assoc picker-facts :attended? false :backend? true :confirm-options? false)))))
+
+(deftest every-fallback-line-names-its-reason
+  (doseq [[reason text] interact/picker-fallback-reasons]
+    (testing reason
+      (let [line (interact/picker-fallback-line reason :picker)]
+        (is (str/includes? line text))
+        (is (str/includes? line "asking for the typed word"))
+        (is (not (str/includes? line "\n")) "one line"))))
+  (is (str/includes? (interact/picker-fallback-line :unknown-setting "picker") ":destructive \"picker\""))
+  (is (= 4 (count interact/picker-fallback-reasons))))
+
+(defn- fallback-lines
+  [err]
+  (filter #(or (str/includes? % "is not used here") (str/includes? % "names no confirmation mode"))
+          (str/split-lines err)))
+
+(defn- before-the-prompt?
+  [err text]
+  (let [at (str/index-of err text)
+        prompt (str/index-of err "Type 'yes' to proceed")]
+    (boolean (and at prompt (< at prompt)))))
+
+(deftest an-opted-in-destructive-action-without-gum-says-so-before-the-typed-word
+  (let [{:keys [approved err gum]} (ask-with {:request fdb-delete :setting :picker :gum? false :typed "yes\n"})]
+    (is (true? approved) "the typed word still decides")
+    (is (empty? gum))
+    (is (= 1 (count (fallback-lines err))) err)
+    (is (before-the-prompt? err "gum is not installed") err)))
+
+(deftest an-opted-in-destructive-action-with-a-legacy-backend-says-so-before-the-typed-word
+  (let [{:keys [approved err backend]} (ask-with {:request fdb-delete :setting :picker
+                                                   :backend approving-legacy-backend :options? nil :typed "n\n"})]
+    (is (false? approved))
+    (is (empty? backend))
+    (is (= 1 (count (fallback-lines err))) err)
+    (is (before-the-prompt? err "cannot start the picker on No") err)))
+
+(deftest an-opted-in-destructive-action-without-an-action-says-so-before-the-typed-word
+  (let [{:keys [err]} (ask-with {:request (assoc fdb-delete :action "  ") :setting :picker :typed "n\n"})]
+    (is (= 1 (count (fallback-lines err))) err)
+    (is (before-the-prompt? err "names no action for the picker to approve") err)))
+
+(deftest an-opted-in-destructive-action-away-from-a-terminal-says-why
+  (let [{:keys [approved err]} (ask-with {:request fdb-delete :setting :picker :attended? false :typed "yes\n"})]
+    (is (false? approved) "nobody at a terminal cannot approve")
+    (is (= 1 (count (fallback-lines err))) err)
+    (is (str/includes? err "nobody is at a terminal to use it") err)
+    (is (< (str/index-of err "nobody is at a terminal to use it")
+           (str/index-of err "cannot ask for the typed 'yes'"))
+        "the reason comes before the refusal to ask")))
+
+(deftest a-misspelt-picker-setting-is-named-before-the-typed-word
+  (let [{:keys [err gum]} (ask-with {:request fdb-delete :setting "picker" :typed "n\n"})]
+    (is (empty? gum) "a misspelling keeps the typed word")
+    (is (= 1 (count (fallback-lines err))) err)
+    (is (before-the-prompt? err "names no confirmation mode") err)))
+
+(deftest a-run-that-uses-the-picker-prints-no-fallback-line
+  (testing "gum"
+    (let [{:keys [err gum]} (ask-with {:request fdb-delete :setting :picker})]
+      (is (= 1 (count gum)))
+      (is (empty? (fallback-lines err)) err)))
+  (testing "a backend declaring :confirm-options?"
+    (let [{:keys [err backend gum]} (ask-with {:request fdb-delete :setting :picker
+                                               :backend approving-new-backend :options? true})]
+      (is (= 1 (count backend)))
+      (is (empty? gum))
+      (is (empty? (fallback-lines err)) err))))
+
+(deftest an-estate-that-never-asked-for-the-picker-sees-no-fallback-line
+  (doseq [setting [nil :typed]
+          gum? [true false]]
+    (testing (pr-str setting gum?)
+      (let [{:keys [err]} (ask-with {:request fdb-delete :setting setting :gum? gum? :typed "n\n"})]
+        (is (str/includes? err "Type 'yes' to proceed"))
+        (is (empty? (fallback-lines err)) err)))))
+
+(deftest a-non-destructive-change-never-prints-a-fallback-line
+  (let [{:keys [err]} (ask-with {:request (dissoc fdb-delete :destructive?) :setting :picker :gum? false :typed "yes\n"})]
+    (is (empty? (fallback-lines err)) err)))

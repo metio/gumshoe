@@ -213,25 +213,78 @@
                                 (str "--affirmative=" affirmative) "--negative=No"
                                 "Proceed?")))
 
+(def picker-fallback-reasons
+  "Why a destructive confirmation the estate asked to take with the picker
+   asks for the typed word instead, by the key picker-fallback returns. Each
+   is a property of this run, never of env.edn, so the line that names it
+   tells an operator the setting took effect and was declined here."
+  {:no-action "the request names no action for the picker to approve"
+   :unattended "nobody is at a terminal to use it"
+   :backend-without-default "the UI backend does not declare :confirm-options?, so it cannot start the picker on No"
+   :no-gum "gum is not installed"})
+
+(defn picker-fallback
+  "Pure: why a destructive confirmation falls back from the picker to the
+   typed word, as a key of picker-fallback-reasons, or nil when it does not
+   fall back: the picker is used, or the estate never asked for it (an
+   absent setting or :typed). A setting that is neither :picker nor :typed
+   (a misspelling, a string) is :unknown-setting: it keeps the typed word,
+   as destructive-mode decides, and is named so it does not read as one
+   that took effect. The checks run in the order destructive-approved?
+   asks them, so the reason is the first one that kept the picker away.
+
+   facts: :setting the env.edn value, :label consequence-label's result,
+   :attended? whether the operator is at a terminal, :backend? whether a UI
+   backend overrides :confirm, :confirm-options? its declaration, :gum?
+   whether gum is installed (read only when no backend overrides
+   :confirm)."
+  [{:keys [setting label attended? backend? confirm-options? gum?]}]
+  (cond
+    (contains? #{nil :typed} setting) nil
+    (not= :picker (destructive-mode setting)) :unknown-setting
+    (nil? label) :no-action
+    (not attended?) :unattended
+    backend? (when-not (true? confirm-options?) :backend-without-default)
+    gum? nil
+    :else :no-gum))
+
+(defn picker-fallback-line
+  "Pure: the one line printed before the typed word when the estate's
+   picker setting does not take effect for this confirmation, for a reason
+   picker-fallback returned and the env.edn setting."
+  [reason setting]
+  (if (= :unknown-setting reason)
+    (format "env.edn sets :confirmations {:destructive %s}, which names no confirmation mode (:picker or :typed) - asking for the typed word"
+            (pr-str setting))
+    (format "the destructive picker env.edn asks for is not used here: %s - asking for the typed word"
+            (get picker-fallback-reasons reason (name reason)))))
+
 (defn- destructive-approved?
   "Asks for a destructive action. The typed word is the default and the
    fallback; the picker is used only when the estate opted in, the request
    names an action, the operator is at a terminal and a picker can honour
    a default of No: a backend declaring :confirm-options?, or gum when no
    backend overrides :confirm. A backend that does not declare it may ignore
-   the default, so it gets the typed word, as does every other case."
+   the default, so it gets the typed word, as does every other case. When
+   the estate asked for the picker and gets the typed word, one line before
+   the prompt says why (picker-fallback); a run that uses the picker, or an
+   estate that never asked for it, prints nothing extra."
   [request]
-  (let [label (consequence-label request)
-        backend (ui/backend :confirm)]
+  (let [setting (config/value destructive-setting)
+        label (consequence-label request)
+        backend (ui/backend :confirm)
+        fallback (picker-fallback {:setting setting
+                                   :label label
+                                   :attended? (attended?)
+                                   :backend? (some? backend)
+                                   :confirm-options? (when backend (ui/backend :confirm-options?))
+                                   :gum? (when-not backend (command/installed? "gum"))})]
     (cond
-      (not= :picker (destructive-mode (config/value destructive-setting))) (typed-yes?)
-      (nil? label) (typed-yes?)
-      (not (attended?)) (typed-yes?)
-      backend (if (true? (ui/backend :confirm-options?))
-                (true? (backend (confirm-options true label)))
-                (typed-yes?))
-      (command/installed? "gum") (gum-destructive-yes? label)
-      :else (typed-yes?))))
+      fallback (do (stdout/warn (picker-fallback-line fallback setting))
+                   (typed-yes?))
+      (not= :picker (destructive-mode setting)) (typed-yes?)
+      backend (true? (backend (confirm-options true label)))
+      :else (gum-destructive-yes? label))))
 
 (defn- change-approved?
   "Asks for a change that is not destructive: the backend's yes/no, gum's, or
