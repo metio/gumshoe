@@ -146,7 +146,7 @@
    one thing two ways or that the engine could not run as written: an
    unqualified key that is neither canonical, an alias nor a key a
    playbook's change step carries (see permitted-keys, unknown-keys), so a
-   misspelt hook such as :verifiy is refused instead of being carried
+   misspelt hook such as :verifyy is refused instead of being carried
    inert while the change runs without it; a
    canonical :subjects beside :subject or :pin, an unknown or repeated
    :from, a :compare no pin understands, two different empty messages, a changelog message beside
@@ -329,8 +329,8 @@
   "Pure: the keys of spec that normalize refuses, sorted by how they print:
    every key outside permitted-keys, except a qualified keyword, which
    belongs to the namespace that wrote it (a playbook's or the DSL's own
-   bookkeeping) and is carried as it is. A misspelt hook (:verifiy,
-   :preconditon) is one, and so is a string or a symbol key."
+   bookkeeping) and is carried as it is. A misspelt hook (:verifyy,
+   :preconditionn) is one, and so is a string or a symbol key."
   [spec]
   (->> (keys spec)
        (remove #(or (contains? permitted-keys %) (qualified-keyword? %)))
