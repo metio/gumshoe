@@ -410,7 +410,10 @@ way, and run only in the book that asks for them and its `pods/exec` grant.
 
 Covered so far: the control plane
 (apiserver/scheduler/controller-manager/etcd static pods), nodes, pods
-(including pods stuck in Terminating), controllers
+(including pods stuck in Terminating), namespaces that cannot finish
+terminating (read from their deletion conditions; an admission webhook or
+policy denying the namespace controller's deletes is reported as a deadlock
+that needs the policy amended), controllers
 (Deployments/StatefulSets/DaemonSets/Jobs), storage, the CSI layer (ceph-csi
 attachments and driver registration, Released/Failed volumes, local volumes
 pinned to missing nodes - see `runbooks/detectives/csi.clj`),
