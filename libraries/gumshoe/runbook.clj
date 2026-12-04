@@ -155,7 +155,7 @@
   ([required-capabilities connection] (cluster-item required-capabilities connection false))
   ([required-capabilities connection known-required?]
    ["connected to a suitable Kubernetes cluster"
-    #(let [current (if connection (:cluster connection) (kubectl/current-cluster))
+    #(let [current (if connection (:cluster connection) (kube-context/current-cluster))
            known (config/known-clusters)
            declared (config/env-value {:kubernetes-cluster current} [:capabilities])
            missing (when declared (remove (set declared) required-capabilities))]
@@ -241,7 +241,7 @@
         (if context (kubectl/can-i? context verb resource) (kubectl/can-i? verb resource))
         {:ok? true :label (format "Kubernetes: can %s %s" verb-label target)}
 
-        (when-let [ctx (or context (kubectl/current-context))]
+        (when-let [ctx (or context (kube-context/current-context))]
           (kubectl/type-unserved? ctx base))
         {:ok? true :label (format "Kubernetes: %s not served - nothing to %s" target verb-label)}
 

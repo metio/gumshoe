@@ -10,6 +10,7 @@
   (:require [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
             [gumshoe.interact :as interact]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.announce :as announce]
             [gumshoe.runbook :as runbook]
@@ -45,8 +46,8 @@
 
 (defn- remove-taint
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         {nodes :doc :keys [unread]} (kubectl/read-all context "nodes")
         named-remedy (taints/remedy (:taint opts))
         tainted (taints/nodes-with-removable-taints nodes)

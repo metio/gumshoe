@@ -8,6 +8,7 @@
    actually maxes out at - and which layer is the bottleneck."
   (:require [gumshoe.detective :as detective]
             [gumshoe.detectives.upload :as upload]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.phpstack :as phpstack]
             [gumshoe.select :as select]
@@ -34,7 +35,7 @@
   "The upload limits the app's containers report, or nil when no namespace was
    chosen or neither an nginx nor a php-fpm container answered."
   [opts]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         namespace (select/pick namespace-select opts context)]
     (if (nil? namespace)
       nil

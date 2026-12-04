@@ -25,6 +25,7 @@
    message, and the run never ends in no differences for it."
   (:require [clojure.string :as str]
             [gumshoe.conditions :as conditions]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.reads.result :as result]
             [gumshoe.runbook :as runbook]
@@ -210,7 +211,7 @@
 
 (defn- show-drift
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         target (select/pick (assoc helmrelease-select :candidates drifted-first) opts context)]
     (if (nil? target)
       false

@@ -10,7 +10,7 @@
             [gumshoe.detectives.external-dns :as external-dns-detectives]
             [gumshoe.external-dns :as external-dns]
             [gumshoe.inputs :as inputs]
-            [gumshoe.kubectl :as kubectl]))
+            [gumshoe.kube-context :as kube-context]))
 
 (def options
   (merge {:server {:desc "The DNS server the records must exist on"
@@ -31,4 +31,4 @@
   :prerequisites prerequisites
   :detectives external-dns-detectives/detectives
   :when-to-run "Reach for this when a hostname points nowhere - it checks that every hostname your ingresses and routes declare actually resolves in DNS."
-  :collect (fn [opts] (external-dns/collect-evidence! (kubectl/current-context) (:server opts)))})
+  :collect (fn [opts] (external-dns/collect-evidence! (kube-context/current-context) (:server opts)))})

@@ -14,7 +14,8 @@
    Steps: pause the Prometheus and patch its volumeClaimTemplate, resize the
    existing PVCs, delete the StatefulSet with orphaned pods, unpause so the
    operator recreates the StatefulSet against the new template."
-  (:require [gumshoe.kubectl :as kubectl]
+  (:require [gumshoe.kube-context :as kube-context]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.outcome :as outcome]
             [gumshoe.prometheus :as prometheus]
@@ -95,8 +96,8 @@
 
 (defn- set-capacity
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         capacity (storage/normalize-capacity (:capacity opts))]
     (if-let [target (select/pick prometheus-select opts context)]
       (let [{:keys [namespace name]} (kubectl/namespace-name-map target)

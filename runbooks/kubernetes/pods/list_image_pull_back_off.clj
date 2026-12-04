@@ -3,7 +3,8 @@
 
 (ns runbooks.kubernetes.pods.list-image-pull-back-off
   "Lists every pod that cannot pull its container image."
-  (:require [gumshoe.kubectl :as kubectl]
+  (:require [gumshoe.kube-context :as kube-context]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.stdout :as stdout]))
 
@@ -14,7 +15,7 @@
 
 (defn- list-image-pull-back-off
   [_opts _ctx]
-  (let [{:keys [doc unread]} (kubectl/read-all (kubectl/current-context) "pods")]
+  (let [{:keys [doc unread]} (kubectl/read-all (kube-context/current-context) "pods")]
     (if unread
       (do (stdout/error (str "could not read the pods of the cluster - " unread)) false)
       (let [pods (kubectl/pods-with-image-pull-back-off doc)]

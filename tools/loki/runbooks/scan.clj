@@ -10,6 +10,7 @@
             [gumshoe.detective :as detective]
             [gumshoe.detectives.loki :as loki-detectives]
             [gumshoe.inputs :as inputs]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.loki :as loki]
             [gumshoe.select :as select]))
@@ -60,7 +61,7 @@
    health: a missing distributor is already reported as a component, so it is
    never a reason to fail the run on its own."
   [opts run]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         selector (:selector opts)
         namespace (resolve-namespace context opts selector)]
     (if (str/blank? (str namespace))
@@ -78,7 +79,7 @@
 
 (defn- collect
   [{:keys [namespace selector ring-url]}]
-  (merge (loki/collect-workloads! {:context (kubectl/current-context) :namespace namespace :selector selector})
+  (merge (loki/collect-workloads! {:context (kube-context/current-context) :namespace namespace :selector selector})
          (when ring-url (loki/collect-rings! ring-url))))
 
 (detective/book

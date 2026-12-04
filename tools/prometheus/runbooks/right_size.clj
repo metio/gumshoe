@@ -8,6 +8,7 @@
   (:require [gumshoe.config :as config]
             [gumshoe.http :as http]
             [gumshoe.inputs :as inputs]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.promql :as promql]
             [gumshoe.rightsizing :as rightsizing]
@@ -59,7 +60,7 @@
                                                                    :password (:prometheus-password opts)})))
         cpu (query ep (rightsizing/cpu-query window namespace))
         memory (query ep (rightsizing/memory-query window namespace))
-        {pods-read? :ok? pods :doc} (apply kubectl/get-json-result (kubectl/current-context) "pods"
+        {pods-read? :ok? pods :doc} (apply kubectl/get-json-result (kube-context/current-context) "pods"
                                            (if namespace
                                              [(str "--namespace=" namespace)]
                                              ["--all-namespaces"]))

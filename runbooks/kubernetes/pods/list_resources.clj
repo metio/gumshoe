@@ -6,7 +6,8 @@
    init containers and native sidecars included, since both count towards
    what the scheduler reserves for the pod. A pod that sets pod-level
    resources (spec.resources) shows them on a row of role pod."
-  (:require [gumshoe.kubectl :as kubectl]
+  (:require [gumshoe.kube-context :as kube-context]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.stdout :as stdout]))
 
@@ -27,7 +28,7 @@
 
 (defn- list-resources
   [_opts _ctx]
-  (let [{:keys [doc unread]} (kubectl/read-all (kubectl/current-context) "pods")]
+  (let [{:keys [doc unread]} (kubectl/read-all (kube-context/current-context) "pods")]
     (if unread
       (do (stdout/error (str "could not read the pods of the cluster - " unread)) false)
       (let [rows (kubectl/container-resource-rows doc)]

@@ -6,6 +6,7 @@
   (:require [clojure.string :as str]
             [gumshoe.etcd :as etcd]
             [gumshoe.interact :as interact]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
@@ -19,7 +20,7 @@
 
 (defn- get-value
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         target (select/pick etcd/pod-select opts context)]
     (if (nil? target)
       false

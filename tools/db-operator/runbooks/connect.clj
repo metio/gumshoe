@@ -4,6 +4,7 @@
 (ns runbooks.db-operator.connect
   "Opens an interactive psql session on a db-operator managed database."
   (:require [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.announce :as announce]
             [gumshoe.postgres :as postgres]
@@ -29,8 +30,8 @@
 
 (defn- connect
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         target (postgres/choose-database context opts)]
     (if (nil? target)
       (do (stdout/error "no Database selected") false)

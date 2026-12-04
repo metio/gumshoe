@@ -6,6 +6,7 @@
    Images of init, native sidecar and ephemeral containers are marked with
    their role."
   (:require [clojure.string :as str]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.stdout :as stdout]))
@@ -17,7 +18,7 @@
 
 (defn- list-images
   [_opts _ctx]
-  (let [{:keys [doc unread]} (kubectl/read-all (kubectl/current-context) "pods")]
+  (let [{:keys [doc unread]} (kubectl/read-all (kube-context/current-context) "pods")]
     (if unread
       (do (stdout/error (str "could not read the pods of the cluster - " unread)) false)
       (do (doseq [{:keys [image count roles]} (kubectl/image-usage doc)

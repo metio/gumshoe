@@ -4,6 +4,7 @@
 (ns runbooks.db-operator.admin-connect
   "Opens an interactive psql session as the admin user of a DbInstance."
   (:require [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.announce :as announce]
             [gumshoe.postgres :as postgres]
@@ -29,8 +30,8 @@
 
 (defn- admin-connect
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         instance (select/pick instance-select opts context)]
     (if (nil? instance)
       false

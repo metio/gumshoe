@@ -18,7 +18,7 @@
             [gumshoe.flow :as flow]
             [gumshoe.inputs :as inputs]
             [gumshoe.interact :as interact]
-            [gumshoe.kubectl :as kubectl]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.net :as net]
             [gumshoe.runbook :as runbook]
             [gumshoe.spec :as spec]
@@ -33,7 +33,7 @@
   "The current kubectl cluster, or nil when there is none / kubectl is absent."
   []
   (try
-    (let [cluster (kubectl/current-cluster)]
+    (let [cluster (kube-context/current-cluster)]
       (when-not (str/blank? (str cluster)) cluster))
     (catch Exception _ nil)))
 

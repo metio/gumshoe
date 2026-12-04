@@ -6,6 +6,7 @@
    to be complete before the runbook calls it a success, and an existing file
    is never overwritten."
   (:require [babashka.fs :as fs]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.postgres :as postgres]
             [gumshoe.runbook :as runbook]
@@ -35,8 +36,8 @@
 
 (defn- dump
   [opts _ctx]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         file (:dump opts)
         target (postgres/choose-database context opts)]
     (cond

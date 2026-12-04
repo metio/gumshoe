@@ -3,7 +3,8 @@
 
 (ns runbooks.kubernetes.nodes.list-taints
   "Shows the taints of a single node."
-  (:require [gumshoe.kubectl :as kubectl]
+  (:require [gumshoe.kube-context :as kube-context]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
             [gumshoe.stdout :as stdout]))
@@ -25,7 +26,7 @@
 
 (defn- list-taints
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         nodes (delay (kubectl/get-all context "nodes"))
         node-name (select/pick (assoc node-select :candidates (fn [_] (kubectl/names-of @nodes)))
                                opts context)]

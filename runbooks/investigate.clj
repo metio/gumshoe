@@ -10,6 +10,7 @@
             [gumshoe.fuzzy-finder :as fuzzy]
             [gumshoe.interact :as interact]
             [gumshoe.investigation :as investigation]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.stdout :as stdout]
@@ -147,7 +148,7 @@
 
 (defn- investigate
   [opts _ctx]
-  (let [context (kubectl/current-context)]
+  (let [context (kube-context/current-context)]
     (if (:resume opts)
       (resume! context)
       (let [start (resolve-start context opts)]
