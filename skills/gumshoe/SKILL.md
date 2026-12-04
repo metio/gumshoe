@@ -555,7 +555,15 @@ mostly data:
   exception carrying `:gumshoe.reads/unread` and `:gumshoe.kubectl/unread`;
   catch it with `result/unread-exception?`, which recognises either key, and
   throw your own with `result/unread-exception`, so a post-check or a
-  change's reads hold on it whatever the source.
+  change's reads hold on it whatever the source. A report that names a read
+  it could not make and carries on reads `(result/answer r)`: the `:value`
+  of a derived result, else the `:items` of a list result, else the
+  `:object`, and nil for an absent object read and an unread result alike.
+  Do not write `(when (answered? r) (value! r))` or fall back to `items!`
+  for it: the first drops a present object nobody derived, and the second
+  answers a truthy `[]` for a derived absent object. `(result/combined
+  results f)` joins several reads under the first read's ref; an unanswered
+  combination is the failing read itself, ref included.
   `(detective/check-step {:title … :detectives … :blocking? false})` is the
   playbook step for the same;
 - a book derives the options its select reads instead of writing them:

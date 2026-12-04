@@ -54,7 +54,9 @@
    A check that rests on several reads at once - an address and its PTR
    records, every selector of a DKIM setup - combines them with combined,
    which is only as good as its worst read, or keeps them apart as a map of
-   results and asks first-unread which one did not answer.
+   results and asks first-unread which one did not answer. answer reads any
+   result's answer, nil when it did not answer, for a report that names an
+   unread read and carries on.
 
    This namespace depends on nothing else in gumshoe, so any source and
    every detective can require it."
@@ -275,18 +277,42 @@
   [results]
   (first (filter unread? results)))
 
-(defn- answer-of
+(defn answer
+  "What a result answered, nil when it did not answer: its :value when it
+   was derived, else its :items as a vector when it is a list result, else
+   its :object. nil is the answer of an :absent object read and of an
+   :unread result alike, so a report that prints a read it could not make
+   on its own line and carries on can read every result with one call; a
+   gate that must hold on an unanswered read uses value!, items! or object!,
+   which throw instead.
+
+   The dispatch is on the result's shape, and (when (answered? r) (value! r))
+   is not the same function. value! answers :value alone, so it is nil for a
+   :present object read nobody derived and drops the object the read found.
+   Falling back to items! is wrong the other way: items! answers
+   (vec (:items r)), which is [] for a result that carries no :items at all,
+   so a derived :absent object read would answer an empty vector, and [] is
+   truthy - a (some? …) test then reads the absence as a presence."
   [r]
-  (if (contains? r :value) (:value r) (if (contains? r :items) (vec (:items r)) (:object r))))
+  (cond
+    (unread? r) nil
+    (contains? r :value) (:value r)
+    (contains? r :items) (vec (:items r))
+    :else (:object r)))
 
 (defn combined
   "One result for a check that rests on several reads: the first that did
    not answer, or a :present result for ref whose :value is f applied to
-   each answered result's answer in order - its :value when derived, else
-   its :items, else its :object. Read it with value!."
-  [ref results f]
-  (or (first-unread results)
-      (present ref {:value (apply f (map answer-of results))})))
+   each result's answer in order. Read it with value!.
+
+   Without a ref, a :present combination names the first result's :ref. An
+   unanswered combination carries the failing read's own :ref either way,
+   because it is that result, unchanged."
+  ([results f]
+   (combined (:ref (first results)) results f))
+  ([ref results f]
+   (or (first-unread results)
+       (present ref {:value (apply f (map answer results))}))))
 
 (defn unread-in
   "The entries of a map of results whose result did not answer, as
