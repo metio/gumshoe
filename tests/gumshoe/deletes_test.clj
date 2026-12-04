@@ -172,6 +172,7 @@
    delete, each with the reason."
   {"libraries/gumshoe/deletes.clj" "the builder"
    "libraries/gumshoe/detectives/rbac.clj" "an RBAC verb in a rule set"
+   "libraries/gumshoe/permissions.clj" "a verb the permission reader classifies"
    "libraries/gumshoe/prerequisites.clj" "the verb of a kubectl auth can-i question"
    "libraries/gumshoe/touched.clj" "a verb the plan reader classifies"})
 

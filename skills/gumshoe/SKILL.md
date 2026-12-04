@@ -1548,7 +1548,46 @@ mostly data:
   passes on a cluster without it and still fails on one serving it to a
   role without the right. `gumshoe.testing.prerequisites/undeclared-reads`
   compares the `kubectl get` calls a test run recorded with the get
-  permissions a book declares, as flux/retire's test does;
+  permissions a book declares, as flux/retire's test does (a plural and
+  its plural.group count as one type, as `touches/same-type?` compares
+  them);
+- the kubectl checklist a change's code implies derives from one scripted
+  run: `(gumshoe.testing.prerequisites/checklist spec {:target … :opts
+  …})`, inside a runner such as `(shell/with-runner
+  (commands/answering …) …)`, runs the select's `:candidates`, the
+  subject reads, `:reads`, `:values`, `:derive`, a `:done` function and
+  each post-check once, records every command they start, computes the
+  `:effect` over the derived context, and returns the spec's checklist
+  (its `:prerequisites` and what its `:touches` needs) with every row it
+  does not cover joined in: `:kubectl-can-get` for each type a `kubectl
+  get` read, and from the plan (`gumshoe.permissions/plan-prerequisites`)
+  `:kubectl-can-patch` for patch, annotate, label, scale (`TYPE/scale`),
+  set, rollout restart/pause/resume/undo, cordon, uncordon, taint and a
+  `--subresource` patch (`TYPE/status`), `:kubectl-can-delete` for
+  delete, `:kubectl-can-create` for a `create` generator (`create secret`,
+  `create job`) and drain's `pods/eviction`, `:kubectl-can-update` for
+  replace and edit, `:kubectl-can-exec ["pods"]` for exec, and the verb of
+  a `create|replace|delete --raw` on its path's type. A spec whose
+  declaration names everything gets that declaration back row for row,
+  and `undeclared-reads` over the result and the run's commands is empty.
+  `(prereqs/derived spec scenario)` returns the parts: `:declared`,
+  `:from-reads`, `:from-plan`, `:checklist`, `:missing` (the derived
+  `{:key :type}` rows the declaration leaves out, such as a type the spec
+  patches and never declared get for), `:exceptions` (the declaration
+  without the rows the derivation covers), `:underived` (effects whose
+  permissions cannot be told: an apply, create or replace of a manifest,
+  whose kinds are not RBAC plurals, a flux, helm, cmctl or cnpg call, a
+  plugin effect type), `:commands` and `:plan`, or `:problem` when a read
+  did not answer, the pick was refused or the effect read the cluster.
+  Hold a book to it with `(is (= [] (:missing (prereqs/derived spec
+  scenario))))`; what `:exceptions` keeps is what the hand declaration has
+  to name - a type read behind a Helm manifest, the types of an underived
+  effect, an `-if-served` type (never made unconditional), tools and
+  capabilities. The runtime checklist runs before anything is read, so it
+  holds only the rows the spec carries: a book that drops a derived row
+  from its declaration builds its `:prerequisites` with this call over a
+  scripted run of its own, whose runner answers every command, so nothing
+  reaches a cluster;
 - a `namespace/name` target splits with `(kubectl/namespace-name-map
   target)`, which returns the map `{:namespace … :name …}`, so a book
   destructures it by key, `(let [{:keys [namespace name]} …])`. A vector

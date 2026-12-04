@@ -32,6 +32,8 @@
                    [gumshoe.subresource-prerequisites-test]
                    [gumshoe.served-prerequisites-test]
                    [gumshoe.touches-test]
+                   [gumshoe.permissions-test]
+                   [gumshoe.derived-checklist-test]
                    [gumshoe.env-rerun-test]
                    [gumshoe.status-subresource-pin-test]
                    [gumshoe.statefulset-orphan-delete-test]
@@ -379,6 +381,8 @@
                                                          'gumshoe.subresource-prerequisites-test
                                                          'gumshoe.served-prerequisites-test
                                                          'gumshoe.touches-test
+                                                         'gumshoe.permissions-test
+                                                         'gumshoe.derived-checklist-test
                                                          'gumshoe.env-rerun-test
                                                          'gumshoe.status-subresource-pin-test
                                                          'gumshoe.statefulset-orphan-delete-test
