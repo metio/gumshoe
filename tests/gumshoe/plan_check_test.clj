@@ -201,7 +201,8 @@
 (deftest a-plan-computed-from-the-derived-context-passes
   (let [{:keys [ok? items plan touched missing reads]} (check consistent [["a" "b"]])]
     (is ok?)
-    (is (= ["delete Secret shop/a" "delete Secret shop/b"] items))
+    (is (= ["delete secrets shop/a" "delete secrets shop/b" "delete Secret shop/a" "delete Secret shop/b"] items)
+        "the lines derived from the plan come first, then what :items adds")
     (is (= 2 (count plan)))
     (is (= 2 (count touched)))
     (is (empty? missing))
@@ -226,8 +227,9 @@
     (is (str/includes? problem "its :effect reached outside the process"))
     (is (= 1 reads))))
 
-(deftest an-items-that-omits-an-object-the-effect-touches-fails-and-names-it
-  (let [spec (assoc consistent :items (fn [{:keys [secrets]}] [(str "delete Secret shop/" (first secrets))]))
+(deftest a-replacing-items-that-omits-an-object-the-effect-touches-fails-and-names-it
+  (let [spec (assoc consistent :items (fn [{:keys [secrets]}] [(str "delete Secret shop/" (first secrets))])
+                    :items-mode :replace)
         {:keys [ok? missing failure]} (check spec [["a" "b" "c"]])]
     (is (not ok?))
     (is (= [{:type "secrets" :namespace "shop" :name "b"} {:type "secrets" :namespace "shop" :name "c"}] missing))
@@ -236,11 +238,18 @@
             "  secrets shop/c"]
            failure))))
 
-(deftest the-default-items-must-cover-the-effect-too
-  (testing "without :items the confirmation lists the pick, which names no secret"
-    (let [{:keys [ok? missing]} (check (dissoc consistent :items) [["a"]])]
-      (is (not ok?))
-      (is (= [{:type "secrets" :namespace "shop" :name "a"}] missing)))))
+(deftest an-extending-items-that-omits-an-object-still-covers-the-effect
+  (let [spec (assoc consistent :items (fn [{:keys [secrets]}] [(str "the Secret shop/" (first secrets) " is gone for good")]))
+        {:keys [ok? missing items]} (check spec [["a" "b" "c"]])]
+    (is ok? "the derived lines name every object, whatever :items adds")
+    (is (empty? missing))
+    (is (= ["delete secrets shop/a" "delete secrets shop/b" "delete secrets shop/c" "the Secret shop/a is gone for good"] items))))
+
+(deftest without-items-the-derived-lines-cover-the-effect
+  (let [{:keys [ok? missing items]} (check (dissoc consistent :items) [["a"]])]
+    (is ok?)
+    (is (empty? missing))
+    (is (= ["delete secrets shop/a"] items))))
 
 (deftest an-effect-it-cannot-identify-fails-until-touches-names-it
   (let [spec (assoc consistent :effect (fn [{:keys [secrets]}]
@@ -255,7 +264,7 @@
       (let [touches (fn [[op _ ns name]] (when (= :cmd op) [{:type "secrets" :namespace ns :name name}]))]
         (is (:ok? (check spec [["a"]] {:touches touches})))
         (is (= [{:type "secrets" :namespace "shop" :name "b"}]
-               (:missing (check (assoc spec :items (constantly ["shop/a"])) [["a" "b"]] {:touches touches}))))))))
+               (:missing (check (assoc spec :items (constantly ["shop/a"]) :items-mode :replace) [["a" "b"]] {:touches touches}))))))))
 
 (deftest a-derive-phase-that-did-not-answer-fails-the-check
   (let [{:keys [ok? problem reads]} (check consistent [:unanswered])]
@@ -276,7 +285,7 @@
 
 (deftest covers-reports-one-assertion-listing-the-missing-objects
   (let [reports (atom [])
-        spec (assoc consistent :items (constantly ["delete Secret shop/a"]))]
+        spec (assoc consistent :items (constantly ["delete Secret shop/a"]) :items-mode :replace)]
     (binding [test/report (fn [m] (swap! reports conj m))]
       (shell/with-runner (commands/answering (recorded [["a" "b"]] (atom 0)))
         (plan/covers! spec {:target "shop"})
@@ -337,10 +346,10 @@
         [result _ launched [change]] (run spec)]
     (is (true? result))
     (is (empty? launched))
-    (is (= ["delete Secret shop/a"] (get-in change [:confirmation :items])))
+    (is (= ["delete secrets shop/a" "delete Secret shop/a"] (get-in change [:confirmation :items])))
     (is (= [[:kubectl "ctx" "-n" "shop" "delete" "secrets" "a"]] (:effect change)))))
 
 (deftest planned-is-the-plan-the-engine-shows
   (let [spec (change/normalize (merge base {:effect (fn [{:keys [target]}] (effect/plan (effect/kubectl "ctx" "label" "namespaces" target "x=y")))}))]
-    (is (= {:items ["shop"] :effect [[:kubectl "ctx" "label" "namespaces" "shop" "x=y"]]}
+    (is (= {:items ["label namespaces shop"] :effect [[:kubectl "ctx" "label" "namespaces" "shop" "x=y"]]}
            (mutation/planned spec {:target "shop"} "shop")))))

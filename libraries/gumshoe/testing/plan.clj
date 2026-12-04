@@ -22,43 +22,11 @@
 
    Objects are identified as {:type :namespace :name} refs.
 
-   Touched, from each effect of the plan:
-     [:kubectl ctx & args]   the objects its arguments name: TYPE NAME..,
-                             TYPE/NAME.., the nodes of cordon, uncordon,
-                             drain and taint, the NAME of create TYPE NAME,
-                             the pod of exec, attach, port-forward and logs,
-                             the object of a --raw API path; the namespace
-                             from -n/--namespace. key=value and key- of
-                             annotate, label, taint and set are arguments,
-                             not objects.
-     [:kubectl-stdin ctx stdin & args]
-                             the objects of the manifest on stdin (JSON or
-                             YAML, several documents, a List's items), by
-                             kind, metadata.namespace (else -n) and
-                             metadata.name; with --raw, the API path.
-     [:kubectl-plugin ctx \"cnpg\" verb ..], [:cmd \"kubectl-cnpg\" verb ..]
-                             the CloudNativePG cluster promote, restart,
-                             reload, destroy, hibernate, fencing and
-                             maintenance name, as clusters.postgresql.cnpg.io.
-     [:cmd \"flux\" verb ..]   the object reconcile, suspend and resume name
-                             (TYPE NAME, or source TYPE NAME).
-     [:cmd \"helm\" verb ..]   the release rollback, uninstall, upgrade and
-                             install name, as type helm-release.
-     [:cmd \"cmctl\" \"renew\" ..]
-                             the certificates it names.
-     [:ssh connection ..]    the host, as {:type \"host\" :name <host>}.
-     [:note ..]              nothing.
-     [op & args]             for an effect type registered with :touches
-                             (gumshoe.effect/register-effect-type!), the
-                             refs its :touches returns for args; [] for
-                             one acting on no cluster object.
-   Anything else is unidentified: another plugin or command, an effect
-   type registered without :touches, a call selecting by -l,
-   --field-selector, --all or -A, reading a file with -f, naming several
-   types at once, or creating an object by generateName. An unidentified effect fails the
-   check, because what it touches cannot be compared with the items. The
+   Touched: the objects each effect of the plan touches, by the rules of
+   gumshoe.touched/touched. An unidentified effect fails the check,
+   because what it touches cannot be compared with the items. The
    scenario's :touches, (fn [effect] -> refs or nil), names what an effect
-   touches before these rules are tried: refs, [] for an effect that
+   touches before those rules are tried: refs, [] for an effect that
    touches no cluster object (an ssh command on a host), nil to fall back
    to them.
 
@@ -82,206 +50,45 @@
    derived from the declaration would not name its type. A declared object
    the plan leaves alone is no failure: a change may skip an object that is
    absent or already done."
-  (:require [clj-yaml.core :as yaml]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :as test]
             [gumshoe.change :as change]
             [gumshoe.effect :as effect]
             [gumshoe.http :as http]
-            [gumshoe.json :as json]
             [gumshoe.mutation :as mutation]
             [gumshoe.offline :as offline]
             [gumshoe.shell :as shell]
+            [gumshoe.touched :as objects]
             [gumshoe.touches :as touch]))
 
 ;; --- what an effect touches ----------------------------------------------------------
-
-(def ^:private valued-flags
-  "kubectl flags that take the next argument as their value when written
-   without =."
-  #{"-n" "--namespace" "-p" "--patch" "--type" "-l" "--selector" "-f" "--filename"
-    "-o" "--output" "-c" "--container" "--field-manager" "--subresource" "--replicas"
-    "--grace-period" "--timeout" "--from" "--raw" "--context" "--as" "-k" "--kustomize"
-    "--field-selector" "--overrides" "--image" "--restart" "--cascade" "--patch-file"
-    "--current-replicas" "--resource-version" "--pod-running-timeout" "--for"})
-
-(def ^:private selecting-flags
-  "Flags that make a kubectl call act on a set no argument names."
-  #{"-l" "--selector" "--field-selector" "--all" "-A" "--all-namespaces" "-k" "--kustomize"})
-
-(defn- flag-name [arg] (first (str/split arg #"=" 2)))
+;; The rules live in gumshoe.touched, which the engine derives a change's
+;; confirmation lines from; these delegate to it.
 
 (defn parse-kubectl-args
-  "Pure: kubectl arguments as {:positionals [..] :flags {name value}}; a
-   flag without a value maps to true. Parsing stops at --, after which the
-   arguments belong to the command exec runs."
+  "Pure: kubectl arguments as {:positionals [..] :flags {name value}} (see
+   gumshoe.touched/parse-kubectl-args)."
   [args]
-  (loop [[arg & more :as args] (map str args) positionals [] flags {}]
-    (cond
-      (empty? args) {:positionals positionals :flags flags}
-      (= "--" arg) {:positionals positionals :flags flags}
-      (and (str/starts-with? arg "-") (not= "-" arg))
-      (let [[k v] (str/split arg #"=" 2)]
-        (cond
-          v (recur more positionals (assoc flags k v))
-          (and (contains? valued-flags k) (seq more)) (recur (rest more) positionals (assoc flags k (first more)))
-          :else (recur more positionals (assoc flags k true))))
-      :else (recur more (conj positionals arg) flags))))
-
-(defn- argument?
-  "Whether a positional is an argument of annotate, label, taint or set -
-   key=value, key:Effect, key- - and not an object."
-  [s]
-  (or (str/includes? s "=") (str/includes? s ":") (str/ends-with? s "-")))
-
-(defn- slashed
-  "TYPE/NAME as a ref, or nil."
-  [s namespace]
-  (let [[type name] (str/split s #"/" 2)]
-    (when (and (seq type) (seq name) (not (str/includes? name "/")))
-      {:type type :namespace namespace :name name})))
+  (objects/parse-kubectl-args args))
 
 (defn raw-path-ref
-  "Pure: the object a Kubernetes API path names, or nil:
-   /api/v1/namespaces/web, /api/v1/namespaces/web/pods/p,
-   /apis/apps/v1/namespaces/web/deployments/d/scale, /api/v1/nodes/n1."
+  "Pure: the object a Kubernetes API path names, or nil (see
+   gumshoe.touched/raw-path-ref)."
   [path]
-  (let [segments (vec (remove str/blank? (str/split (first (str/split (str path) #"\?" 2)) #"/")))
-        rest-of (cond
-                  (= "api" (first segments)) (subvec segments (min 2 (count segments)))
-                  (= "apis" (first segments)) (subvec segments (min 3 (count segments)))
-                  :else nil)]
-    (when rest-of
-      (let [[a b c d] rest-of]
-        (cond
-          (and (= "namespaces" a) b c d) {:type c :namespace b :name d}
-          (and (= "namespaces" a) b (nil? c)) {:type "namespaces" :namespace nil :name b}
-          (and (= "namespaces" a) b c) {:type "namespaces" :namespace nil :name b}
-          (and a b (not= "namespaces" a)) {:type a :namespace nil :name b}
-          :else nil)))))
-
-(defn- objects-of-verb
-  "The refs a kubectl verb's positionals name, or nil when they name none
-   this helper can identify."
-  [[verb & positionals] namespace]
-  (let [names-in (fn [type names]
-                   (let [names (remove argument? names)]
-                     (when (and (seq names) (not (str/includes? type ",")))
-                       (mapv #(or (slashed % namespace) {:type type :namespace namespace :name %}) names))))
-        generic (fn [[first-arg & more :as ps]]
-                  (cond
-                    (empty? ps) nil
-                    (str/includes? first-arg "/") (let [refs (map #(slashed % namespace) (remove argument? ps))]
-                                                   (when (every? some? refs) (vec refs)))
-                    :else (names-in first-arg more)))]
-    (case verb
-      ("cordon" "uncordon" "drain")
-      (when (seq positionals)
-        (mapv #(or (slashed % nil) {:type "nodes" :namespace nil :name %}) positionals))
-      "taint" (let [[type & more] positionals]
-                (if (and type (str/includes? type "/"))
-                  (generic positionals)
-                  (when type (names-in type more))))
-      ("rollout" "set" "certificate") (generic (rest positionals))
-      "create" (let [[type & more] positionals
-                     more (if (#{"secret"} type) (rest more) more)]
-                 (when (and type (first more))
-                   [{:type type :namespace namespace :name (first more)}]))
-      ("exec" "attach" "port-forward" "logs")
-      (when-let [pod (first positionals)]
-        [(or (slashed pod namespace) {:type "pods" :namespace namespace :name pod})])
-      ("delete" "patch" "annotate" "label" "scale" "edit" "replace" "apply" "expose" "autoscale")
-      (generic positionals)
-      nil)))
-
-(defn- manifest-documents
-  [stdin]
-  (let [text (str stdin)]
-    (or (try (let [doc (json/parse-strict text json/kubectl-output)] (when (some? doc) [doc]))
-             (catch Exception _ nil))
-        (try (vec (remove nil? (yaml/parse-string text :load-all true :keywords true)))
-             (catch Exception _ nil)))))
+  (objects/raw-path-ref path))
 
 (defn manifest-refs
-  "Pure: the refs of the objects a manifest holds, each document and each
-   item of a List, or nil when one of them has no kind or no
-   metadata.name. namespace stands in for an object naming none."
+  "Pure: the refs of the objects a manifest holds, or nil (see
+   gumshoe.touched/manifest-refs)."
   [stdin namespace]
-  (let [objects (mapcat #(if (and (map? %) (str/ends-with? (str (:kind %)) "List") (sequential? (:items %)))
-                           (:items %)
-                           [%])
-                        (manifest-documents stdin))
-        refs (for [o objects]
-               (when (and (map? o) (seq (str (:kind o))) (seq (str (get-in o [:metadata :name]))))
-                 {:type (str (:kind o))
-                  :namespace (or (get-in o [:metadata :namespace]) namespace)
-                  :name (str (get-in o [:metadata :name]))}))]
-    (when (and (seq refs) (every? some? refs)) (vec refs))))
-
-(defn- kubectl-refs
-  [args stdin]
-  (let [{:keys [positionals flags]} (parse-kubectl-args args)
-        namespace (or (get flags "-n") (get flags "--namespace"))
-        namespace (when (string? namespace) namespace)
-        filename (or (get flags "-f") (get flags "--filename"))
-        raw (get flags "--raw")]
-    (cond
-      (some selecting-flags (keys flags)) nil
-      (string? raw) (some-> (raw-path-ref raw) vector)
-      (= "-" filename) (when stdin (manifest-refs stdin namespace))
-      (some? filename) nil
-      :else (objects-of-verb positionals namespace))))
-
-(defn- namespace-flag
-  [flags]
-  (let [v (or (get flags "-n") (get flags "--namespace"))]
-    (when (string? v) v)))
-
-(defn- cnpg-refs
-  [[plugin verb & args]]
-  (let [{:keys [positionals flags]} (parse-kubectl-args args)
-        cluster (case verb
-                  ("promote" "restart" "reload" "destroy") (first positionals)
-                  ("hibernate" "fencing" "maintenance") (second positionals)
-                  nil)]
-    (when (and (= "cnpg" plugin) cluster (not (some selecting-flags (keys flags))))
-      [{:type "clusters.postgresql.cnpg.io" :namespace (namespace-flag flags) :name cluster}])))
-
-(defn- cmd-refs
-  [[program & args]]
-  (let [{:keys [positionals flags]} (parse-kubectl-args args)
-        namespace (namespace-flag flags)
-        [verb & more] positionals]
-    (when-not (some selecting-flags (keys flags))
-      (case program
-        "flux" (when (#{"reconcile" "suspend" "resume"} verb)
-                 (let [[type name] (if (= "source" (first more)) (rest more) more)]
-                   (when (and type name) [{:type type :namespace namespace :name name}])))
-        "helm" (when (and (#{"rollback" "uninstall" "upgrade" "install"} verb) (first more))
-                 [{:type "helm-release" :namespace namespace :name (first more)}])
-        "kubectl-cnpg" (cnpg-refs (cons "cnpg" args))
-        "cmctl" (when (and (= "renew" verb) (seq more))
-                  (mapv #(hash-map :type "certificates" :namespace namespace :name %) more))
-        nil))))
+  (objects/manifest-refs stdin namespace))
 
 (defn touched
   "Pure: {:refs [..]} the refs one effect touches, or {:unidentified
-   effect} when they cannot be told apart from its arguments (see the
-   namespace doc). touches, when given, is asked first."
-  ([effect] (touched effect nil))
-  ([[op & args :as effect] touches]
-   (if-let [given (when touches (touches effect))]
-     {:refs (vec given)}
-     (let [refs (case op
-                  :note []
-                  :kubectl (kubectl-refs (rest args) nil)
-                  :kubectl-stdin (let [[_ stdin & kargs] args] (kubectl-refs kargs stdin))
-                  :kubectl-plugin (cnpg-refs (rest args))
-                  :cmd (cmd-refs args)
-                  :ssh (when-let [host (:host (first args))] [{:type "host" :namespace nil :name (str host)}])
-                  (when-let [registered (:touches (effect/effect-type op))]
-                    (some-> (registered (vec args)) vec)))]
-       (if (some? refs) {:refs refs} {:unidentified effect})))))
+   effect} (see gumshoe.touched/touched). touches, when given, is asked
+   first."
+  ([effect] (objects/touched effect))
+  ([effect touches] (objects/touched effect touches)))
 
 ;; --- what the items list -------------------------------------------------------------
 
@@ -311,21 +118,16 @@
   (boolean (some #(names? % ref) items)))
 
 (defn describe-ref
-  "<type> <namespace>/<name>, or <type> <name> without a namespace."
-  [{:keys [type namespace name]}]
-  (if (str/blank? namespace) (str type " " name) (str type " " namespace "/" name)))
-
-(def ^:private declared-verbs
-  "The kubectl verbs whose objects a :touches declaration lists, each with
-   the verb of gumshoe.touches/verbs it lists them under."
-  {"patch" :patch "annotate" :patch "label" :patch "delete" :delete})
+  "<type> <namespace>/<name>, or <type> <name> without a namespace (see
+   gumshoe.touched/describe-ref)."
+  [ref]
+  (objects/describe-ref ref))
 
 (defn declared-verb
   "Pure: the verb of gumshoe.touches/verbs a :touches declaration lists the
-   objects of effect under, or nil for an effect it does not describe."
-  [[op & args]]
-  (when (= :kubectl op)
-    (get declared-verbs (first (:positionals (parse-kubectl-args (rest args)))))))
+   objects of effect under, or nil (see gumshoe.touched/declared-verb)."
+  [effect]
+  (objects/declared-verb effect))
 
 (defn undeclared
   "Pure: the objects plan patches or deletes that declaration, a :touches

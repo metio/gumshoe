@@ -671,7 +671,29 @@ mostly data:
   the same shape, `{:doc ..}` or `{:unread "why"}`, and fails the run with
   "could not read the <type> of the cluster - <why>" instead of printing an
   all-clear;
-- a change's `:items` (what the confirmation and `--dry-run` list) and its
+- a change's confirmation (what it and `--dry-run` list) starts with lines
+  derived from its plan (`gumshoe.touched/lines`): one line per object the
+  `:effect` touches, `<verb> <type> <namespace>/<name>` (`delete secrets
+  shop/a`, `helm rollback helm-release shop/web`), and an effect whose
+  objects cannot be told - a delete by `--selector`, an apply by `-f`, a
+  create by `generateName`, an effect type registered without `:touches`
+  or acting on no cluster object - as its own description line, so no
+  effect is left out. A change without `:items` confirms those lines (its
+  picks when the plan names nothing). A declared `:items` follows them,
+  and `:items-mode :replace` makes `:items` the whole list instead. Of the
+  three things an item can be, only one belongs in `:items` by default:
+  (a) a list of the objects the effect acts on (`<target>: delete
+  <type>/<name>`, a "no leftovers found" line) is what the derived lines
+  already say - leave it out, since a hand-written copy is the half that
+  can disagree with the plan; (b) a consequence no argument names (the
+  host stops serving until the chart is installed, the volumes survive and
+  the next step drops them, a value valid only for the role that existed
+  when it was written) is what `:items` is for, and extends the derived
+  lines; (c) a review of content the one effect line would collapse (every
+  resolved value of an instance with its dotted path, secret keys by name)
+  takes `:items-mode :replace`, and is then held to the plan with
+  `covers!` below;
+- a change's `:items` and its
   `:effect` (what runs) compute the plan from the one context the `:derive`
   phase read, and read nothing themselves. The engine runs both inside
   `gumshoe.offline/forbidding`: a kubectl, ssh or other command, or an HTTP
@@ -681,7 +703,9 @@ mostly data:
   `:values`, `:derive` or a `:subject`, and take the value from the
   context. Test that the items list every object the effect touches with
   `(gumshoe.plan/covers! spec {:target … :opts …})` inside a
-  `deftest`, with the commands answered as the cluster would: bind a
+  `deftest` (it compares what the confirmation lists, so it can fail only
+  for a change whose `:items-mode :replace`, or for an effect it cannot
+  tell), with the commands answered as the cluster would: bind a
   scripted runner around it with `(gumshoe.shell/with-runner
   (gumshoe.testing.commands/answering (fn [& argv] {:exit 0 :out …})) …)`,
   which answers every captured command (each kubectl and ssh read) from
