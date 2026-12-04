@@ -81,6 +81,24 @@
       (is (= derived (mutation/confirmation-items {:derived derived :picks picks}))))
     (testing "no :items and nothing derived: the picks"
       (is (= picks (mutation/confirmation-items {:derived [] :picks picks}))))
+    (testing "no :items: a pick the derived lines do not contain follows them"
+      (is (= ["patch deployments shop/web" "deployments shop/web example.com/cleanup"]
+             (mutation/confirmation-items {:derived ["patch deployments shop/web"]
+                                           :picks ["deployments shop/web example.com/cleanup"]})))
+      (is (= ["cnpg promote clusters.postgresql.cnpg.io db/pg" "db/pg 2"]
+             (mutation/confirmation-items {:derived ["cnpg promote clusters.postgresql.cnpg.io db/pg"] :picks ["db/pg 2"]})))
+      (is (= ["cordon nodes n1" "cordon nodes n2"]
+             (mutation/confirmation-items {:derived ["cordon nodes n1" "cordon nodes n2"] :picks ["n1" "n2"]}))
+          "picks the derived lines name are not repeated"))
+    (testing "a derived line the declared items repeat is listed once, where they put it"
+      (is (= ["exec pods shop/web-0" "shop" "delete secrets shop/a"]
+             (mutation/confirmation-items {:derived ["exec pods shop/web-0" "delete secrets shop/a"]
+                                           :declared ["shop" "delete secrets shop/a"]}))))
+    (testing ":replace keeps a repeat the declared items carry"
+      (is (= ["x" "x"] (mutation/confirmation-items {:derived ["x"] :declared ["x" "x"] :mode :replace}))))
+    (testing "declared :items never bring the picks back"
+      (is (= ["delete secrets shop/a" "x"]
+             (mutation/confirmation-items {:derived ["delete secrets shop/a"] :declared ["x"] :picks ["not named"]}))))
     (testing ":items extend: derived first, then the items"
       (is (= (conj derived "the volumes survive")
              (mutation/confirmation-items {:derived derived :declared ["the volumes survive"] :picks picks})))
@@ -188,7 +206,8 @@
                                  :destructive? false
                                  :perform (fn [_] true)})
   (is (= ["write /etc/x.conf"] (touched/effect-lines [::write-file "/etc/x.conf"])))
-  (is (= ["write /etc/x.conf"] (confirmed-items (assoc base :effect (fn [_] (effect/plan [::write-file "/etc/x.conf"])))))))
+  (is (= ["write /etc/x.conf" "shop"] (confirmed-items (assoc base :effect (fn [_] (effect/plan [::write-file "/etc/x.conf"])))))
+      "the description, then the pick it does not name"))
 
 (deftest a-plan-of-notes-only-confirms-the-pick
   (is (= ["shop"] (confirmed-items (assoc base :effect (fn [_] (effect/plan (effect/note "nothing to do"))))))))

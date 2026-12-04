@@ -522,11 +522,11 @@
                 {:keys [ok? touched failure]} (covered dsl objects)]
             (is ok? (pr-str failure))
             (is (= [{:type "configmaps" :namespace "shop" :name "a"}] touched))))
-        (testing "an effect touching an object the confirmation does not list"
+        (testing "an effect touching an object its own :describe does not name is listed by the engine"
           (let [dsl (assoc (write "/nonexistent") :effect [[:effect :dsl-effect-test/sneaky "shop" "elsewhere"]])
-                {:keys [ok? missing]} (covered dsl objects)]
-            (is (false? ok?))
-            (is (= [{:type "configmaps" :namespace "shop" :name "elsewhere"}] missing))))
+                {:keys [ok? missing items]} (covered dsl objects)]
+            (is ok? (pr-str missing))
+            (is (some #(str/includes? % "configmaps shop/elsewhere") items) (pr-str items))))
         (testing "a type registered without :touches cannot be compared, and fails"
           (let [dsl (assoc (write "/nonexistent") :effect [[:effect :dsl-effect-test/untouched "x"]])
                 {:keys [ok? unidentified]} (covered dsl objects)]
@@ -688,7 +688,7 @@
   (let [objects (cluster (object "pods" "shop" "moodle-web-0"))
         {:keys [result confirmations checks commands printed]} (run-change maintenance objects)]
     (is (true? result) printed)
-    (is (= [{:items ["shop" "kubectl --namespace=shop exec moodle-web-0 --container=webworker -- php /var/www/html/admin/cli/maintenance.php --enable"]
+    (is (= [{:items ["exec pods shop/moodle-web-0" "shop" "kubectl --namespace=shop exec moodle-web-0 --container=webworker -- php /var/www/html/admin/cli/maintenance.php --enable"]
              :destructive? false}]
            confirmations))
     (is (empty? checks) "no post-check, as the opt-out says")

@@ -352,7 +352,10 @@
         "the stamped Secret and the absent Deployment are not written")
     (is (every? #(= :stamped (own/ownership release release-ns (stored state %))) [settings data tls reader]))
     (is (= "kustomize" (:managed-by (own/stamp-of bare-object))) "the fixture had another manager")
-    (is (= ["stamp configmaps wiki/settings as owned by Helm release wiki/wiki (replacing managed-by=kustomize)"
+    (is (= ["patch configmaps wiki/settings"
+            "patch persistentvolumeclaims wiki/data"
+            "patch clusterroles wiki-reader"
+            "stamp configmaps wiki/settings as owned by Helm release wiki/wiki (replacing managed-by=kustomize)"
             "stamp persistentvolumeclaims wiki/data as owned by Helm release wiki/wiki"
             "secrets wiki/tls carries the stamp of wiki/wiki already"
             "deployments wiki/old does not exist - helm install creates it"
@@ -457,7 +460,7 @@
 
 (deftest negative-control-items-that-leave-out-an-object-fail-the-plan-check
   (with-cluster (estate)
-    #(let [spec (assoc steps/stamp-named :items (fn [ctx] (butlast ((:items steps/stamp-named) ctx))))
+    #(let [spec (assoc steps/stamp-named :items (fn [ctx] (butlast ((:items steps/stamp-named) ctx))) :items-mode :replace)
            {:keys [ok? missing]} (plan/check spec {:target "wiki" :opts stamp-opts})]
        (is (false? ok?))
        (is (= [{:type "clusterroles" :namespace nil :name "wiki-reader"}] missing)))))

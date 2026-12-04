@@ -55,7 +55,7 @@
   (let [[result config announced] (captured (mutation/run! (spec) {:osd "osd.3" :user "admin"} nil))]
     (is (true? result))
     (testing "the confirmation names what connect named"
-      (is (= {:action "bring an OSD back in" :target "mgr-1" :items ["osd.3"] :destructive? nil}
+      (is (= {:action "bring an OSD back in" :target "mgr-1" :items ["ssh host mgr-1" "osd.3"] :destructive? nil}
              (:confirmation config))))
     (testing "the callbacks receive connect's context"
       (is (= [[:ssh {:host "mgr-1" :user "admin"} "ceph" "osd" "in" "osd.3"]] (:effect config)))

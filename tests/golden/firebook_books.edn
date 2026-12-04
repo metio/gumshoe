@@ -7,7 +7,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -32,7 +32,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -64,6 +64,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will put out the fire: remove the drill's fdb entry on 'hv1 lo.4208':"
+    "  - ssh host hv1"
     "  - 02:00:cb:00:71:01"
     "  would run: ssh hv1 -- sudo sh -c out=$(bridge fdb show dev lo.4208) || exit 1; printf '%s\\n' \"$out\" | grep -qiF 02:00:cb:00:71:01 || exit 0; exec bridge fdb del 02:00:cb:00:71:01 dev lo.4208"]},
   :extinguish-fdb-empty
@@ -71,7 +72,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -104,7 +105,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -125,7 +126,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -158,7 +159,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -179,7 +180,7 @@
    :confirmations
    [{:action "put out the fire: remove the drill's fdb entry",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -201,7 +202,7 @@
    [{:action
      "start a fire drill: a static fdb entry that outranks EVPN",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01 -> 192.0.2.1"],
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
@@ -228,7 +229,7 @@
    [{:action
      "start a fire drill: a static fdb entry that outranks EVPN",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01 -> 192.0.2.1"],
      :destructive? false}],
    :announcements [],
    :calls [],
@@ -252,6 +253,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will start a fire drill: a static fdb entry that outranks EVPN on 'hv1 lo.4208':"
+    "  - ssh host hv1"
     "  - 02:00:cb:00:71:01 -> 192.0.2.1"
     "  would run: ssh hv1 -- sudo bridge fdb replace 02:00:cb:00:71:01 dev lo.4208 dst 192.0.2.1 self static"]},
   :ignite-pin-fails
@@ -260,7 +262,7 @@
    [{:action
      "start a fire drill: a static fdb entry that outranks EVPN",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01 -> 192.0.2.1"],
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
@@ -294,7 +296,7 @@
    [{:action
      "start a fire drill: a static fdb entry that outranks EVPN",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01 -> 192.0.2.1"],
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
@@ -316,7 +318,7 @@
    [{:action
      "start a fire drill: a static fdb entry that outranks EVPN",
      :target "hv1 lo.4208",
-     :items ["02:00:cb:00:71:01 -> 192.0.2.1"],
+     :items ["ssh host hv1" "02:00:cb:00:71:01 -> 192.0.2.1"],
      :destructive? false}],
    :announcements [["hv1" "Fire drill started: stale fdb entry"]],
    :calls
@@ -373,7 +375,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -402,7 +406,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -434,6 +440,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will put out the fire: delete the fire-drill namespace on 'cluster':"
+    "  - delete namespace fire-drill"
     "  - namespace fire-drill and everything in it"
     "  would run: kubectl delete namespace fire-drill --ignore-not-found --interactive=false --wait=false"]},
   :extinguish-foreign-namespace
@@ -456,7 +463,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -505,7 +514,10 @@
    :confirmations
    [{:action "start a fire drill: a crash-looping deployment",
      :target "cluster",
-     :items ["fire-drill/crash-loop"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/crash-loop"
+      "fire-drill/crash-loop"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: crash-loop"]],
    :calls
@@ -534,7 +546,10 @@
    :confirmations
    [{:action "start a fire drill: a crash-looping deployment",
      :target "cluster",
-     :items ["fire-drill/crash-loop"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/crash-loop"
+      "fire-drill/crash-loop"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: crash-loop"]],
    :calls
@@ -557,7 +572,10 @@
    :confirmations
    [{:action "start a fire drill: a crash-looping deployment",
      :target "cluster",
-     :items ["fire-drill/crash-loop"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/crash-loop"
+      "fire-drill/crash-loop"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -584,6 +602,8 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will start a fire drill: a crash-looping deployment on 'cluster':"
+    "  - apply Namespace fire-drill"
+    "  - apply Deployment fire-drill/crash-loop"
     "  - fire-drill/crash-loop"
     "  would run: kubectl apply --filename - (with stdin)"]},
   :ignite-foreign-namespace
@@ -616,7 +636,10 @@
    :confirmations
    [{:action "start a fire drill: a crash-looping deployment",
      :target "cluster",
-     :items ["fire-drill/crash-loop"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/crash-loop"
+      "fire-drill/crash-loop"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: crash-loop"]],
    :calls
@@ -663,7 +686,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -692,7 +717,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -724,6 +751,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will put out the fire: delete the fire-drill namespace on 'cluster':"
+    "  - delete namespace fire-drill"
     "  - namespace fire-drill and everything in it"
     "  would run: kubectl delete namespace fire-drill --ignore-not-found --interactive=false --wait=false"]},
   :extinguish-foreign-namespace
@@ -746,7 +774,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -796,7 +826,10 @@
    [{:action
      "start a fire drill: a deployment with an unpullable image",
      :target "cluster",
-     :items ["fire-drill/image-pull"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/image-pull"
+      "fire-drill/image-pull"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: image-pull"]],
    :calls
@@ -826,7 +859,10 @@
    [{:action
      "start a fire drill: a deployment with an unpullable image",
      :target "cluster",
-     :items ["fire-drill/image-pull"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/image-pull"
+      "fire-drill/image-pull"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: image-pull"]],
    :calls
@@ -850,7 +886,10 @@
    [{:action
      "start a fire drill: a deployment with an unpullable image",
      :target "cluster",
-     :items ["fire-drill/image-pull"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/image-pull"
+      "fire-drill/image-pull"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -877,6 +916,8 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will start a fire drill: a deployment with an unpullable image on 'cluster':"
+    "  - apply Namespace fire-drill"
+    "  - apply Deployment fire-drill/image-pull"
     "  - fire-drill/image-pull"
     "  would run: kubectl apply --filename - (with stdin)"]},
   :ignite-foreign-namespace
@@ -910,7 +951,10 @@
    [{:action
      "start a fire drill: a deployment with an unpullable image",
      :target "cluster",
-     :items ["fire-drill/image-pull"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply Deployment fire-drill/image-pull"
+      "fire-drill/image-pull"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: image-pull"]],
    :calls
@@ -957,7 +1001,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -989,7 +1035,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -1021,6 +1069,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will put out the fire: delete the fire-drill namespace on 'cluster':"
+    "  - delete namespace fire-drill"
     "  - namespace fire-drill and everything in it"
     "  would run: kubectl delete namespace fire-drill --ignore-not-found --interactive=false --wait=false"]},
   :extinguish-foreign-namespace
@@ -1043,7 +1092,9 @@
    :confirmations
    [{:action "put out the fire: delete the fire-drill namespace",
      :target "cluster",
-     :items ["namespace fire-drill and everything in it"],
+     :items
+     ["delete namespace fire-drill"
+      "namespace fire-drill and everything in it"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -1096,7 +1147,10 @@
    [{:action
      "start a fire drill: a PersistentVolumeClaim that can never bind",
      :target "cluster",
-     :items ["fire-drill/pending-pvc"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply PersistentVolumeClaim fire-drill/pending-pvc"
+      "fire-drill/pending-pvc"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: pending-pvc"]],
    :calls
@@ -1129,7 +1183,10 @@
    [{:action
      "start a fire drill: a PersistentVolumeClaim that can never bind",
      :target "cluster",
-     :items ["fire-drill/pending-pvc"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply PersistentVolumeClaim fire-drill/pending-pvc"
+      "fire-drill/pending-pvc"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: pending-pvc"]],
    :calls
@@ -1153,7 +1210,10 @@
    [{:action
      "start a fire drill: a PersistentVolumeClaim that can never bind",
      :target "cluster",
-     :items ["fire-drill/pending-pvc"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply PersistentVolumeClaim fire-drill/pending-pvc"
+      "fire-drill/pending-pvc"],
      :destructive? false}],
    :announcements [],
    :calls
@@ -1180,6 +1240,8 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will start a fire drill: a PersistentVolumeClaim that can never bind on 'cluster':"
+    "  - apply Namespace fire-drill"
+    "  - apply PersistentVolumeClaim fire-drill/pending-pvc"
     "  - fire-drill/pending-pvc"
     "  would run: kubectl apply --filename - (with stdin)"]},
   :ignite-foreign-namespace
@@ -1214,7 +1276,10 @@
    [{:action
      "start a fire drill: a PersistentVolumeClaim that can never bind",
      :target "cluster",
-     :items ["fire-drill/pending-pvc"],
+     :items
+     ["apply Namespace fire-drill"
+      "apply PersistentVolumeClaim fire-drill/pending-pvc"
+      "fire-drill/pending-pvc"],
      :destructive? false}],
    :announcements [["cluster" "Fire drill started: pending-pvc"]],
    :calls

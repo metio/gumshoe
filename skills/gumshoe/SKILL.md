@@ -678,9 +678,11 @@ mostly data:
   objects cannot be told - a delete by `--selector`, an apply by `-f`, a
   create by `generateName`, an effect type registered without `:touches`
   or acting on no cluster object - as its own description line, so no
-  effect is left out. A change without `:items` confirms those lines (its
-  picks when the plan names nothing). A declared `:items` follows them,
-  and `:items-mode :replace` makes `:items` the whole list instead. Of the
+  effect is left out. A change without `:items` confirms those lines and
+  each pick they do not already contain (its picks alone when the plan
+  names nothing). A declared `:items` follows them, and a derived line
+  it repeats word for word is listed once, where `:items` puts it;
+  `:items-mode :replace` makes `:items` the whole list instead. Of the
   three things an item can be, only one belongs in `:items` by default:
   (a) a list of the objects the effect acts on (`<target>: delete
   <type>/<name>`, a "no leftovers found" line) is what the derived lines

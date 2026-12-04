@@ -73,7 +73,10 @@
                  (clear/refusal (clear/judge-fabric fabric target) planned)))
   :confirm {:action "delete the fdb rows naming a VTEP no BGP path advertises - frames for those MACs stop going to the dead VTEP"
             :destructive? true}
+  ;; one line per host and VTEP with the MACs it clears: a review of the
+  ;; rows that the ssh command of each row would bury
   :items (fn [{:keys [planned]}] (clear/items planned))
+  :items-mode :replace
   :announce (fn [{:keys [target planned]}]
               (format "Clear %d fdb rows naming the orphaned VTEP %s on %s"
                       (reduce + (map (comp count clear/deletes) (:orphaned planned)))

@@ -399,7 +399,8 @@
     (is (= (assoc-in adopted [:spec :listeners 0 :name] "https")
            (-> (stored state) (assoc-in [:metadata :generation] 1) (assoc-in [:metadata :resourceVersion] "1")))
         "the hostname, TLS and the issuer annotations are untouched")
-    (is (= ["rename listener \"https-0\" of ListenerSet shop/web to \"https\", which HTTPRoute shop/web, GRPCRoute blog/api attach to"
+    (is (= ["patch listenersets.gateway.networking.k8s.io shop/web"
+            "rename listener \"https-0\" of ListenerSet shop/web to \"https\", which HTTPRoute shop/web, GRPCRoute blog/api attach to"
             "patch only the listener names of ListenerSet shop/web: hostnames, TLS and annotations stay as they are"]
            (get-in config [:confirmation :items])))
     (is (= ["every route attaching to ListenerSet shop/web is Accepted on it"]
@@ -697,7 +698,7 @@
 
 (deftest negative-control-items-that-leave-out-the-listener-set-fail-the-plan-check
   (with-cluster (cluster adopted (shop-route "https"))
-    #(let [spec (assoc steps/rename-picked :items (constantly ["rename some listeners"]))
+    #(let [spec (assoc steps/rename-picked :items (constantly ["rename some listeners"]) :items-mode :replace)
            {:keys [ok? missing]} (plan/check spec {:target pick})]
        (is (false? ok?))
        (is (= [ref] missing)))))

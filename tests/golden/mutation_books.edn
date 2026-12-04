@@ -6,7 +6,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -32,7 +32,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will renew certificates - new certificates are requested from the issuer on 'cluster':"
-    "  - shop/web-tls"
+    "  - cmctl renew certificates shop/web-tls"
     "  would run: cmctl renew web-tls --context=ctx --namespace=shop"],
    :banner "DONE - nothing was changed",
    :recovery []},
@@ -64,7 +64,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -88,7 +88,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -111,7 +111,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -135,7 +135,7 @@
    :out "▸ Certificate: shop/web-tls",
    :action
    "renew certificates - new certificates are requested from the issuer",
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :plan
    [[:cmd
      "cmctl"
@@ -147,7 +147,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -170,7 +170,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -193,7 +193,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -246,7 +246,7 @@
   {:action
    "renew certificates - new certificates are requested from the issuer",
    :destructive? false,
-   :items ["shop/web-tls"],
+   :items ["cmctl renew certificates shop/web-tls"],
    :step
    "renew certificates - new certificates are requested from the issuer",
    :plan
@@ -287,7 +287,8 @@
   {:action "resume a CronJob",
    :destructive? false,
    :items
-   ["resume CronJob batch/nightly on its schedule 0 3 * * *"
+   ["patch cronjob batch/nightly"
+    "resume CronJob batch/nightly on its schedule 0 3 * * *"
     "without startingDeadlineSeconds, a run missed while it was suspended starts at once"],
    :step "resume a CronJob",
    :plan
@@ -313,7 +314,8 @@
   {:action "resume a CronJob",
    :destructive? false,
    :items
-   ["resume CronJob batch/nightly on its schedule 0 3 * * *"
+   ["patch cronjob batch/nightly"
+    "resume CronJob batch/nightly on its schedule 0 3 * * *"
     "without startingDeadlineSeconds, a run missed while it was suspended starts at once"],
    :step "resume a CronJob",
    :plan
@@ -381,7 +383,8 @@
   {:action "resume a CronJob",
    :destructive? false,
    :items
-   ["resume CronJob batch/nightly on its schedule 0 3 * * *"
+   ["patch cronjob batch/nightly"
+    "resume CronJob batch/nightly on its schedule 0 3 * * *"
     "without startingDeadlineSeconds, a run missed while it was suspended starts at once"],
    :step "resume a CronJob",
    :plan
@@ -408,7 +411,8 @@
   {:action "start a Job from a CronJob outside its schedule",
    :destructive? false,
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :step "start a Job from a CronJob outside its schedule",
    :plan
    [[:kubectl
@@ -433,6 +437,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will start a Job from a CronJob outside its schedule on 'cluster':"
+    "  - create job batch/nightly-abcde"
     "  - create Job batch/nightly-abcde from CronJob batch/nightly"
     "  would run: kubectl --namespace=batch create job nightly-abcde --from cronjob/nightly"],
    :banner "DONE - nothing was changed",
@@ -455,7 +460,8 @@
   {:action "start a Job from a CronJob outside its schedule",
    :destructive? false,
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :step "start a Job from a CronJob outside its schedule",
    :plan
    [[:kubectl
@@ -478,7 +484,8 @@
    :out "▸ CronJob: batch/nightly",
    :action "start a Job from a CronJob outside its schedule",
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :plan
    [[:kubectl
      "ctx"
@@ -492,7 +499,8 @@
   {:action "start a Job from a CronJob outside its schedule",
    :destructive? false,
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :step "start a Job from a CronJob outside its schedule",
    :plan
    [[:kubectl
@@ -514,7 +522,8 @@
   {:action "start a Job from a CronJob outside its schedule",
    :destructive? false,
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :step "start a Job from a CronJob outside its schedule",
    :plan
    [[:kubectl
@@ -577,7 +586,8 @@
   {:action "start a Job from a CronJob outside its schedule",
    :destructive? false,
    :items
-   ["create Job batch/nightly-abcde from CronJob batch/nightly"],
+   ["create job batch/nightly-abcde"
+    "create Job batch/nightly-abcde from CronJob batch/nightly"],
    :step "start a Job from a CronJob outside its schedule",
    :plan
    [[:kubectl
@@ -633,7 +643,8 @@
   {:action "suspend a CronJob",
    :destructive? false,
    :items
-   ["suspend CronJob batch/nightly - no new Job starts until it is resumed"],
+   ["patch cronjob batch/nightly"
+    "suspend CronJob batch/nightly - no new Job starts until it is resumed"],
    :step "suspend a CronJob",
    :plan
    [[:kubectl
@@ -658,7 +669,8 @@
   {:action "suspend a CronJob",
    :destructive? false,
    :items
-   ["suspend CronJob batch/nightly - no new Job starts until it is resumed"],
+   ["patch cronjob batch/nightly"
+    "suspend CronJob batch/nightly - no new Job starts until it is resumed"],
    :step "suspend a CronJob",
    :plan
    [[:kubectl
@@ -725,7 +737,8 @@
   {:action "suspend a CronJob",
    :destructive? false,
    :items
-   ["suspend CronJob batch/nightly - no new Job starts until it is resumed"],
+   ["patch cronjob batch/nightly"
+    "suspend CronJob batch/nightly - no new Job starts until it is resumed"],
    :step "suspend a CronJob",
    :plan
    [[:kubectl
@@ -755,7 +768,9 @@
   {:action
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :destructive? true,
-   :items ["deployments shop/web example.com/cleanup"],
+   :items
+   ["patch deployments shop/web"
+    "deployments shop/web example.com/cleanup"],
    :step
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :plan
@@ -783,7 +798,9 @@
   {:action
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :destructive? true,
-   :items ["deployments shop/web example.com/cleanup"],
+   :items
+   ["patch deployments shop/web"
+    "deployments shop/web example.com/cleanup"],
    :step
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :plan
@@ -869,7 +886,9 @@
   {:action
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :destructive? true,
-   :items ["deployments shop/web example.com/cleanup"],
+   :items
+   ["patch deployments shop/web"
+    "deployments shop/web example.com/cleanup"],
    :step
    "remove a finalizer - the cleanup its controller would do (deleting cloud resources, backups, DNS records) is skipped for good; do this only when that controller is gone",
    :plan
@@ -901,7 +920,8 @@
   {:action "roll a Helm release back",
    :destructive? true,
    :items
-   ["roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
+   ["helm rollback helm-release shop/web"
+    "roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
     "helm records the rollback as revision 3; its status says the manifests were applied, not that the pods are ready"
     "the release's source (Git, a pipeline) still holds the newer chart or values and will upgrade it again"
     "helm writes every object of the release as the operator running it: a right missing for one of them fails the rollback part-way"],
@@ -928,7 +948,8 @@
   {:action "roll a Helm release back",
    :destructive? true,
    :items
-   ["roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
+   ["helm rollback helm-release shop/web"
+    "roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
     "helm records the rollback as revision 3; its status says the manifests were applied, not that the pods are ready"
     "the release's source (Git, a pipeline) still holds the newer chart or values and will upgrade it again"
     "helm writes every object of the release as the operator running it: a right missing for one of them fails the rollback part-way"],
@@ -985,7 +1006,8 @@
   {:action "roll a Helm release back",
    :destructive? true,
    :items
-   ["roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
+   ["helm rollback helm-release shop/web"
+    "roll Helm release shop/web back from revision 2 (deployed) to revision 1 (superseded)"
     "helm records the rollback as revision 3; its status says the manifests were applied, not that the pods are ready"
     "the release's source (Git, a pipeline) still holds the newer chart or values and will upgrade it again"
     "helm writes every object of the release as the operator running it: a right missing for one of them fails the rollback part-way"],
@@ -1017,6 +1039,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will force-remove the namespace - objects still in it are NOT deleted: they stay in etcd without cleanup, and a namespace created later under this name exposes them again on 'cluster':"
+    "  - replace namespaces stuck"
     "  - stuck"
     "  - the namespace reports no deletion conditions"
     "  - no object is left in it"
@@ -1058,7 +1081,8 @@
    "force-remove the namespace - objects still in it are NOT deleted: they stay in etcd without cleanup, and a namespace created later under this name exposes them again",
    :destructive? true,
    :items
-   ["stuck"
+   ["replace namespaces stuck"
+    "stuck"
     "the namespace reports no deletion conditions"
     "no object is left in it"],
    :step
@@ -1085,7 +1109,8 @@
    :action
    "force-remove the namespace - objects still in it are NOT deleted: they stay in etcd without cleanup, and a namespace created later under this name exposes them again",
    :items
-   ["stuck"
+   ["replace namespaces stuck"
+    "stuck"
     "the namespace reports no deletion conditions"
     "no object is left in it"],
    :plan
@@ -1104,7 +1129,8 @@
    "force-remove the namespace - objects still in it are NOT deleted: they stay in etcd without cleanup, and a namespace created later under this name exposes them again",
    :destructive? true,
    :items
-   ["stuck"
+   ["replace namespaces stuck"
+    "stuck"
     "the namespace reports no deletion conditions"
     "no object is left in it"],
    :step
@@ -1167,7 +1193,8 @@
    "force-remove the namespace - objects still in it are NOT deleted: they stay in etcd without cleanup, and a namespace created later under this name exposes them again",
    :destructive? true,
    :items
-   ["stuck"
+   ["replace namespaces stuck"
+    "stuck"
     "the namespace reports no deletion conditions"
     "no object is left in it"],
    :step
@@ -1205,7 +1232,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will cordon (mark unschedulable) a node on 'cluster':"
-    "  - n1"
+    "  - cordon nodes n1"
     "  would run: kubectl cordon n1"],
    :banner "DONE - nothing was changed",
    :recovery []},
@@ -1233,7 +1260,7 @@
   :permitted
   {:action "cordon (mark unschedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :step "cordon (mark unschedulable) a node",
    :plan [[:kubectl "ctx" "cordon" "n1"]],
    :precondition {:result true, :out ""},
@@ -1247,7 +1274,7 @@
   {:result true,
    :out "▸ Node: n1",
    :action "cordon (mark unschedulable) a node",
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :plan [[:kubectl "ctx" "cordon" "n1"]]},
   :refused
   {:stopped
@@ -1255,7 +1282,7 @@
   :spec-changed
   {:action "cordon (mark unschedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :step "cordon (mark unschedulable) a node",
    :plan [[:kubectl "ctx" "cordon" "n1"]],
    :precondition
@@ -1271,7 +1298,7 @@
   :status-updated
   {:action "cordon (mark unschedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :step "cordon (mark unschedulable) a node",
    :plan [[:kubectl "ctx" "cordon" "n1"]],
    :precondition {:result true, :out ""},
@@ -1318,7 +1345,7 @@
   :tainted
   {:action "cordon (mark unschedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :step "cordon (mark unschedulable) a node",
    :plan [[:kubectl "ctx" "cordon" "n1"]],
    :precondition
@@ -1333,7 +1360,7 @@
   :unanswered
   {:action "cordon (mark unschedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["cordon nodes n1"],
    :step "cordon (mark unschedulable) a node",
    :plan [[:kubectl "ctx" "cordon" "n1"]],
    :precondition
@@ -1366,7 +1393,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will drain a node - every pod on it is evicted and emptyDir data is deleted on 'cluster':"
-    "  - n1"
+    "  - drain nodes n1"
     "  would run: kubectl drain n1 --ignore-daemonsets --delete-emptydir-data --grace-period=-1 --timeout=300s"],
    :banner "DONE - nothing was changed",
    :recovery []},
@@ -1404,7 +1431,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1432,7 +1459,7 @@
    :out "▸ Node: n1",
    :action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :plan
    [[:kubectl
      "ctx"
@@ -1446,7 +1473,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1473,7 +1500,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1503,7 +1530,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1576,7 +1603,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1605,7 +1632,7 @@
   {:action
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :destructive? true,
-   :items ["n1"],
+   :items ["drain nodes n1"],
    :step
    "drain a node - every pod on it is evicted and emptyDir data is deleted",
    :plan
@@ -1647,7 +1674,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable on 'cluster':"
-    "  - cp-1"
+    "  - ssh host cp-1"
     "  would run: ssh cp-1 -- sudo crictl stop abc123"
     "  ✅ can connect to cp-1"
     "  ✅ can use sudo on cp-1"
@@ -1709,7 +1736,7 @@
   {:action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :destructive? true,
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :step
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :plan
@@ -1735,7 +1762,7 @@
    :out "▸ Control-plane node: cp-1",
    :action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :plan
    [[:ssh
      {:host "cp-1", :user nil, :needs-sudo? true}
@@ -1750,7 +1777,7 @@
   {:action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :destructive? true,
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :step
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :plan
@@ -1775,7 +1802,7 @@
   {:action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :destructive? true,
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :step
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :plan
@@ -1839,7 +1866,7 @@
   {:action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :destructive? true,
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :step
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :plan
@@ -1864,7 +1891,7 @@
   {:action
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :destructive? true,
-   :items ["cp-1"],
+   :items ["ssh host cp-1"],
    :step
    "restart kube-apiserver on a control-plane node - the API on this node is briefly unavailable",
    :plan
@@ -1922,7 +1949,7 @@
   :permitted
   {:action "uncordon (mark schedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["uncordon nodes n1"],
    :step "uncordon (mark schedulable) a node",
    :plan [[:kubectl "ctx" "uncordon" "n1"]],
    :precondition {:result true, :out ""},
@@ -1936,7 +1963,7 @@
   {:result true,
    :out "▸ Node: n2",
    :action "uncordon (mark schedulable) a node",
-   :items ["n2"],
+   :items ["uncordon nodes n2"],
    :plan [[:kubectl "ctx" "uncordon" "n2"]]},
   :refused
   {:stopped
@@ -1944,7 +1971,7 @@
   :spec-changed
   {:action "uncordon (mark schedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["uncordon nodes n1"],
    :step "uncordon (mark schedulable) a node",
    :plan [[:kubectl "ctx" "uncordon" "n1"]],
    :precondition
@@ -1960,7 +1987,7 @@
   :status-updated
   {:action "uncordon (mark schedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["uncordon nodes n1"],
    :step "uncordon (mark schedulable) a node",
    :plan [[:kubectl "ctx" "uncordon" "n1"]],
    :precondition {:result true, :out ""},
@@ -2003,7 +2030,7 @@
   :tainted
   {:action "uncordon (mark schedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["uncordon nodes n1"],
    :step "uncordon (mark schedulable) a node",
    :plan [[:kubectl "ctx" "uncordon" "n1"]],
    :precondition
@@ -2018,7 +2045,7 @@
   :unanswered
   {:action "uncordon (mark schedulable) a node",
    :destructive? false,
-   :items ["n1"],
+   :items ["uncordon nodes n1"],
    :step "uncordon (mark schedulable) a node",
    :plan [[:kubectl "ctx" "uncordon" "n1"]],
    :precondition
@@ -2206,7 +2233,7 @@
   :permitted
   {:action "delete ACME orders so cert-manager recreates them",
    :destructive? true,
-   :items ["shop/web-1"],
+   :items ["delete orders.acme.cert-manager.io shop/web-1"],
    :step "delete ACME orders so cert-manager recreates them",
    :plan
    [[:kubectl
@@ -2229,7 +2256,7 @@
   {:result true,
    :out "▸ Order: shop/web-1",
    :action "delete ACME orders so cert-manager recreates them",
-   :items ["shop/web-1"],
+   :items ["delete orders.acme.cert-manager.io shop/web-1"],
    :plan
    [[:kubectl
      "ctx"
@@ -2246,7 +2273,7 @@
   :spec-changed
   {:action "delete ACME orders so cert-manager recreates them",
    :destructive? true,
-   :items ["shop/web-1"],
+   :items ["delete orders.acme.cert-manager.io shop/web-1"],
    :step "delete ACME orders so cert-manager recreates them",
    :plan
    [[:kubectl
@@ -2303,7 +2330,7 @@
   :unanswered
   {:action "delete ACME orders so cert-manager recreates them",
    :destructive? true,
-   :items ["shop/web-1"],
+   :items ["delete orders.acme.cert-manager.io shop/web-1"],
    :step "delete ACME orders so cert-manager recreates them",
    :plan
    [[:kubectl
@@ -2343,6 +2370,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage on 'cluster':"
+    "  - delete persistentvolume pv-1"
     "  - pv-1 (Delete reclaim policy)"
     "  would run: kubectl delete persistentvolume pv-1 --ignore-not-found --interactive=false --wait=false"],
    :banner "DONE - nothing was changed",
@@ -2375,7 +2403,8 @@
   {:action
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :destructive? true,
-   :items ["pv-1 (Delete reclaim policy)"],
+   :items
+   ["delete persistentvolume pv-1" "pv-1 (Delete reclaim policy)"],
    :step
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :plan
@@ -2399,7 +2428,8 @@
    :out "▸ PersistentVolume: pv-1",
    :action
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
-   :items ["pv-1 (Delete reclaim policy)"],
+   :items
+   ["delete persistentvolume pv-1" "pv-1 (Delete reclaim policy)"],
    :plan
    [[:kubectl
      "ctx"
@@ -2415,7 +2445,8 @@
   {:action
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :destructive? true,
-   :items ["pv-1 (Delete reclaim policy)"],
+   :items
+   ["delete persistentvolume pv-1" "pv-1 (Delete reclaim policy)"],
    :step
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :plan
@@ -2473,7 +2504,8 @@
   {:action
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :destructive? true,
-   :items ["pv-1 (Delete reclaim policy)"],
+   :items
+   ["delete persistentvolume pv-1" "pv-1 (Delete reclaim policy)"],
    :step
    "delete Released PersistentVolumes - a 'Delete' reclaim policy also removes the backing storage",
    :plan
@@ -2538,7 +2570,8 @@
    "delete a PersistentVolumeClaim - the data on the volume is lost",
    :destructive? true,
    :items
-   ["delete shop/data"
+   ["delete persistentvolumeclaim shop/data"
+    "delete shop/data"
     "the claim is bound to no volume, so no data is deleted with it"],
    :step
    "delete a PersistentVolumeClaim - the data on the volume is lost",
@@ -2565,7 +2598,8 @@
    :action
    "delete a PersistentVolumeClaim - the data on the volume is lost",
    :items
-   ["delete shop/data"
+   ["delete persistentvolumeclaim shop/data"
+    "delete shop/data"
     "the claim is bound to no volume, so no data is deleted with it"],
    :plan
    [[:kubectl
@@ -2585,7 +2619,8 @@
    "delete a PersistentVolumeClaim - the data on the volume is lost",
    :destructive? true,
    :items
-   ["delete shop/data"
+   ["delete persistentvolumeclaim shop/data"
+    "delete shop/data"
     "the claim is bound to no volume, so no data is deleted with it"],
    :step
    "delete a PersistentVolumeClaim - the data on the volume is lost",
@@ -2665,7 +2700,8 @@
    "delete a PersistentVolumeClaim - the data on the volume is lost",
    :destructive? true,
    :items
-   ["delete shop/data"
+   ["delete persistentvolumeclaim shop/data"
+    "delete shop/data"
     "the claim is bound to no volume, so no data is deleted with it"],
    :step
    "delete a PersistentVolumeClaim - the data on the volume is lost",
@@ -2709,7 +2745,8 @@
   {:action "pause a Deployment's rollouts",
    :destructive? false,
    :items
-   ["pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
+   ["rollout pause deployment shop/web"
+    "pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
     "HorizontalPodAutoscaler web-hpa keeps scaling it - pausing stops rollouts, not scaling"
     "rollout restart and rollback refuse a paused Deployment"],
    :step "pause a Deployment's rollouts",
@@ -2734,7 +2771,8 @@
   {:action "pause a Deployment's rollouts",
    :destructive? false,
    :items
-   ["pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
+   ["rollout pause deployment shop/web"
+    "pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
     "HorizontalPodAutoscaler web-hpa keeps scaling it - pausing stops rollouts, not scaling"
     "rollout restart and rollback refuse a paused Deployment"],
    :step "pause a Deployment's rollouts",
@@ -2794,7 +2832,8 @@
   {:action "pause a Deployment's rollouts",
    :destructive? false,
    :items
-   ["pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
+   ["rollout pause deployment shop/web"
+    "pause Deployment shop/web - changes to its pod template are kept but not rolled out until it is resumed"
     "HorizontalPodAutoscaler web-hpa keeps scaling it - pausing stops rollouts, not scaling"
     "rollout restart and rollback refuse a paused Deployment"],
    :step "pause a Deployment's rollouts",
@@ -2823,7 +2862,8 @@
   {:action
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :destructive? false,
-   :items ["Deployment shop/web"],
+   :items
+   ["rollout restart deployment shop/web" "Deployment shop/web"],
    :step
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :plan
@@ -2847,7 +2887,8 @@
   {:action
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :destructive? false,
-   :items ["Deployment shop/web"],
+   :items
+   ["rollout restart deployment shop/web" "Deployment shop/web"],
    :step
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :plan
@@ -2904,7 +2945,8 @@
   {:action
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :destructive? false,
-   :items ["Deployment shop/web"],
+   :items
+   ["rollout restart deployment shop/web" "Deployment shop/web"],
    :step
    "restart every pod of the workload, one batch at a time as its update strategy allows - a workload with a single replica is unavailable while its pod restarts",
    :plan
@@ -2934,7 +2976,8 @@
    "resume a Deployment and roll out the changes made while it was paused",
    :destructive? false,
    :items
-   ["resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
+   ["rollout resume deployment shop/web"
+    "resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
    :step
    "resume a Deployment and roll out the changes made while it was paused",
    :plan
@@ -2959,7 +3002,8 @@
    "resume a Deployment and roll out the changes made while it was paused",
    :destructive? false,
    :items
-   ["resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
+   ["rollout resume deployment shop/web"
+    "resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
    :step
    "resume a Deployment and roll out the changes made while it was paused",
    :plan
@@ -3021,7 +3065,8 @@
    "resume a Deployment and roll out the changes made while it was paused",
    :destructive? false,
    :items
-   ["resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
+   ["rollout resume deployment shop/web"
+    "resume Deployment shop/web - every pod template change made while it was paused rolls out now"],
    :step
    "resume a Deployment and roll out the changes made while it was paused",
    :plan
@@ -3049,7 +3094,8 @@
   {:action "roll a workload back",
    :destructive? true,
    :items
-   ["roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
+   ["rollout undo deployment shop/web"
+    "roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
     "the rollback becomes a new revision; the Deployment's source (Git, a chart) still holds the newer one and will reapply it"],
    :step "roll a workload back",
    :plan
@@ -3075,7 +3121,8 @@
   {:action "roll a workload back",
    :destructive? true,
    :items
-   ["roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
+   ["rollout undo deployment shop/web"
+    "roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
     "the rollback becomes a new revision; the Deployment's source (Git, a chart) still holds the newer one and will reapply it"],
    :step "roll a workload back",
    :plan
@@ -3140,7 +3187,8 @@
   {:action "roll a workload back",
    :destructive? true,
    :items
-   ["roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
+   ["rollout undo deployment shop/web"
+    "roll Deployment shop/web back from revision 7 (web:7) to revision 6 (web:6)"
     "the rollback becomes a new revision; the Deployment's source (Git, a chart) still holds the newer one and will reapply it"],
    :step "roll a workload back",
    :plan
@@ -3192,7 +3240,9 @@
   :permitted
   {:action "scale a workload",
    :destructive? false,
-   :items ["scale Deployment shop/web from 2 to 3 replica(s)"],
+   :items
+   ["scale deployment shop/web"
+    "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
    [[:kubectl
@@ -3214,7 +3264,9 @@
   :spec-changed
   {:action "scale a workload",
    :destructive? false,
-   :items ["scale Deployment shop/web from 2 to 3 replica(s)"],
+   :items
+   ["scale deployment shop/web"
+    "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
    [[:kubectl
@@ -3272,7 +3324,9 @@
   :unanswered
   {:action "scale a workload",
    :destructive? false,
-   :items ["scale Deployment shop/web from 2 to 3 replica(s)"],
+   :items
+   ["scale deployment shop/web"
+    "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
    [[:kubectl
@@ -3299,7 +3353,8 @@
   {:action "refresh an Application",
    :destructive? false,
    :items
-   ["refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
+   ["annotate applications.argoproj.io argocd/shop"
+    "refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
     "a refresh changes nothing in the cluster; an automated sync may follow when it finds a difference"],
    :step "refresh an Application",
    :plan
@@ -3325,7 +3380,8 @@
   {:action "refresh an Application",
    :destructive? false,
    :items
-   ["refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
+   ["annotate applications.argoproj.io argocd/shop"
+    "refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
     "a refresh changes nothing in the cluster; an automated sync may follow when it finds a difference"],
    :step "refresh an Application",
    :plan
@@ -3351,7 +3407,8 @@
   {:action "refresh an Application",
    :destructive? false,
    :items
-   ["refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
+   ["annotate applications.argoproj.io argocd/shop"
+    "refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
     "a refresh changes nothing in the cluster; an automated sync may follow when it finds a difference"],
    :step "refresh an Application",
    :plan
@@ -3408,7 +3465,8 @@
   {:action "refresh an Application",
    :destructive? false,
    :items
-   ["refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
+   ["annotate applications.argoproj.io argocd/shop"
+    "refresh Application argocd/shop - the controller compares it with https://git.example/shop.git@main again, regenerating its manifests instead of reading the manifest cache"
     "a refresh changes nothing in the cluster; an automated sync may follow when it finds a difference"],
    :step "refresh an Application",
    :plan
@@ -3439,7 +3497,8 @@
    "sync an Application - the cluster is changed to match its source",
    :destructive? true,
    :items
-   ["sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
+   ["patch applications.argoproj.io argocd/shop"
+    "sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
     "prune: resources removed from Git are deleted from the cluster"],
    :step
    "sync an Application - the cluster is changed to match its source",
@@ -3468,7 +3527,8 @@
    "sync an Application - the cluster is changed to match its source",
    :destructive? true,
    :items
-   ["sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
+   ["patch applications.argoproj.io argocd/shop"
+    "sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
     "prune: resources removed from Git are deleted from the cluster"],
    :step
    "sync an Application - the cluster is changed to match its source",
@@ -3497,7 +3557,8 @@
    "sync an Application - the cluster is changed to match its source",
    :destructive? true,
    :items
-   ["sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
+   ["patch applications.argoproj.io argocd/shop"
+    "sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
     "prune: resources removed from Git are deleted from the cluster"],
    :step
    "sync an Application - the cluster is changed to match its source",
@@ -3559,7 +3620,8 @@
    "sync an Application - the cluster is changed to match its source",
    :destructive? true,
    :items
-   ["sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
+   ["patch applications.argoproj.io argocd/shop"
+    "sync Application argocd/shop to https://git.example/shop.git@main (currently OutOfSync, Healthy)"
     "prune: resources removed from Git are deleted from the cluster"],
    :step
    "sync an Application - the cluster is changed to match its source",
@@ -3591,7 +3653,8 @@
   {:action "start an on-demand backup",
    :destructive? false,
    :items
-   ["start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
+   ["create Backup db/pg-<stamp>"
+    "start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
     "it runs where spec.backup.target says (prefer-standby, the default - a standby when one is ready)"],
    :step "start an on-demand backup",
    :plan
@@ -3616,7 +3679,8 @@
   {:action "start an on-demand backup",
    :destructive? false,
    :items
-   ["start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
+   ["create Backup db/pg-<stamp>"
+    "start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
     "it runs where spec.backup.target says (prefer-standby, the default - a standby when one is ready)"],
    :step "start an on-demand backup",
    :plan
@@ -3675,7 +3739,8 @@
   {:action "start an on-demand backup",
    :destructive? false,
    :items
-   ["start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
+   ["create Backup db/pg-<stamp>"
+    "start Backup db/pg-<stamp> of cluster pg with method barmanObjectStore"
     "it runs where spec.backup.target says (prefer-standby, the default - a standby when one is ready)"],
    :step "start an on-demand backup",
    :plan
@@ -3705,7 +3770,7 @@
   {:action
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :plan
@@ -3732,7 +3797,7 @@
   {:action
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :plan
@@ -3795,7 +3860,7 @@
   {:action
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "fence an instance - the operator takes it out of service and will not promote it; fencing the primary or * leaves nothing accepting writes",
    :plan
@@ -3827,7 +3892,8 @@
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
    :destructive? true,
    :items
-   ["hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
     "no instance runs until it is rehydrated, so nothing accepts connections, archives WAL or takes a backup"],
    :step
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
@@ -3853,7 +3919,8 @@
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
    :destructive? true,
    :items
-   ["hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
     "no instance runs until it is rehydrated, so nothing accepts connections, archives WAL or takes a backup"],
    :step
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
@@ -3914,7 +3981,8 @@
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
    :destructive? true,
    :items
-   ["hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "hibernate cluster db/pg - the operator deletes its 2 instance pod(s), the primary first, and keeps their volumes"
     "no instance runs until it is rehydrated, so nothing accepts connections, archives WAL or takes a backup"],
    :step
    "hibernate a cluster - every instance pod is deleted and nothing accepts connections",
@@ -3945,7 +4013,8 @@
   {:action "rehydrate a cluster",
    :destructive? false,
    :items
-   ["rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
    :step "rehydrate a cluster",
    :plan
    [[:kubectl
@@ -3968,7 +4037,8 @@
   {:action "rehydrate a cluster",
    :destructive? false,
    :items
-   ["rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
    :step "rehydrate a cluster",
    :plan
    [[:kubectl
@@ -4022,7 +4092,8 @@
   {:action "rehydrate a cluster",
    :destructive? false,
    :items
-   ["rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "rehydrate cluster db/pg - the operator recreates its instance pods on the kept volumes"],
    :step "rehydrate a cluster",
    :plan
    [[:kubectl
@@ -4051,7 +4122,8 @@
   {:action "reload a cluster's configuration",
    :destructive? false,
    :items
-   ["reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
    :step "reload a cluster's configuration",
    :plan
    [[:kubectl
@@ -4082,7 +4154,8 @@
   {:action "reload a cluster's configuration",
    :destructive? false,
    :items
-   ["reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
    :step "reload a cluster's configuration",
    :plan
    [[:kubectl
@@ -4144,7 +4217,8 @@
   {:action "reload a cluster's configuration",
    :destructive? false,
    :items
-   ["reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "reload cluster db/pg - the operator reconciles every instance again and rolls out configuration that changed, such as a renewed Secret or ConfigMap"],
    :step "reload a cluster's configuration",
    :plan
    [[:kubectl
@@ -4180,7 +4254,8 @@
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
    :destructive? true,
    :items
-   ["restart every instance of cluster db/pg, one at a time, replicas first"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "restart every instance of cluster db/pg, one at a time, replicas first"
     "then the primary in place (primaryUpdateMethod restart) - it accepts no writes while it restarts"],
    :step
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
@@ -4209,7 +4284,8 @@
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
    :destructive? true,
    :items
-   ["restart every instance of cluster db/pg, one at a time, replicas first"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "restart every instance of cluster db/pg, one at a time, replicas first"
     "then the primary in place (primaryUpdateMethod restart) - it accepts no writes while it restarts"],
    :step
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
@@ -4271,7 +4347,8 @@
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
    :destructive? true,
    :items
-   ["restart every instance of cluster db/pg, one at a time, replicas first"
+   ["annotate clusters.postgresql.cnpg.io db/pg"
+    "restart every instance of cluster db/pg, one at a time, replicas first"
     "then the primary in place (primaryUpdateMethod restart) - it accepts no writes while it restarts"],
    :step
    "restart every instance of a cluster - each is briefly unavailable, the primary included",
@@ -4303,7 +4380,8 @@
   {:action "resume scheduled backups",
    :destructive? false,
    :items
-   ["resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
    :step "resume scheduled backups",
    :plan
    [[:kubectl
@@ -4328,7 +4406,8 @@
   {:action "resume scheduled backups",
    :destructive? false,
    :items
-   ["resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
    :step "resume scheduled backups",
    :plan
    [[:kubectl
@@ -4389,7 +4468,8 @@
   {:action "resume scheduled backups",
    :destructive? false,
    :items
-   ["resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "resume ScheduledBackup db/nightly - backups of cluster pg start again on its schedule 0 0 3 * * *"],
    :step "resume scheduled backups",
    :plan
    [[:kubectl
@@ -4418,7 +4498,8 @@
   {:action "suspend scheduled backups",
    :destructive? false,
    :items
-   ["suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
     "cluster pg was not found, so whether it archives WAL is unknown - without archiving, its newest backup is its newest recovery point and ages from now on"],
    :step "suspend scheduled backups",
    :plan
@@ -4444,7 +4525,8 @@
   {:action "suspend scheduled backups",
    :destructive? false,
    :items
-   ["suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
     "cluster pg was not found, so whether it archives WAL is unknown - without archiving, its newest backup is its newest recovery point and ages from now on"],
    :step "suspend scheduled backups",
    :plan
@@ -4506,7 +4588,8 @@
   {:action "suspend scheduled backups",
    :destructive? false,
    :items
-   ["suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
+   ["patch scheduledbackups.postgresql.cnpg.io db/nightly"
+    "suspend ScheduledBackup db/nightly - no backup of cluster pg starts on its schedule 0 0 3 * * * until it is resumed"
     "cluster pg was not found, so whether it archives WAL is unknown - without archiving, its newest backup is its newest recovery point and ages from now on"],
    :step "suspend scheduled backups",
    :plan
@@ -4537,7 +4620,7 @@
   {:action
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :destructive? true,
-   :items ["db/pg 2"],
+   :items ["cnpg promote clusters.postgresql.cnpg.io db/pg" "db/pg 2"],
    :step
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :plan
@@ -4561,7 +4644,7 @@
   {:action
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :destructive? true,
-   :items ["db/pg 2"],
+   :items ["cnpg promote clusters.postgresql.cnpg.io db/pg" "db/pg 2"],
    :step
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :plan
@@ -4620,7 +4703,7 @@
   {:action
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :destructive? true,
-   :items ["db/pg 2"],
+   :items ["cnpg promote clusters.postgresql.cnpg.io db/pg" "db/pg 2"],
    :step
    "switch the primary over - the old primary restarts as a replica, and clients of the -rw Service lose their connections and must reconnect",
    :plan
@@ -4653,7 +4736,7 @@
   {:action
    "lift the fence - the operator takes the instance back into service",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "lift the fence - the operator takes the instance back into service",
    :plan
@@ -4680,7 +4763,7 @@
   {:action
    "lift the fence - the operator takes the instance back into service",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "lift the fence - the operator takes the instance back into service",
    :plan
@@ -4741,7 +4824,7 @@
   {:action
    "lift the fence - the operator takes the instance back into service",
    :destructive? true,
-   :items ["db/pg pg-2"],
+   :items ["annotate clusters.postgresql.cnpg.io db/pg" "db/pg pg-2"],
    :step
    "lift the fence - the operator takes the instance back into service",
    :plan
@@ -4770,7 +4853,7 @@
   :permitted
   {:action "trigger a flux reconciliation",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items ["flux reconcile helmrelease apps/podinfo"],
    :step "trigger a flux reconciliation",
    :plan
    [[:cmd
@@ -4790,7 +4873,7 @@
   :refused
   {:action "trigger a flux reconciliation",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items ["flux reconcile helmrelease apps/podinfo"],
    :step "trigger a flux reconciliation",
    :plan
    [[:cmd
@@ -4810,7 +4893,7 @@
   :spec-changed
   {:action "trigger a flux reconciliation",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items ["flux reconcile helmrelease apps/podinfo"],
    :step "trigger a flux reconciliation",
    :plan
    [[:cmd
@@ -4874,7 +4957,7 @@
   :unanswered
   {:action "trigger a flux reconciliation",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items ["flux reconcile helmrelease apps/podinfo"],
    :step "trigger a flux reconciliation",
    :plan
    [[:cmd
@@ -4900,7 +4983,8 @@
   :permitted
   {:action "clear the failure counters and reconcile",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items
+   ["annotate helmreleases.helm.toolkit.fluxcd.io apps/podinfo"],
    :step "clear the failure counters and reconcile",
    :plan
    [[:note "clearing the failure counters of apps/podinfo"]
@@ -4925,7 +5009,8 @@
   :refused
   {:action "clear the failure counters and reconcile",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items
+   ["annotate helmreleases.helm.toolkit.fluxcd.io apps/podinfo"],
    :step "clear the failure counters and reconcile",
    :plan
    [[:note "clearing the failure counters of apps/podinfo"]
@@ -4950,7 +5035,8 @@
   :spec-changed
   {:action "clear the failure counters and reconcile",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items
+   ["annotate helmreleases.helm.toolkit.fluxcd.io apps/podinfo"],
    :step "clear the failure counters and reconcile",
    :plan
    [[:note "clearing the failure counters of apps/podinfo"]
@@ -5022,7 +5108,8 @@
   :unanswered
   {:action "clear the failure counters and reconcile",
    :destructive? false,
-   :items ["apps/podinfo"],
+   :items
+   ["annotate helmreleases.helm.toolkit.fluxcd.io apps/podinfo"],
    :step "clear the failure counters and reconcile",
    :plan
    [[:note "clearing the failure counters of apps/podinfo"]
@@ -5074,7 +5161,9 @@
   {:action "resume a Flux object",
    :destructive? false,
    :items
-   ["resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "annotate kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
    :step "resume a Flux object",
    :plan
    [[:kubectl
@@ -5110,7 +5199,9 @@
   {:action "resume a Flux object",
    :destructive? false,
    :items
-   ["resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "annotate kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
    :step "resume a Flux object",
    :plan
    [[:kubectl
@@ -5188,7 +5279,9 @@
   {:action "resume a Flux object",
    :destructive? false,
    :items
-   ["resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "annotate kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "resume Kustomization flux-system/apps and request a reconcile - changes pushed to its source meanwhile are applied now"],
    :step "resume a Flux object",
    :plan
    [[:kubectl
@@ -5229,7 +5322,8 @@
   {:action "suspend a Flux object",
    :destructive? false,
    :items
-   ["suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
     "changes pushed to its source are not applied until it is resumed"],
    :step "suspend a Flux object",
    :plan
@@ -5256,7 +5350,8 @@
   {:action "suspend a Flux object",
    :destructive? false,
    :items
-   ["suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
     "changes pushed to its source are not applied until it is resumed"],
    :step "suspend a Flux object",
    :plan
@@ -5325,7 +5420,8 @@
   {:action "suspend a Flux object",
    :destructive? false,
    :items
-   ["suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
+   ["patch kustomizations.kustomize.toolkit.fluxcd.io flux-system/apps"
+    "suspend Kustomization flux-system/apps - Flux stops reconciling it, and what it applied stays as it is"
     "changes pushed to its source are not applied until it is resumed"],
    :step "suspend a Flux object",
    :plan
@@ -5379,7 +5475,7 @@
   :permitted
   {:action "request a JsonnetSnippet re-evaluation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "request a JsonnetSnippet re-evaluation",
    :plan
    [[:kubectl
@@ -5402,7 +5498,7 @@
   {:result true,
    :out "▸ JsonnetSnippet: apps/site",
    :action "request a JsonnetSnippet re-evaluation",
-   :items ["apps/site"],
+   :items ["annotate jsonnetsnippets.jaas.metio.wtf apps/site"],
    :plan
    [[:kubectl
      "ctx"
@@ -5418,7 +5514,7 @@
   :spec-changed
   {:action "request a JsonnetSnippet re-evaluation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "request a JsonnetSnippet re-evaluation",
    :plan
    [[:kubectl
@@ -5485,7 +5581,7 @@
   :unanswered
   {:action "request a JsonnetSnippet re-evaluation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "request a JsonnetSnippet re-evaluation",
    :plan
    [[:kubectl
@@ -5521,7 +5617,7 @@
  {:absent
   {:action "resume a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "resume a JsonnetSnippet",
    :plan
    [[:kubectl
@@ -5570,7 +5666,7 @@
   :permitted
   {:action "resume a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "resume a JsonnetSnippet",
    :plan
    [[:kubectl
@@ -5593,7 +5689,7 @@
   {:result true,
    :out "▸ suspended JsonnetSnippet: apps/site",
    :action "resume a JsonnetSnippet",
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :plan
    [[:kubectl
      "ctx"
@@ -5607,7 +5703,7 @@
   :refused
   {:action "resume a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "resume a JsonnetSnippet",
    :plan
    [[:kubectl
@@ -5629,7 +5725,7 @@
   :spec-changed
   {:action "resume a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "resume a JsonnetSnippet",
    :plan
    [[:kubectl
@@ -5689,7 +5785,7 @@
   :unanswered
   {:action "resume a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "resume a JsonnetSnippet",
    :plan
    [[:kubectl
@@ -5724,7 +5820,7 @@
  {:absent
   {:action "suspend a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "suspend a JsonnetSnippet",
    :plan
    [[:note
@@ -5785,7 +5881,7 @@
   :permitted
   {:action "suspend a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "suspend a JsonnetSnippet",
    :plan
    [[:note
@@ -5810,7 +5906,7 @@
   {:result true,
    :out "▸ JsonnetSnippet: apps/site",
    :action "suspend a JsonnetSnippet",
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :plan
    [[:note
      "consumers keep serving the last published artifact while suspended"]
@@ -5826,7 +5922,7 @@
   :refused
   {:action "suspend a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "suspend a JsonnetSnippet",
    :plan
    [[:note
@@ -5850,7 +5946,7 @@
   :spec-changed
   {:action "suspend a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "suspend a JsonnetSnippet",
    :plan
    [[:note
@@ -5913,7 +6009,7 @@
   :unanswered
   {:action "suspend a JsonnetSnippet",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["patch jsonnetsnippets.jaas.metio.wtf apps/site"],
    :step "suspend a JsonnetSnippet",
    :plan
    [[:note
@@ -5956,6 +6052,7 @@
     "  🔍 DRY RUN - nothing will be changed"
     "────────────────────────────────────────────────────────────────────────────────"
     "This will promote a StageSet stage held at its gate - it skips the rest of its soak, analysis or manual gate on 'cluster':"
+    "  - annotate stagesets.stages.metio.wtf apps/site"
     "  - stage prod of StageSet apps/site at revision sha256:abc"
     "  would run: kubectl --namespace=apps annotate stagesets.stages.metio.wtf site stages.metio.wtf/promote=prod@<instant> stages.metio.wtf/promote-revision=sha256:abc --overwrite"],
    :banner "DONE - nothing was changed",
@@ -5988,7 +6085,9 @@
    :out "▸ Stage held at its gate: prod",
    :action
    "promote a StageSet stage held at its gate - it skips the rest of its soak, analysis or manual gate",
-   :items ["stage prod of StageSet apps/site at revision sha256:abc"],
+   :items
+   ["annotate stagesets.stages.metio.wtf apps/site"
+    "stage prod of StageSet apps/site at revision sha256:abc"],
    :plan
    [[:kubectl
      "ctx"
@@ -6007,7 +6106,9 @@
    :out "▸ StageSet: apps/site\n▸ Stage held at its gate: prod",
    :action
    "promote a StageSet stage held at its gate - it skips the rest of its soak, analysis or manual gate",
-   :items ["stage prod of StageSet apps/site at revision sha256:abc"],
+   :items
+   ["annotate stagesets.stages.metio.wtf apps/site"
+    "stage prod of StageSet apps/site at revision sha256:abc"],
    :plan
    [[:kubectl
      "ctx"
@@ -6035,7 +6136,9 @@
    :out "▸ Stage held at its gate: prod",
    :action
    "promote a StageSet stage held at its gate - it skips the rest of its soak, analysis or manual gate",
-   :items ["stage prod of StageSet apps/site at revision sha256:abc"],
+   :items
+   ["annotate stagesets.stages.metio.wtf apps/site"
+    "stage prod of StageSet apps/site at revision sha256:abc"],
    :plan
    [[:kubectl
      "ctx"
@@ -6112,7 +6215,9 @@
    :out "▸ Stage held at its gate: prod",
    :action
    "promote a StageSet stage held at its gate - it skips the rest of its soak, analysis or manual gate",
-   :items ["stage prod of StageSet apps/site at revision sha256:abc"],
+   :items
+   ["annotate stagesets.stages.metio.wtf apps/site"
+    "stage prod of StageSet apps/site at revision sha256:abc"],
    :plan
    [[:kubectl
      "ctx"
@@ -6170,7 +6275,7 @@
   :permitted
   {:action "trigger a StageSet reconciliation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate stagesets.stages.metio.wtf apps/site"],
    :step "trigger a StageSet reconciliation",
    :plan
    [[:kubectl
@@ -6194,7 +6299,7 @@
   {:result true,
    :out "▸ StageSet: apps/site",
    :action "trigger a StageSet reconciliation",
-   :items ["apps/site"],
+   :items ["annotate stagesets.stages.metio.wtf apps/site"],
    :plan
    [[:kubectl
      "ctx"
@@ -6210,7 +6315,7 @@
   :spec-changed
   {:action "trigger a StageSet reconciliation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate stagesets.stages.metio.wtf apps/site"],
    :step "trigger a StageSet reconciliation",
    :plan
    [[:kubectl
@@ -6279,7 +6384,7 @@
   :unanswered
   {:action "trigger a StageSet reconciliation",
    :destructive? false,
-   :items ["apps/site"],
+   :items ["annotate stagesets.stages.metio.wtf apps/site"],
    :step "trigger a StageSet reconciliation",
    :plan
    [[:kubectl
@@ -6320,7 +6425,8 @@
   {:action "start a backup from a schedule's template",
    :destructive? false,
    :items
-   ["start Backup velero/daily-<stamp> from Schedule daily's template"
+   ["create Backup velero/daily-<stamp>"
+    "start Backup velero/daily-<stamp> from Schedule daily's template"
     "it covers shop and writes to default"
     "it carries the label velero.io/schedule-name=daily, so it counts as one of the schedule's backups and expires after 720h0m0s"],
    :step "start a backup from a schedule's template",
@@ -6346,7 +6452,8 @@
   {:action "start a backup from a schedule's template",
    :destructive? false,
    :items
-   ["start Backup velero/daily-<stamp> from Schedule daily's template"
+   ["create Backup velero/daily-<stamp>"
+    "start Backup velero/daily-<stamp> from Schedule daily's template"
     "it covers shop and writes to default"
     "it carries the label velero.io/schedule-name=daily, so it counts as one of the schedule's backups and expires after 720h0m0s"],
    :step "start a backup from a schedule's template",
@@ -6408,7 +6515,8 @@
   {:action "start a backup from a schedule's template",
    :destructive? false,
    :items
-   ["start Backup velero/daily-<stamp> from Schedule daily's template"
+   ["create Backup velero/daily-<stamp>"
+    "start Backup velero/daily-<stamp> from Schedule daily's template"
     "it covers shop and writes to default"
     "it carries the label velero.io/schedule-name=daily, so it counts as one of the schedule's backups and expires after 720h0m0s"],
    :step "start a backup from a schedule's template",
@@ -6438,7 +6546,8 @@
   {:action "delete a backup and its data",
    :destructive? true,
    :items
-   ["delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
+   ["kubectl create -f - (with stdin)"
+    "delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
     "nothing restores from it afterwards; this cannot be undone"
     "its Restores are deleted with it: daily-1-restore"],
    :step "delete a backup and its data",
@@ -6464,7 +6573,8 @@
   {:action "delete a backup and its data",
    :destructive? true,
    :items
-   ["delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
+   ["kubectl create -f - (with stdin)"
+    "delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
     "nothing restores from it afterwards; this cannot be undone"
     "its Restores are deleted with it: daily-1-restore"],
    :step "delete a backup and its data",
@@ -6526,7 +6636,8 @@
   {:action "delete a backup and its data",
    :destructive? true,
    :items
-   ["delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
+   ["kubectl create -f - (with stdin)"
+    "delete Backup velero/daily-1 - its files in BackupStorageLocation default, its volume snapshots, file-system backups and data-mover copies are removed"
     "nothing restores from it afterwards; this cannot be undone"
     "its Restores are deleted with it: daily-1-restore"],
    :step "delete a backup and its data",
@@ -6556,7 +6667,8 @@
   {:action "pause a backup schedule",
    :destructive? false,
    :items
-   ["pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
+   ["patch schedules.velero.io velero/daily"
+    "pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
     "the newest backup ages from now on, and the backup scan reports the schedule as paused"],
    :step "pause a backup schedule",
    :plan
@@ -6582,7 +6694,8 @@
   {:action "pause a backup schedule",
    :destructive? false,
    :items
-   ["pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
+   ["patch schedules.velero.io velero/daily"
+    "pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
     "the newest backup ages from now on, and the backup scan reports the schedule as paused"],
    :step "pause a backup schedule",
    :plan
@@ -6641,7 +6754,8 @@
   {:action "pause a backup schedule",
    :destructive? false,
    :items
-   ["pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
+   ["patch schedules.velero.io velero/daily"
+    "pause Schedule velero/daily - no backup starts on its schedule 0 2 * * * until it is resumed"
     "the newest backup ages from now on, and the backup scan reports the schedule as paused"],
    :step "pause a backup schedule",
    :plan
@@ -6671,7 +6785,8 @@
   {:action "resume a backup schedule",
    :destructive? false,
    :items
-   ["resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
+   ["patch schedules.velero.io velero/daily"
+    "resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
     "Velero counts the next run from the last backup, so a run missed while it was paused starts a backup at once; velero schedule unpause --skip-immediately resumes without it"],
    :step "resume a backup schedule",
    :plan
@@ -6697,7 +6812,8 @@
   {:action "resume a backup schedule",
    :destructive? false,
    :items
-   ["resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
+   ["patch schedules.velero.io velero/daily"
+    "resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
     "Velero counts the next run from the last backup, so a run missed while it was paused starts a backup at once; velero schedule unpause --skip-immediately resumes without it"],
    :step "resume a backup schedule",
    :plan
@@ -6756,7 +6872,8 @@
   {:action "resume a backup schedule",
    :destructive? false,
    :items
-   ["resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
+   ["patch schedules.velero.io velero/daily"
+    "resume Schedule velero/daily - backups start again on its schedule 0 2 * * *"
     "Velero counts the next run from the last backup, so a run missed while it was paused starts a backup at once; velero schedule unpause --skip-immediately resumes without it"],
    :step "resume a backup schedule",
    :plan
