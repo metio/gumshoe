@@ -41,6 +41,7 @@
             [gumshoe.detectives.storage :as storage]
             [gumshoe.detectives.template-drift :as template-drift]
             [gumshoe.detectives.terminating :as terminating]
+            [gumshoe.detectives.tls-chain :as tls-chain]
             [gumshoe.detectives.tls-secrets :as tls-secrets]
             [gumshoe.detectives.upgrade :as upgrade]
             [gumshoe.detectives.workloads :as controllers]
@@ -72,13 +73,13 @@
    resource API does not hold and should not be asked for. :proxy holds
    checks that GET a pod's own HTTP API through the API server's pod proxy,
    which needs get on pods/proxy - a grant that reaches into workloads, and
-   one a scan without it would report as unread on every run. :mail and :fabric
-   judge evidence their own books collect with dig, openssl and ssh; a
-   cluster scan has no collector for it and would read each key as a resource
-   type, so a CRD that happens to resolve as \"domain\" or \"probes\" would
-   become the mail domain. All of them run only when a book asks for them by
-   name."
-  #{:posture :exec :proxy :mail :fabric})
+   one a scan without it would report as unread on every run. :mail, :fabric
+   and :tls-chain judge evidence their own books collect with dig, openssl
+   and ssh; a cluster scan has no collector for it and would read each key
+   as a resource type, so a CRD that happens to resolve as \"domain\" or
+   \"probes\" would become the mail domain. All of them run only when a
+   book asks for them by name."
+  #{:posture :exec :proxy :mail :fabric :tls-chain})
 
 (defn for-scope
   "The detectives in a scope; :all spans every scope but the opt-in ones.
@@ -176,6 +177,7 @@
 (register! :security (concat rbac/detectives references/security-detectives pod-security/detectives
                              network/detectives))
 (register! :mail mail/detectives)
+(register! :tls-chain tls-chain/detectives)
 ;; The API server's /version document, for the skew checks.
 (register-collector! "server-version"
                      (fn [context _key] (json/parse-strict (kubectl/raw-text context "/version") json/kubectl-output)))

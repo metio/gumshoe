@@ -207,6 +207,8 @@
     :book "tools/gateway/runbooks/scan.clj"}
    {:label "📧 Mail - deliverability (SPF/DKIM/DMARC/rDNS) and SMTP/POP3/IMAP services"
     :book "runbooks/detectives/mail.clj"}
+   {:label "🔏 TLS chains - CA keys on P-256 (Chrome 2027-03-15), post-quantum key exchange, expiry"
+    :book "runbooks/detectives/tls_chain.clj"}
    {:label "📤 Upload limits - the nginx + php-fpm chain for a Moodle/Nextcloud app"
     :book "tools/upload/runbooks/scan.clj"}
    {:label "🐘 Databases - CloudNativePG and db-operator"

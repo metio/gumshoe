@@ -356,6 +356,7 @@ bb run runbooks/detectives/posture.clj        # probes, image tags, replicas, PD
 bb run runbooks/detectives/unmanaged.clj -n shop  # objects in one namespace nobody manages
 bb run runbooks/detectives/dns.clj            # nameservers, SOA replication
 bb run runbooks/detectives/mail.clj           # MX/SPF/DKIM/DMARC/rDNS + TLS
+bb run runbooks/detectives/tls_chain.clj -e example.org  # served chain: P-256 CA keys, key exchange, expiry
 bb run runbooks/detectives/fabric.clj         # EVPN-VXLAN MAC ownership, over ssh
 ./detect                                  # interactive: pick what hurts
 bb run runbooks/detectives/cluster.clj --output json    # machine-readable, jq-able
