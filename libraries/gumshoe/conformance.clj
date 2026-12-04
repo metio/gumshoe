@@ -48,6 +48,15 @@
    evidence-key-problems judges them against the evidence a test's
    collection returned.
 
+   A casebook that names its specs, each with the scenario that drives it
+   (the map gumshoe.testing.plan takes), has their post-checks judged by
+   gumshoe.verify/fail-closed-findings: none may hold on a cluster that
+   does not answer, only one declaring :verifies-absence? may hold on one
+   that answers that nothing exists, and none may hold because a read went
+   silent. The scenario's reads are answered by a script, a cluster
+   holding every object by default, and HTTP reads as an unreachable host,
+   so nothing reaches a cluster or a host.
+
    Every object a spec declares under :touches (see gumshoe.touches) must
    be covered by the checklist that runs the spec: :kubectl-can-patch (or
    its -if-served key) names the type of each :patch ref, and
@@ -105,11 +114,15 @@
             [gumshoe.edn-reader :as edn-reader]
             [gumshoe.firebook :as firebook]
             [gumshoe.flags :as flags]
+            [gumshoe.http :as http]
             [gumshoe.mutation :as mutation]
             [gumshoe.playbook :as playbook]
             [gumshoe.touches :as touches]
             [gumshoe.runbook :as runbook]
-            [gumshoe.theme :as theme]))
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
+            [gumshoe.theme :as theme]
+            [gumshoe.verify :as verify]))
 
 ;; --- files ------------------------------------------------------------------
 
@@ -1098,6 +1111,149 @@
                    (finding file :detective (str "detective " name " " problem)))
                  (distinct (unread-key-findings loaded))))))
 
+;; --- post-checks that fail closed ---------------------------------------------
+;;
+;; verify/fail-closed-findings judges post-checks against a cluster that does
+;; not answer, one that answers that nothing exists, and every mixed world.
+;; Post-checks come from a spec's :verify over the context its :derive phase
+;; makes, so a casebook names each spec with the scenario that drives it, the
+;; scenario map gumshoe.testing.plan takes.
+
+(def ^:private unreachable
+  {:reachable false :error "conformance sends no HTTP request; the host reads as unreachable"})
+
+(defn- present-world
+  "What a cluster holding every object a command reads answers (see
+   gumshoe.verify/answer :present)."
+  [& argv]
+  (verify/answer :present (vec argv)))
+
+(defn- without-http
+  "The result of thunk with gumshoe.http's requests answered as an
+   unreachable host answers, so nothing a spec reads reaches a host."
+  [thunk]
+  (with-redefs [http/request (fn [& _] unreachable)
+                http/fetch-lines! (fn [& _] unreachable)]
+    (thunk)))
+
+(defn scenario-post-checks
+  "The post-checks spec's :verify returns for scenario, over the context
+   its :derive phase makes for the scenario's :target and :opts on the
+   connection :context and :cluster (\"ctx\" and \"cluster\" when absent),
+   as gumshoe.mutation/derived-context makes it: {:checks [..]}, or
+   {:problem <why>} when the spec has no :verify, the pick is refused, a
+   read of the :derive phase did not answer, or :verify throws. The
+   commands both run are answered by the scenario's :answers, a function
+   of the argv returning gumshoe.shell/execute's result shape as
+   gumshoe.testing.commands/answering takes it, else as a cluster holding
+   every object it reads answers; an HTTP request reads as an unreachable
+   host. Nothing reaches a cluster or a host."
+  [spec {:keys [target opts context cluster answers] :or {context "ctx" cluster "cluster"}}]
+  (let [spec (change/normalize spec)
+        verify-fn (:verify spec)]
+    (if-not verify-fn
+      {:problem "has no :verify, so it has no post-check to judge"}
+      (without-http
+       #(shell/with-runner (commands/answering (or answers present-world))
+          (let [{:keys [ctx refusal unread]} (mutation/derived-context spec {:context context :cluster cluster}
+                                                                       target (or opts {}))]
+            (cond
+              refusal {:problem (str "has no post-check for the scenario: its pick was refused: " refusal)}
+              unread {:problem (str "has no post-check for the scenario: a read of its :derive phase did not answer: " unread)}
+              :else (try {:checks (vec (verify-fn ctx))}
+                         (catch Exception e
+                           {:problem (str "has no post-check for the scenario: its :verify threw: " (ex-message e))})))))))))
+
+(defn fail-closed-problem
+  "The problem a finding of verify/fail-closed-findings names, in words."
+  [{:keys [description answer silent]}]
+  (case answer
+    :unanswered (format "has a post-check %s that holds on a cluster that does not answer" (pr-str description))
+    :absent (format "has a post-check %s that holds on a cluster that answers that nothing exists, and does not declare :verifies-absence? true" (pr-str description))
+    :mixed (format "has a post-check %s that holds while the read `%s` goes unanswered, and does not hold once it answers"
+                   (pr-str description) (str/join " " silent))))
+
+(defn fail-closed-problems
+  "The problems of spec's post-checks for scenario (see
+   scenario-post-checks) under verify/fail-closed-findings, in words: a
+   scenario that reaches no post-check, an empty list of post-checks
+   (nothing was judged), a post-check that is not well-formed, and each
+   rule a post-check breaks. opts takes :max-reads, the bound of
+   verify/mixed-worlds."
+  ([spec scenario] (fail-closed-problems spec scenario {}))
+  ([spec scenario {:keys [max-reads]}]
+   (let [{:keys [checks problem]} (scenario-post-checks spec scenario)
+         malformed (remove verify/well-formed? checks)]
+     (cond
+       problem [problem]
+       (empty? checks) ["returned no post-check for the scenario, so nothing was judged"]
+       (seq malformed) (for [c malformed]
+                         (format "has a post-check that is not well-formed: %s" (pr-str (if (map? c) (dissoc c :check :over :each) c))))
+       :else (mapv fail-closed-problem
+                   (without-http #(verify/fail-closed-findings checks (cond-> {} max-reads (assoc :max-reads max-reads)))))))))
+
+(defn- entry-specs
+  "The specs a :fail-closed entry names, as {:file :name :spec}, or one
+   {:file :problem} when it names none: a :spec symbol is resolved and the
+   specs its value holds are taken (specs-in), as is a :spec map; a :book
+   is loaded as conformance loads books and the specs it hands the harness
+   builders are taken (captured-specs). :only keeps the one spec of that
+   name, as findings name specs."
+  [{:keys [spec book only] :as entry}]
+  (let [found (cond
+                (symbol? spec)
+                (let [v (try (requiring-resolve spec) (catch Throwable _ nil))
+                      file (or (some-> v meta :file str) (str spec))]
+                  (if v
+                    {:file file :specs (map #(assoc % :file file) (specs-in (str spec) @v nil))}
+                    {:file (str spec) :problem (str "names " spec ", which does not resolve to a var")}))
+
+                (map? spec)
+                {:file "the :fail-closed option"
+                 :specs (map #(assoc % :file "the :fail-closed option") (specs-in "given as a map" spec nil))}
+
+                (string? book)
+                (let [{:keys [error specs]} (load-book book)]
+                  (if error
+                    {:file book :problem error}
+                    {:file book :specs (map #(assoc % :file book) (captured-specs book specs))}))
+
+                :else
+                {:file "the :fail-closed option"
+                 :problem (str "names neither a :spec nor a :book: " (pr-str (dissoc entry :scenario)))})
+        specs (cond->> (:specs found) only (filter #(= only (:name %))))]
+    (cond
+      (:problem found) [found]
+      (seq specs) specs
+      only [{:file (:file found)
+             :problem (format "names no mutation spec %s; it holds %s" (pr-str only)
+                              (str/join ", " (map (comp pr-str :name) (:specs found))))}]
+      :else [{:file (:file found) :problem "names no mutation spec"}])))
+
+(defn fail-closed-findings
+  "A :fail-closed finding per problem (fail-closed-problems) of each spec
+   the entries name, each with its entry's :scenario:
+
+     [{:spec 'casebook.steps/suspend :scenario {:target \"apps/moodle\"}}
+      {:book \"runbooks/flux/reset.clj\" :scenario {:target \"flux-system/apps\"}}]
+
+   An entry names a spec by a :spec symbol, a library var holding a spec,
+   a toggle/pair or a playbook (every spec it holds is judged), by a
+   :spec map, or by a :book file, whose specs are those it hands
+   mutation/book, playbook/book, dispatch/book or firebook/book; :only
+   keeps one of them by the name a finding gives it, such as a playbook's
+   step. :max-reads bounds verify/mixed-worlds. An
+   entry that names nothing to judge is a finding too, since the casebook
+   asked for a judgement it did not get."
+  [entries]
+  (vec (for [{:keys [scenario max-reads] :as entry} entries
+             {:keys [file name spec problem]} (entry-specs entry)
+             message (if problem
+                       [(str "fail-closed entry " problem)]
+                       (map #(str "mutation spec " name " " %)
+                            (fail-closed-problems spec (or scenario {}) {:max-reads max-reads})))]
+         (finding file :fail-closed message))))
+
 ;; --- source checks: context keys, the kube context, call arities ------------
 ;;
 ;; A callback, a kubectl call and a call into gumshoe each fail only when
@@ -1474,7 +1630,11 @@
    (see guard-problems) are advisories unless `guards` is :require, so a
    casebook sees a destructive spec without a guard as a note until it opts
    into failing on it. The :detective findings (see detective-findings)
-   fail the gate unless `detectives` is :advise. The :glyph findings (see hand-written-glyphs) are
+   fail the gate unless `detectives` is :advise. `fail-closed` names the
+   specs whose post-checks are judged against the three fail-closed rules
+   of gumshoe.verify, each with the scenario that drives it (see
+   fail-closed-findings); its :fail-closed findings always fail the gate.
+   The :glyph findings (see hand-written-glyphs) are
    advisories too unless `glyphs` is :require, so a casebook moves its
    hand-written marks onto the theme before the gate holds it to that.
    The source checks are advisories by default as well, each failing the
@@ -1485,7 +1645,7 @@
    :advisories holds them, every advisory of `advisories`, and the
    :option-order findings of option-order-findings, which only change how
    --help reads."
-  [{:keys [books libraries license load? spec-contract detectives guards glyphs context-keys kube-context arities] :as opts}]
+  [{:keys [books libraries license load? spec-contract detectives fail-closed guards glyphs context-keys kube-context arities] :as opts}]
   (let [edn-books (filter edn-book? books)
         parsed-books (mapv parse (remove edn-book? books))
         parsed-libraries (mapv parse libraries)
@@ -1518,6 +1678,9 @@
                             (option-problems parsed-books)
                             (load-findings loaded)
                             (remove noted? contract)
+                            (when (seq fail-closed)
+                              (add-classpath! (:classpath opts))
+                              (fail-closed-findings fail-closed))
                             (when glyphs-gate? hand-glyphs)
                             (get source true)))
      :advisories (vec (concat (without-recovery (filter :forms parsed-books))
@@ -1573,7 +1736,9 @@
    A casebook that carries no SPDX headers passes :license false, one
    whose mutation specs should be noted rather than fail it :spec-contract
    :advise, one whose detective findings should be noted :detectives
-   :advise, one that fails on a destructive spec without a guard
+   :advise, one whose post-checks should be judged fail-closed
+   :fail-closed [{:spec 'casebook.steps/suspend :scenario {..}}], one that
+   fails on a destructive spec without a guard
    :guards :require, one that fails on a hand-written outcome glyph
    :glyphs :require, and one that fails on the source checks
    :context-keys :require, :kube-context :require and :arities :require."

@@ -1703,6 +1703,43 @@ returns `{:declared-unprovided [{:detective :key :kind}] :undeclared [key
 declares (pass `{:not-reads #{"scope"}}` for keys filled from the options
 rather than read).
 
+A casebook that names its specs gets `gumshoe.verify/fail-closed-findings`
+from the same task, without writing the test: no post-check may hold on a
+cluster that does not answer, only one declaring `:verifies-absence? true`
+may hold on one that answers that nothing exists, and none may hold because
+one of its reads went silent. Each entry of `:fail-closed` names a spec and
+the scenario that drives it, the map `gumshoe.testing.plan` takes:
+
+```clojure
+verify {:doc "Check the casebook's books and libraries"
+        :requires ([gumshoe.conformance :as conformance])
+        :task (conformance/verify!
+               {:license "0BSD"
+                :fail-closed [{:spec 'casebook.steps/suspend-cronjob
+                               :scenario {:target "shop/nightly"}}
+                              {:book "runbooks/flux/reset.clj"
+                               :scenario {:target "flux-system/apps"}}]})}
+```
+
+`:spec` is a symbol naming a library var that holds a spec, a
+`toggle/pair` or a playbook, and every spec it holds is judged. `:book` is a
+book file, and the specs it hands the harness builders are judged. `:only`
+keeps one spec, by the name its findings give it (`… step 2 "Remove"`), and
+`:max-reads` bounds the mixed worlds (6 reads by default). The scenario's
+`:target` and `:opts` drive the spec's `:derive` phase. Its reads are answered by
+`:answers`, a function of the argv as `gumshoe.testing.commands/answering`
+takes it, and by default as a cluster holding every object it reads. An
+HTTP request through `gumshoe.http` reads as an unreachable host, so nothing
+reaches a cluster or a host. The spec's `:verify` then builds the
+post-checks over that context. Each broken rule is a `fail-closed` line
+naming the spec and the post-check, and so is an entry that reaches no
+post-check: a spec without `:verify`, a refused pick, a `:derive` read that
+did not answer, an empty list or a malformed post-check, or a name that
+resolves to nothing. These lines always fail the task, since the casebook
+asked for them. A post-check that flags an absence without
+`:verifies-absence? true` shows up here on the first run, as a
+`holds on a cluster that answers that nothing exists` line.
+
 Three source checks read the casebook's books and libraries for mistakes
 that otherwise surface only when the code runs, after the operator
 confirmed a change. Each prints `note:` lines by default and fails the task
