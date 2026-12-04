@@ -253,7 +253,10 @@ Every book behaves the same way:
   items, and the red banner stays. The typed `yes` remains wherever no picker
   can honour that: away from a terminal, without gum or a UI backend, with a
   UI backend that does not declare `:confirm-options?`, or for a confirmation
-  that names no action. A book cannot change this setting, and it is read from
+  that names no action; there one line before the prompt names which of those
+  kept the picker away, and a value other than `:picker` or `:typed` is named
+  as no confirmation mode. A run that uses the picker prints no such line. A
+  book cannot change this setting, and it is read from
   the top level only, never per environment.
 - Every change ends with a **post-check**: the book waits until the intended
   state actually holds (node unschedulable, PVC gone, HelmRelease Ready, dump
