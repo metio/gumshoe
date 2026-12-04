@@ -136,6 +136,40 @@
     (is (nil? (result/first-unread [warm none])))
     (is (= [["east" silent]] (result/unread-in {"north" warm "east" silent "south" none})))))
 
+;; --- the answer of one result ------------------------------------------------------
+
+(deftest answer-dispatches-on-the-shape-of-the-result
+  (let [ref (ref-of "north")]
+    (testing "a derived absent object read answers nil, never []"
+      (is (nil? (result/answer (result/derived none :celsius))))
+      (is (nil? (result/answer (result/derived (result/absent ref) identity)))))
+    (testing "a present object read nobody derived answers its object"
+      (is (= {:celsius 21} (result/answer warm))))
+    (testing "a derived result answers its value"
+      (is (= 21 (result/answer (result/derived warm :celsius)))))
+    (testing "a list result answers its items as a vector, [] when it found nothing"
+      (is (= [1 2] (result/answer (result/present ref {:items '(1 2)}))))
+      (is (= [] (result/answer (result/absent ref {:items []})))))
+    (testing "an unread result answers nil and throws nothing"
+      (is (nil? (result/answer silent)))
+      (is (nil? (result/answer (result/derived silent :celsius)))))
+    (testing "gumshoe.reads forwards the same function"
+      (is (= {:celsius 21} (reads/answer warm))))))
+
+(deftest combined-without-a-ref-names-the-first-read
+  (let [combination (result/combined [warm none] vector)]
+    (is (result/present? combination))
+    (is (= (:ref warm) (:ref combination)))
+    (is (= [{:celsius 21} nil] (result/value! combination))))
+  (testing "an unanswered combination carries the failing read's own ref"
+    (let [combination (result/combined [warm silent none] vector)]
+      (is (= silent combination))
+      (is (= (:ref silent) (:ref combination)))))
+  (testing "the derived answer of an absent read reaches f as nil"
+    (is (= [nil] (result/value! (result/combined [(result/derived none :celsius)] vector)))))
+  (is (= (result/combined (:ref warm) [warm none] vector)
+         (reads/combined [warm none] vector))))
+
 ;; --- the split -----------------------------------------------------------------------
 
 (defn- requires-of

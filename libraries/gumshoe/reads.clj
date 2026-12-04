@@ -102,6 +102,8 @@
 (forward items! result/items!)
 (forward derived result/derived)
 (forward value! result/value!)
+(forward answer result/answer)
+(forward combined result/combined)
 (forward unread-refusal result/unread-refusal)
 (forward refusal-unless-present result/refusal-unless-present)
 (forward refusal-unless-absent result/refusal-unless-absent)
