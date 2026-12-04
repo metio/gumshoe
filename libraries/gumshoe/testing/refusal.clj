@@ -91,14 +91,13 @@
    It runs both judgements once against that cluster - a command :cluster
    answers as it says, every other `kubectl get` as empty
    (gumshoe.testing.engine/empty-cluster) - and both must refuse, for any
-   reason. The reads
-   are the distinct commands those runs made, so the list follows the code
-   and cannot drift from it. Then, for each read, it runs both judgements
-   again with that command answered `unanswered` at every call; and for a
-   command a judgement made more than once, such as a subject read again
-   after the confirmation, that judgement once more per call, with only
-   that call unanswered.
-   Every one of those judgements must refuse too: proceeding, skipping the
+   reason. The reads are the distinct commands those runs made, so the
+   list follows the code and cannot drift from it. Then, for each read, it
+   runs both judgements again with that command answered `unanswered` at
+   every call; and for a command a judgement made more than once, such as
+   a subject read again after the confirmation, that judgement once more
+   per call, with only that call unanswered. Every one of those
+   judgements must refuse too: proceeding, skipping the
    change as already done, or throwing is a failure that names the read
    and the judgement. A read that only a silenced run makes is answered
    from the same cluster and is not swept in turn.
@@ -431,18 +430,12 @@
                            {:command command :phase phase :nth i})))
                  commands))))
 
-(defn- ordinal
-  [n]
-  (str n (if (#{11 12 13} (mod n 100))
-           "th"
-           (case (mod n 10) 1 "st" 2 "nd" 3 "rd" "th"))))
-
 (defn describe-silence
   "How a failure names silence: the command, or the one call of it in one
    judgement."
   [{:keys [command nth]}]
   (if nth
-    (format "the %s call of %s (its other calls answering)" (ordinal nth) (str/join " " command))
+    (format "call %d of %s (its other calls answering)" nth (str/join " " command))
     (str/join " " command)))
 
 (defn- world-words

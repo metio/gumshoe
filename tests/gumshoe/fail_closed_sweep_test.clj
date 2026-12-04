@@ -137,7 +137,7 @@
       (is (= (sweep-sentence secret-said "but before the confirmation it proceeded") (first found)))
       (is (= (sweep-sentence secret-said "but after the confirmation it proceeded") (second found)))
       (testing "a single call of a read made twice in one judgement is swept alone"
-        (is (some #(str/starts-with? % (str "while the 2nd call of " secret-said " (its other calls answering) does not answer"))
+        (is (some #(str/starts-with? % (str "while call 2 of " secret-said " (its other calls answering) does not answer"))
                   found))))))
 
 (deftest only-the-read-that-fails-open-is-named
@@ -219,10 +219,9 @@
     (testing "a command nothing answered is not silenced"
       (is (= [] (refusal/silences {:before {:calls {:all [c] :unstubbed [c]}}}))))))
 
-(deftest a-silence-names-its-call-with-an-ordinal
+(deftest a-silence-names-its-command-or-its-call
   (is (= "kubectl get a" (refusal/describe-silence {:command ["kubectl" "get" "a"]})))
-  (is (= ["1st" "2nd" "3rd" "4th" "11th" "12th" "13th" "21st" "22nd" "23rd" "101st" "111th"]
-         (for [n [1 2 3 4 11 12 13 21 22 23 101 111]]
-           (second (re-find #"^the (\S+) call" (refusal/describe-silence {:command ["x"] :nth n}))))))
-  (is (= "the 2nd call of kubectl get a (its other calls answering)"
-         (refusal/describe-silence {:command ["kubectl" "get" "a"] :phase :after :nth 2}))))
+  (is (= "call 2 of kubectl get a (its other calls answering)"
+         (refusal/describe-silence {:command ["kubectl" "get" "a"] :phase :after :nth 2})))
+  (is (= "call 11 of x (its other calls answering)"
+         (refusal/describe-silence {:command ["x"] :nth 11}))))
