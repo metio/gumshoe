@@ -959,7 +959,8 @@ mostly data:
   "why"}`; choose the pod in `:reads` with a selected `[:list "pods" …]`.
   `[:effect <type> arg …]` names an
   effect type registered with `gumshoe.effect/register-effect-type!` and
-  its `:args` (a file write, a commit), on the subject or inside an
+  its `:args` (a file write, or a commit with `gumshoe.git`'s
+  `:git-pull` and `:git-commit-push`), on the subject or inside an
   `:each`; its arguments are expressions that never read, the confirmation
   and `--dry-run` show its `:describe`, and a type not registered with
   `:destructive? false` asks for the typed yes and a `:recovery`.
@@ -1252,6 +1253,28 @@ mostly data:
   value passes with a note; mark it `:require` in `:options` when the book
   cannot run without it. A book that hands the value to a process resolves
   it with `(prerequisites/directory-path value)`, the path the check judged;
+- a book that writes into a git checkout and commits takes its git
+  handling from `gumshoe.git` and writes none of its own. Requiring it
+  registers `[:effect :git-pull dir]` (`git -C dir pull --ff-only`) and
+  `[:effect :git-commit-push dir message paths]` (`git add -- paths`,
+  `git commit -m message -- paths`, `git push`, stopping at the first
+  failure, nothing for an empty list), both `:destructive? false`, so the
+  pull and the commit are lines of the confirmed plan. Its `:problems`
+  come from `(git/checkout-problems {:label … :dir … :expected <remote
+  URL> :writes paths})`, `[]` when the checkout may take the plan: a
+  remote other than `:expected` (`canonical-problems`, comparing
+  `normalize-remote`, which equates scp, ssh, https and git URLs and a
+  trailing `.git`), commits the upstream lacks (`ahead-problems`), and
+  written paths already dirty (`collision-problems`). The readers
+  `status`, `remote-url` and `ahead-count` return nil when git could not
+  answer, and each check refuses on nil: an unreadable status, a missing
+  remote or a branch without an upstream is a problem, never a pass. The
+  pure parsers keep that rule: `dirty-paths` and `collisions` return nil
+  for a nil status and `[]` for a clean one; `porcelain-path` names the
+  second, existing path of a rename or copy and unquotes C-style quoted
+  paths (octal bytes as UTF-8); `collisions` compares by path segment, so
+  `tenants/a` never matches `tenants/abc` and an untracked `tenants/a/`
+  covers the files beneath it;
 - a PromQL read goes through `gumshoe.promql`: `(promql/endpoint {:url …
   :flavor :thanos})` (or `:prometheus`, `:mimir` with `:tenant`), then
   `(promql/query! ep "…")`, which returns `{:ok true :series […]}` or `{:ok

@@ -1182,6 +1182,38 @@ typed yes and a `:recovery`, as a delete does. Its post-check is the
 confirmation; a type without it fails that check unless the test names
 what it touches.
 
+### Writing into a git checkout
+
+`gumshoe.git` holds the checks and effects for a book that edits a checkout
+and commits what it wrote, so a casebook does not carry its own git code.
+Requiring the namespace registers two effect types:
+
+- `[:effect :git-pull <dir>]` runs `git -C <dir> pull --ff-only`, so a
+  diverged branch fails instead of merging;
+- `[:effect :git-commit-push <dir> <message> <paths>]` runs `git add --
+  <paths>`, `git commit -m <message> -- <paths>` and `git push`, stopping at
+  the first failure; it stages and commits only the named paths, and does
+  nothing for an empty list.
+
+Both are `:destructive? false` and touch no cluster object; the confirmation
+and `--dry-run` show the git commands they run.
+
+Before the plan, `(git/checkout-problems {:label … :dir … :expected <remote
+URL> :writes [<paths>]})` returns every reason the checkout may not take
+it, `[]` when it may: a remote that is not `:expected`
+(`canonical-problems`, comparing `normalize-remote` forms, so
+`git@host:org/repo.git` and `https://host/org/repo` match), commits the
+upstream lacks (`ahead-problems`), and written paths that already carry
+uncommitted changes (`collision-problems`, over `git status --porcelain`,
+by path segment, so `tenants/a` never matches `tenants/abc` and an
+untracked `tenants/a/` covers the files beneath it). The readers
+(`status`, `remote-url`, `ahead-count`) return nil when git could not
+answer, and every check treats nil as a problem: an unreadable status, a
+missing remote or a branch without an upstream refuses the run. The parsers
+(`porcelain-entry`, `porcelain-path`, `dirty-paths`, `collisions`) are pure;
+a rename or copy names both paths, the existing one second, and quoted
+paths are unquoted, octal escapes decoded as UTF-8.
+
 ### Detectives written as data
 
 A detective - reads, pure checks, findings - is data too. It declares
