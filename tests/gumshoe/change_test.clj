@@ -90,16 +90,19 @@
     (testing label
       (is (= expected (change/normalize spec))))))
 
-(deftest every-other-key-is-carried-as-it-is
+(deftest every-other-permitted-key-is-carried-as-it-is
   (let [spec {:title "t" :description "d" :options {:n {:desc "n"}} :prerequisites {}
               :select one :reads {:live live} :values {:stamp stamp} :refusal refusal
               :confirm {:action "act" :destructive? true :separately? true}
               :items items :announce announce :effect effect-fn :verify verify
               :no-verify "why" :recovery "undo it" :confirmed? true
-              ::playbook-key 1 :position :after-x}]
+              :outline ["a line"] ::playbook-key 1}]
     (is (= spec (change/normalize spec)))
     (is (= {:connect connect :select one :effect effect-fn}
-           (change/normalize {:connect connect :select one :effect effect-fn})))))
+           (change/normalize {:connect connect :select one :effect effect-fn})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"the spec carries :position"
+                          (change/normalize (assoc spec :position :after-x)))
+        "an unqualified key gumshoe does not know is refused, not carried")))
 
 (deftest reads-and-values-and-their-aliases
   (doseq [[label spec expected]

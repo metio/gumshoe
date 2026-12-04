@@ -179,7 +179,8 @@
              [":no-guard beside :precondition" [{:precondition f} {:no-guard "why"}] #"says it has no guard"]
              [":no-guard beside a subject" [{:no-guard "why"} {:subject {:type "a"}}] #"says it has no guard"]
              [":no-verify that is not a string" [{:no-verify "why"} {:no-verify 1}] #"give :no-verify differently"]
-             ["a key compose has no rule for" [{:check f} {:check g}] #"give :check differently"]
+             ["a key compose has no rule for" [{::check f} {::check g}] #"give :gumshoe.change-compose-test/check differently"]
+             ["a key no change may carry" [{:check f} {:check g}] #"the spec carries :check"]
              [":confirmed?" [{:confirmed? true} {:confirmed? false}] #"give :confirmed\? differently"]]]
       (testing label
         (let [why (apply refused-why parts)]
