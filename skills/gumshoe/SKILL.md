@@ -1575,6 +1575,45 @@ destructive spec with no `:refusal`, `:precondition`, `:subject`,
 default, a finding under `:guards :require`, and a failure in gumshoe's own
 gate.
 
+Three source checks read the casebook's books and libraries for mistakes
+that otherwise surface only when the code runs, after the operator
+confirmed a change. Each prints `note:` lines by default and fails the task
+once its option is `:require`; gumshoe's own gate requires all three:
+
+- `context-key` (`:context-keys :require`, `conformance/context-key-problems`):
+  a callback (`:refusal`, `:precondition`, `:problems`, `:items`,
+  `:announce`, `:effect`, `:verify`, `:done`, `:pin`, `:subjects`) of a spec
+  map literal destructures a key the engine does not bind
+  (`gumshoe.change/context-keys`) and the spec's `:derive`, `:values`,
+  `:reads` and `:recheck` do not declare, so it is always nil. A spec whose
+  `:derive` only delegates to a function builds no map literal, and is not
+  judged;
+- `kube-context` (`:kube-context :require`,
+  `conformance/kube-context-problems`): a call to `kubectl/current-context`
+  or `kubectl/current-cluster`, a gumshoe.kubectl function handed a literal
+  context or nil, or `kubectl` run as a program without `--context`
+  (`kubectl config` excepted). Such a book acts on whatever cluster the
+  operator's shell points at, whatever `--context` it offers; pass the
+  `:context` the change hands its callbacks, or
+  `gumshoe.kube-context/current-context` outside a change;
+- `arity` (`:arities :require`, `conformance/arity-problems`): a call into a
+  gumshoe namespace, by alias or fully qualified, whose argument count
+  matches no arity in the loaded var's `:arglists`. Threading macros are
+  expanded first, so `(-> context (kubectl/get-all "pods"))` passes. The
+  casebook's own functions are not judged.
+
+A casebook that has cleared the notes gates on all three:
+
+```clojure
+verify {:doc "Check the casebook's books and libraries"
+        :requires ([gumshoe.conformance :as conformance])
+        :task (conformance/verify! {:license "0BSD" :context-keys :require
+                                    :kube-context :require :arities :require})}
+```
+
+`conformance/source-problems` runs the three over a list of files and
+returns the findings as data, for a casebook test or a bespoke report.
+
 ## Output primitives
 
 A book renders everything it prints on the terminal through

@@ -13,6 +13,7 @@
             [gumshoe.outcome :as outcome]
             [gumshoe.watch :as watch]
             [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.announce :as announce]
             [gumshoe.prometheus :as prometheus]
@@ -148,8 +149,8 @@
 
 (defn- delete-metric
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         services (delay (kubectl/get-selected context "services" (:selector opts)))
         target (select/pick (assoc service-select
                                    :candidates (fn [_] (kubectl/namespaces-names @services))

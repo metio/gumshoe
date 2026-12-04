@@ -6,6 +6,7 @@
    endpoints, and rule evaluation health."
   (:require [gumshoe.detective :as detective]
             [gumshoe.detectives.thanos :as thanos-detectives]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
             [gumshoe.thanos :as thanos]))
@@ -39,7 +40,7 @@
   "Selects the Thanos Query service and runs the collection over a
    port-forward to it, handing it the forwarded base URL as :query-url."
   [opts run]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         services (delay (kubectl/get-selected context "services" (:selector opts)))
         target (select/pick (assoc service-select
                                    :candidates (fn [_] (kubectl/namespaces-names @services))

@@ -14,6 +14,7 @@
             [gumshoe.detectives.cnpg :as cnpg]
             [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
@@ -134,7 +135,7 @@
 
 (defn- console
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         clusters (delay (kubectl/items-of (kubectl/get-all context cnpg/cluster-type)))
         chosen (select/pick (assoc cluster-select :candidates (fn [_] (mapv kubectl/namespace-name-of @clusters)))
                             opts context)]

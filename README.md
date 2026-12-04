@@ -792,7 +792,10 @@ it is destructive, its prerequisites, an effect, and a post-check or the
 reason it has none (`:no-verify "why"`), a declared `:pin` follows the
 picked namespace, and the checklist that runs it names the type of every
 object its `:touches` declares, as the plural or plural.group, under the
-permission its verb needs. The rules live in `gumshoe.conformance`, so a casebook runs
+permission its verb needs. The source is read for three more mistakes: a
+callback destructuring a context key its spec never declares, a kubectl
+call that does not act on the run's kube context, and a call into a
+gumshoe namespace whose argument count no arity of the function takes. The rules live in `gumshoe.conformance`, so a casebook runs
 the same checks against its own books and libraries with `bb verify` (see
 `casebook-example/bb.edn`).
 

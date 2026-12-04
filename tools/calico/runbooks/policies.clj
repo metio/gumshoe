@@ -8,7 +8,7 @@
   (:require [gumshoe.calico.policies :as policies]
             [gumshoe.detective :as detective]
             [gumshoe.detectives.calico-policies :as calico-policies]
-            [gumshoe.kubectl :as kubectl]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.stdout :as stdout]))
 
 (def options
@@ -20,7 +20,7 @@
   "Both groups' policies, read in the namespace asked for or in every
    namespace, shown as a table in a text run."
   [{:keys [namespace output]}]
-  (let [results (policies/read-groups (kubectl/current-context) (or namespace :all))
+  (let [results (policies/read-groups (kube-context/current-context) (or namespace :all))
         evidence (calico-policies/evidence-of results (when namespace [namespace]))]
     (when (= "text" (or output "text"))
       (let [rows (policies/rows (calico-policies/reading-of evidence))]

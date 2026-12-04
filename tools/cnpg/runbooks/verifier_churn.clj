@@ -6,6 +6,7 @@
    apart, and says whether something is re-deriving them behind the poolers."
   (:require [gumshoe.cnpg.verifier-churn :as churn]
             [gumshoe.detectives.pooler :as pooler]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]
@@ -48,7 +49,7 @@
 
 (defn- churn-check
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         clusters (delay (kubectl/items-of (kubectl/get-all context pooler/cluster-type)))
         chosen (select/pick (assoc cluster-select :candidates (fn [_] (mapv kubectl/namespace-name-of @clusters)))
                             opts context)]

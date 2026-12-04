@@ -5,6 +5,7 @@
   "Starts a standalone interactive netshoot pod in a namespace."
   (:require [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]))
@@ -31,8 +32,8 @@
 
 (defn- run-netshoot
   [opts _ctx]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         namespace (select/pick namespace-select opts context)
         host-network (boolean (:host-network opts))]
     (if (nil? namespace)

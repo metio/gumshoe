@@ -96,6 +96,36 @@
                   parsed-books
                   (parsed libraries)))))
 
+;; --- the source checks ----------------------------------------------------
+
+(def ^:private source-files
+  "Every core, tool and example book and library the source checks read."
+  (concat book-files tool-book-files library-files tool-library-files
+          (conformance/clj-files ["casebook-example/runbooks" "casebook-example/playbooks"
+                                  "casebook-example/libraries"])))
+
+(def ^:private kubeconfig-allowed
+  "Files that may read the kubeconfig's current context, each with the reason."
+  {"libraries/gumshoe/kube_context.clj"
+   "it answers with the kubeconfig's current context outside a pinned run, for every other caller"
+   "libraries/gumshoe/kubectl.clj"
+   "it defines the kubeconfig readers and the capability probes that take no context"
+   "libraries/gumshoe/detectives/registry.clj"
+   "the capability detectors probe the kubeconfig's current context, so their answers are matched against it"})
+
+(deftest every-callback-reads-only-context-keys-its-spec-declares
+  (assert-none (conformance/context-key-problems (parsed source-files))))
+
+(deftest every-kubectl-call-acts-on-the-runs-kube-context
+  (let [found (conformance/kube-context-problems (parsed source-files))]
+    (assert-none (remove #(contains? kubeconfig-allowed (:file %)) found))
+    (testing "every allowed file still reads the kubeconfig, so the list does not outlive its reason"
+      (doseq [file (keys kubeconfig-allowed)]
+        (is (some #(= file (:file %)) found) file)))))
+
+(deftest every-gumshoe-call-matches-an-arity-of-its-var
+  (assert-none (conformance/arity-problems (parsed source-files))))
+
 (deftest every-option-is-documented-and-aliases-never-collide
   (assert-none (conformance/option-problems (parsed book-files))))
 

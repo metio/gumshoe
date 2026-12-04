@@ -11,6 +11,7 @@
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
             [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.announce :as announce]
             [gumshoe.outcome :as outcome]
@@ -82,8 +83,8 @@
 
 (defn- restore
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         file (:dump opts)
         ;; read only once the file exists and is complete
         refusal (delay (transaction-refusal file (script/file-transaction-breakers file)))]

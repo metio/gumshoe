@@ -5,6 +5,7 @@
   "Runs etcdctl inside kubeadm etcd pods using the certificates on the node,
    and the pick of the etcd pod every etcd book starts with."
   (:require [clojure.string :as str]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
             [gumshoe.shell :as shell]
@@ -88,7 +89,7 @@
    through it."
   [& arguments]
   (fn [opts _ctx]
-    (let [context (kubectl/current-context)]
+    (let [context (kube-context/current-context)]
       (if-let [target (select/pick pod-select opts context)]
         (let [{:keys [namespace name]} (kubectl/namespace-name-map target)]
           (stdout/print-section-marker)

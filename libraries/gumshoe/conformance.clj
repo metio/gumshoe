@@ -51,6 +51,15 @@
    it has fixed or annotated its specs passes :spec-contract :advise, and
    these findings are printed as notes until it drops the option.
 
+   Three checks read the source for mistakes that otherwise surface only
+   when the code runs: a callback destructuring a context key its spec
+   never declares (context-key-problems), a kubectl call that does not act
+   on the run's kube context (kube-context-problems), and a call into a
+   gumshoe namespace with an argument count no arity of the loaded var
+   takes (arity-problems). Their findings are notes unless the caller
+   passes :context-keys :require, :kube-context :require and
+   :arities :require.
+
    An advisory names something worth a look that the gate does not fail on:
    a mutation book whose spec declares no :recovery, a destructive spec
    without a guard unless :guards :require, an outcome glyph written by hand
@@ -880,6 +889,362 @@
             (spec-findings specs library-specs)
             (guard-findings specs library-specs))))
 
+;; --- source checks: context keys, the kube context, call arities ------------
+;;
+;; A callback, a kubectl call and a call into gumshoe each fail only when
+;; the code that makes them runs, which for a change is after the operator
+;; confirmed it. These checks read the source: what a callback destructures
+;; against what its spec declares, which kube context a kubectl call is
+;; handed, and how many arguments a gumshoe function is called with against
+;; the arities its loaded var declares.
+
+(defn- call-head
+  [form]
+  (when (and (seq? form) (symbol? (first form))) (first form)))
+
+(defn- call-head*
+  "The head of a call form whatever it is, a keyword included."
+  [form]
+  (when (seq? form) (first form)))
+
+(defn- code-nodes
+  "Every node of forms that is code: quoted forms and (comment ...) blocks
+   hold data or prose, so nothing below them is visited. A map is visited
+   through its keys and values."
+  [forms]
+  (tree-seq (fn [x] (and (coll? x) (not (#{'quote 'comment} (call-head x)))))
+            (fn [x] (if (map? x) (mapcat identity x) (seq x)))
+            (vec forms)))
+
+(defn- line-of
+  [form]
+  (or (:row (meta form)) "?"))
+
+(defn require-aliases
+  "{alias namespace} for every libspec of the ns form's :require that names
+   an :as alias, from a file's parsed forms."
+  [forms]
+  (into {}
+        (for [clause (rest (ns-form forms))
+              :when (and (seq? clause) (= :require (first clause)))
+              spec (rest clause)
+              :when (and (vector? spec) (symbol? (first spec)))
+              :let [alias (some (fn [[k v]] (when (= :as k) v)) (partition 2 1 (rest spec)))]
+              :when (symbol? alias)]
+          [alias (first spec)])))
+
+(defn resolve-symbol
+  "The fully qualified symbol a namespaced symbol names under aliases (see
+   require-aliases): its alias resolved, or itself when its namespace is no
+   alias. nil for a symbol without a namespace."
+  [aliases sym]
+  (when-let [ns-part (and (symbol? sym) (namespace sym))]
+    (symbol (str (get aliases (symbol ns-part) ns-part)) (name sym))))
+
+;; context keys
+
+(def ^:private context-producers
+  "The keys of a spec that put names into the context its callbacks see."
+  [:derive :recheck :values :reads])
+
+(def context-callbacks
+  "The keys of a spec whose function receives the change's context."
+  [:refusal :precondition :problems :items :announce :effect :verify :done :satisfied? :pin :subjects])
+
+(defn- fn-literal?
+  [form]
+  (contains? #{'fn 'fn*} (call-head form)))
+
+(defn- fn-arities
+  "[[params body..] ..] of a fn literal, each arity's parameter vector and
+   body."
+  [form]
+  (let [tail (drop-while #(not (or (vector? %) (seq? %))) (rest form))]
+    (if (vector? (first tail))
+      [tail]
+      (filter #(and (seq? %) (vector? (first %))) tail))))
+
+(defn- fn-bodies
+  [form]
+  (mapcat rest (fn-arities form)))
+
+(defn- destructured-keys
+  "The keys a fn literal destructures from the map its first parameter
+   receives, in any arity: its :keys, and each {local :key} entry. nil for a
+   form that is no fn literal or takes no map."
+  [form]
+  (when (fn-literal? form)
+    (not-empty
+     (into (sorted-set)
+           (for [[params] (fn-arities form)
+                 :let [binding (first params)]
+                 :when (map? binding)
+                 k (concat (for [s (:keys binding) :when (symbol? s)]
+                             (keyword (namespace s) (name s)))
+                           (for [[local k] binding :when (and (symbol? local) (keyword? k))] k))]
+             k)))))
+
+(defn- built-keys
+  "The keys a body is seen to build: the keys of every keyword-keyed map
+   literal in it and every key an assoc in it names. Over-approximate on
+   purpose, so a key it counts as built can only let a read through."
+  [body]
+  (into #{}
+        (mapcat (fn [node]
+                  (cond
+                    (and (map? node) (seq node) (every? keyword? (keys node))) (keys node)
+                    (= "assoc" (some-> (call-head node) name)) (filter keyword? (take-nth 2 (drop 2 node)))
+                    :else nil)))
+        (code-nodes body)))
+
+(defn defined-keys
+  "{name keys} for every defn and defn- of the parsed files: the keys its
+   body builds (see built-keys), by the function's bare name, so a :derive
+   that merges a helper's map produces that helper's keys whatever alias
+   calls it."
+  [parsed]
+  (into {}
+        (for [{:keys [forms]} parsed
+              form (code-nodes forms)
+              :when (and (#{'defn 'defn-} (call-head form)) (symbol? (second form)))]
+          [(name (second form)) (built-keys (drop 2 form))])))
+
+(defn- produced-by
+  "The keys a :derive or :recheck fn literal produces, from its own body and
+   the helpers of `index` it calls; nil when that is unknown: a value that
+   is no fn literal, or one whose body builds no map literal, which
+   delegates the whole context to code read elsewhere."
+  [index form]
+  (when (fn-literal? form)
+    (let [bodies (fn-bodies form)
+          own (built-keys bodies)]
+      (when (seq own)
+        (into own (mapcat #(when (symbol? %) (get index (name %)))) (code-nodes bodies))))))
+
+(defn spec-context-keys
+  "Pure: the context keys the callbacks of a spec map literal destructure
+   that neither the engine binds (gumshoe.change/context-keys) nor the spec
+   declares - its :values and :reads names and what its :derive and
+   :recheck build - as [callback key] pairs. `index` holds the keys helper
+   functions build (see defined-keys). nil when what the spec declares is
+   unknown: a :values or :reads that is no map literal, or a :derive or
+   :recheck whose keys cannot be read off the source (see produced-by)."
+  [index spec]
+  (let [named (for [k [:values :reads] :when (contains? spec k)] (get spec k))
+        built (for [k [:derive :recheck] :when (contains? spec k)] (produced-by index (get spec k)))]
+    (when (and (every? map? named) (every? some? built))
+      (let [declared (into change/context-keys (concat (mapcat keys named) (apply concat built)))]
+        (for [callback context-callbacks
+              k (destructured-keys (get spec callback))
+              :when (not (declared k))]
+          [callback k])))))
+
+(defn- spec-literal?
+  "A map literal that declares context, so what its callbacks read can be
+   judged against it: a :derive, :recheck, :values or :reads beside at
+   least one callback."
+  [node]
+  (and (map? node)
+       (some #(contains? node %) context-producers)
+       (some #(contains? node %) context-callbacks)))
+
+(defn context-key-problems
+  "A :context-key finding for each context key a callback of a spec map
+   literal destructures that nothing gives it (see spec-context-keys): such
+   a key is nil whenever the callback runs, so a :refusal keyed on it
+   refuses nothing and a :verify keyed on it checks nothing. Helpers are
+   looked up in the parsed files themselves."
+  [parsed]
+  (let [index (defined-keys (filter :forms parsed))]
+    (for [{:keys [file forms]} parsed
+          :when forms
+          node (code-nodes forms)
+          :when (spec-literal? node)
+          [callback k] (spec-context-keys index node)]
+      (finding file :context-key
+               (format "line %s: the %s of a spec destructures %s, which the engine does not bind and the spec's :derive, :values, :reads and :recheck do not declare, so it is always nil"
+                       (line-of node) callback k)))))
+
+;; the kube context
+
+(declare threads-expanded)
+
+(def kubeconfig-readers
+  "The functions that read the kubeconfig's current context as it stands
+   now, which may differ from the context the run pinned."
+  '#{gumshoe.kubectl/current-context gumshoe.kubectl/current-cluster})
+
+(def ^:private argv-heads
+  "Calls that build an argument vector rather than run it."
+  #{"concat" "into" "conj"})
+
+(def ^:private non-running-heads
+  "Calls whose literal \"kubectl\" argument is a value compared or an
+   argument vector built, not a program run."
+  (into #{"=" "not=" "identical?" "contains?" "starts-with?" "ends-with?" "includes?" "case" "condp"}
+        argv-heads))
+
+(defn- program-of
+  "The literal program name a call runs when its first argument (after the
+   function an apply names) is a string or begins with one, as in
+   (shell/execute \"kubectl\" ...) or (apply run (concat [\"kubectl\"] ...)),
+   the vector built by concat, into or conj."
+  [form]
+  (let [args (if (= "apply" (name (call-head form))) (drop 2 form) (rest form))]
+    (loop [x (first args)]
+      (cond
+        (string? x) x
+        (vector? x) (recur (first x))
+        (argv-heads (some-> (call-head x) name)) (recur (second x))
+        :else nil))))
+
+(defn- names-context?
+  "Whether a form hands kubectl a context: a string beginning with
+   --context anywhere inside it, or the context itself, as a local named
+   context or a (:context ..) lookup, handed to a helper that builds the
+   flag."
+  [form]
+  (boolean (some #(or (and (string? %) (str/starts-with? % "--context"))
+                      (= 'context %)
+                      (= :context (call-head* %)))
+                 (code-nodes [form]))))
+
+(defn- literal-context?
+  [x]
+  (or (nil? x) (string? x)))
+
+(defn- context-first?
+  "Whether an arity of arglists that accepts n arguments takes the kube
+   context as its first parameter, named context."
+  [arglists n]
+  (some (fn [arglist]
+          (let [v (vec arglist)
+                fixed (vec (take-while #(not= '& %) v))]
+            (and (= 'context (first v))
+                 (if (= (count fixed) (count v)) (= n (count v)) (>= n (count fixed))))))
+        arglists))
+
+(defn- arglists-of
+  [qualified]
+  (try
+    (require (symbol (namespace qualified)))
+    (some-> (find-var qualified) meta :arglists)
+    (catch Throwable _ nil)))
+
+(defn kube-context-problems
+  "A :kube-context finding for each kubectl call that does not act on the
+   run's kube context: a read of the kubeconfig's current context (see
+   kubeconfig-readers), a gumshoe.kubectl function whose context parameter
+   is handed a literal name or nil, and a kubectl run as a program without
+   --context, except `kubectl config`, which reads the kubeconfig itself.
+   Threading macros are expanded first (see threads-expanded). A book that offers --context, or runs inside a playbook pinned to one,
+   and asks the kubeconfig instead acts on whatever cluster the operator's
+   shell points at. The run's context is the :context a change hands its
+   callbacks, or gumshoe.kube-context/current-context outside a change."
+  [parsed]
+  (for [{:keys [file forms]} parsed
+        :when forms
+        :let [aliases (require-aliases forms)]
+        node (code-nodes (threads-expanded forms))
+        :let [head (call-head node)
+              qualified (resolve-symbol aliases head)
+              program (when head (program-of node))
+              problem (cond
+                        (contains? kubeconfig-readers qualified)
+                        (format "calls %s, which reads the kubeconfig's current context instead of the run's; take the :context the change hands its callbacks, or gumshoe.kube-context/%s"
+                                head (name qualified))
+
+                        (and qualified (= "gumshoe.kubectl" (namespace qualified))
+                             (literal-context? (second node)) (next node)
+                             (context-first? (arglists-of qualified) (dec (count node))))
+                        (format "hands %s the literal context %s instead of the run's" head (pr-str (second node)))
+
+                        (and (= "kubectl" program)
+                             (not (non-running-heads (name head)))
+                             (not= "config" (let [args (if (= "apply" (name head)) (drop 2 node) (rest node))]
+                                              (second args)))
+                             (not (names-context? node)))
+                        (format "runs kubectl through %s without --context, so it acts on the kubeconfig's current context" head))]
+        :when problem]
+    (finding file :kube-context (format "line %s %s" (line-of node) problem))))
+
+;; gumshoe call arities
+
+(def ^:private threading-macros
+  '[-> ->> some-> some->> cond-> cond->> as-> doto])
+
+(def ^:private threading-heads
+  (into #{} (mapcat (fn [m] [m (symbol "clojure.core" (str m))])) threading-macros))
+
+(defn- expand-threading
+  "form with every threading macro in it expanded, repeatedly until none is
+   left, so a threaded call is seen with the argument the macro inserts."
+  [form]
+  (let [expanded (if (contains? threading-heads (call-head form))
+                   (try (macroexpand form) (catch Throwable _ form))
+                   form)]
+    (cond
+      (not= expanded form) (recur expanded)
+      (#{'quote 'comment} (call-head form)) form
+      (map-entry? form) (mapv expand-threading form)
+      (seq? form) (with-meta (apply list (map expand-threading form)) (meta form))
+      (vector? form) (with-meta (mapv expand-threading form) (meta form))
+      (map? form) (with-meta (into {} (map (fn [[k v]] [(expand-threading k) (expand-threading v)])) form) (meta form))
+      (set? form) (with-meta (into #{} (map expand-threading) form) (meta form))
+      :else form)))
+
+(defn threads-expanded
+  "Pure: the forms with every threading macro (->, ->>, some->, some->>,
+   cond->, cond->>, as->, doto, bare or clojure.core-qualified) expanded
+   away, until none is left."
+  [forms]
+  (mapv expand-threading forms))
+
+(defn accepts?
+  "Whether an :arglists value takes n arguments, a variadic arity counting
+   for n at or above its fixed parameters."
+  [arglists n]
+  (boolean
+   (some (fn [arglist]
+           (let [v (vec arglist)
+                 fixed (count (take-while #(not= '& %) v))]
+             (if (= fixed (count v)) (= n fixed) (>= n fixed))))
+         arglists)))
+
+(defn gumshoe-namespace?
+  [ns-sym]
+  (str/starts-with? (str ns-sym) "gumshoe."))
+
+(defn arity-problems
+  "An :arity finding for each call into a gumshoe namespace (gumshoe.*, by
+   alias or fully qualified) whose argument count matches no arity in the
+   :arglists of the loaded var. Threading macros are expanded first (see
+   threads-expanded). A casebook's own functions are not judged, and a var
+   without :arglists or a namespace that cannot be required is skipped. The
+   call would otherwise throw an ArityException only when the code making
+   it runs."
+  [parsed]
+  (for [{:keys [file forms]} parsed
+        :when forms
+        :let [aliases (require-aliases forms)]
+        node (code-nodes (threads-expanded (remove #(= 'ns (call-head %)) forms)))
+        :let [qualified (resolve-symbol aliases (call-head node))]
+        :when (and qualified (gumshoe-namespace? (namespace qualified)))
+        :let [arglists (arglists-of qualified)
+              n (dec (count node))]
+        :when (and (seq arglists) (not (accepts? arglists n)))]
+    (finding file :arity
+             (format "line %s calls %s with %d argument%s, which matches none of %s"
+                     (line-of node) (call-head node) n (if (= 1 n) "" "s")
+                     (str/join " " (map pr-str arglists))))))
+
+(defn source-problems
+  "context-key-problems, kube-context-problems and arity-problems of the
+   files, parsed here."
+  [files]
+  (let [parsed (mapv parse files)]
+    (vec (concat (context-key-problems parsed) (kube-context-problems parsed) (arity-problems parsed)))))
+
 (defn advisories
   "Every advisory for the book files (see without-recovery). None fails the
    gate."
@@ -902,10 +1267,15 @@
    into failing on it. The :glyph findings (see hand-written-glyphs) are
    advisories too unless `glyphs` is :require, so a casebook moves its
    hand-written marks onto the theme before the gate holds it to that.
+   The source checks are advisories by default as well, each failing the
+   gate once its option is :require: `context-keys` for the :context-key
+   findings (see context-key-problems), `kube-context` for the
+   :kube-context findings (see kube-context-problems), and `arities` for
+   the :arity findings (see arity-problems).
    :advisories holds them, every advisory of `advisories`, and the
    :option-order findings of option-order-findings, which only change how
    --help reads."
-  [{:keys [books libraries license load? spec-contract guards glyphs] :as opts}]
+  [{:keys [books libraries license load? spec-contract guards glyphs context-keys kube-context arities] :as opts}]
   (let [edn-books (filter edn-book? books)
         parsed-books (mapv parse (remove edn-book? books))
         parsed-libraries (mapv parse libraries)
@@ -920,7 +1290,12 @@
                      (and (not= :require guards) (= :guard check))))
         advised (filter noted? contract)
         hand-glyphs (hand-written-glyphs parsed)
-        glyphs-gate? (= :require glyphs)]
+        glyphs-gate? (= :require glyphs)
+        source-gate {:context-key context-keys :kube-context kube-context :arity arities}
+        source (group-by #(= :require (source-gate (:check %)))
+                         (concat (context-key-problems parsed)
+                                 (kube-context-problems parsed)
+                                 (arity-problems parsed)))]
     {:findings (vec (concat (unparseable parsed)
                             (when-not (false? license)
                               (missing-license (concat books libraries) license))
@@ -931,11 +1306,13 @@
                             (option-problems parsed-books)
                             (load-findings loaded)
                             (remove noted? contract)
-                            (when glyphs-gate? hand-glyphs)))
+                            (when glyphs-gate? hand-glyphs)
+                            (get source true)))
      :advisories (vec (concat (without-recovery (filter :forms parsed-books))
                               (option-order-findings loaded)
                               advised
-                              (when-not glyphs-gate? hand-glyphs)))}))
+                              (when-not glyphs-gate? hand-glyphs)
+                              (get source false)))}))
 
 (defn findings
   "Every finding for the book and library files (see report, which takes the
@@ -984,8 +1361,9 @@
    A casebook that carries no SPDX headers passes :license false, one
    whose mutation specs should be noted rather than fail it :spec-contract
    :advise, one that fails on a destructive spec without a guard
-   :guards :require, and one that fails on a hand-written outcome glyph
-   :glyphs :require."
+   :guards :require, one that fails on a hand-written outcome glyph
+   :glyphs :require, and one that fails on the source checks
+   :context-keys :require, :kube-context :require and :arities :require."
   [opts]
   (let [{:keys [books libraries] :as files} (files-in opts)
         {found :findings advised :advisories} (report (merge (with-library-classpath opts) files))]

@@ -14,6 +14,7 @@
    between the confirmation and the effect, a failure part-way prints what
    it left behind, and the result is verified volume by volume."
   (:require [gumshoe.interact :as interact]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.outcome :as outcome]
@@ -127,8 +128,8 @@
 
 (defn- enlarge
   [opts {:keys [announcement-data]}]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         capacity (storage/normalize-capacity (:capacity opts))]
     (if-let [target (select/pick statefulset-select opts context)]
       (let [{:keys [namespace name]} (kubectl/namespace-name-map target)

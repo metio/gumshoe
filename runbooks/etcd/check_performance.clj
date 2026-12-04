@@ -8,6 +8,7 @@
   (:require [gumshoe.effect :as effect]
             [gumshoe.etcd :as etcd]
             [gumshoe.flow :as flow]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.runbook :as runbook]
             [gumshoe.select :as select]))
@@ -24,8 +25,8 @@
 
 (defn- check-performance
   [opts _ctx]
-  (let [context (kubectl/current-context)
-        cluster (kubectl/current-cluster)
+  (let [context (kube-context/current-context)
+        cluster (kube-context/current-cluster)
         workload (:workload opts)]
     (if-let [target (select/pick etcd/pod-select opts context)]
       (let [{:keys [namespace name]} (kubectl/namespace-name-map target)]

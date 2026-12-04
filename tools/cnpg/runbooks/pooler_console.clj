@@ -5,6 +5,7 @@
   "Reads a Pooler's PgBouncer admin console and recent log, and says which of
    the two look-alike faults it is."
   (:require [gumshoe.detectives.pooler :as pooler]
+            [gumshoe.kube-context :as kube-context]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.pooler-console :as console]
             [gumshoe.runbook :as runbook]
@@ -48,7 +49,7 @@
 
 (defn- console
   [opts _ctx]
-  (let [context (kubectl/current-context)
+  (let [context (kube-context/current-context)
         poolers (delay (kubectl/items-of (kubectl/get-all context pooler/pooler-type)))
         chosen (select/pick (assoc pooler-select :candidates (fn [_] (mapv kubectl/namespace-name-of @poolers)))
                             opts context)]
