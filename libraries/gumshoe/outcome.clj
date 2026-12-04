@@ -64,6 +64,16 @@
   [step]
   (record! update :unrehearsed (fnil conj []) step))
 
+(defn unsupported-rehearsal!
+  "A --dry-run reached the confirmation of a change that runs outside a
+   plan; `action` names it. The rehearsal showed the confirmation and ran
+   nothing, which is all it can do for such a book, so the run is judged by
+   what else it recorded: alone, it is a rehearsal that did its job and
+   exits 0 (see failed?). The first action is kept, as the one the book
+   stopped at."
+  [action]
+  (record! update :no-dry-run #(or % (str action))))
+
 (defn paused!
   "A playbook stopped at a pause it can not wait at; `how` says how to continue."
   [how]
@@ -237,6 +247,21 @@
   [{:keys [applied thunk]}]
   (or (pos? (or applied 0)) (some? thunk)))
 
+(defn unsupported-rehearsal-only?
+  "Pure: whether a run's :failed outcome comes only from a confirmation its
+   rehearsal could not show (unsupported-rehearsal!): the book stopped there
+   because the confirmation answered no, and the record holds no refusal,
+   abort, pause, incomplete reason or critical finding that would have
+   failed it anyway. An unexpected error is never forgiven."
+  [outcome {:keys [no-dry-run refused aborted paused incomplete] :as record}]
+  (boolean (and (= :failed outcome)
+                (some? no-dry-run)
+                (nil? refused)
+                (nil? aborted)
+                (nil? paused)
+                (empty? incomplete)
+                (zero? (or (get-in record [:findings :critical]) 0)))))
+
 (defn failed?
   "Pure: whether the record and the outcome make the run a failure: the action
    failed or threw, a rehearsal found an unmet precondition or a step it
@@ -244,9 +269,12 @@
    thunk reported a failure, or a run aborted after it had changed something.
    A failure recorded anywhere in the run fails it, whatever the action
    returned, so no banner can call a run done that exits 1, and none can
-   call it failed while it exits 0."
+   call it failed while it exits 0. The one failed action that does not
+   fail the run is a rehearsal that stopped at a confirmation it could not
+   show and recorded nothing else (unsupported-rehearsal-only?): the book
+   supports no dry run, and the rehearsal said so and ran nothing."
   [outcome {:keys [unmet unrehearsed stopped verified thunk aborted] :as record}]
-  (boolean (or (not= :ok outcome)
+  (boolean (or (and (not= :ok outcome) (not (unsupported-rehearsal-only? outcome record)))
                (seq unmet)
                (seq unrehearsed)
                (some? stopped)
@@ -402,6 +430,12 @@
                   (when (seq unrehearsed)
                     (str "; not rehearsed: " (str/join ", " unrehearsed)
                          " - a real run would do there what this rehearsal could not show")))}
+
+      ;; a book whose change runs outside a plan: the rehearsal showed its
+      ;; confirmation and ran nothing, which is all it can do
+      (and dry-run? (:no-dry-run record) (not failed))
+      {:tone :neutral
+       :text "DRY RUN - this book supports no dry run - nothing was run; the confirmation above is what a real run asks"}
 
       ;; a rehearsal that failed before it showed its plan rehearsed nothing
       (and dry-run? changes? failed)

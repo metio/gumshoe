@@ -235,7 +235,8 @@ Every book behaves the same way:
   shows exactly the commands it *would* run (`would run: kubectl cordon
   worker-3`), and touches nothing - no prompt, no announcement. Books whose
   mutation is expressed as an effect plan get this for free; a book that can not
-  be safely dry-run refuses under `--dry-run` rather than risk it. A dry run
+  be safely dry-run shows its confirmation, runs nothing and ends `DRY RUN -
+  this book supports no dry run - nothing was run` with exit 0. A dry run
   still checks each step's precondition against the current state and warns
   when the real run would refuse that step, then rehearses the steps after it,
   since an earlier step may be what the warned step waits for. The banner

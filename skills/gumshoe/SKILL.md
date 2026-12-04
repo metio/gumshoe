@@ -154,9 +154,12 @@ otherwise ask for:
   share its findings.
 - **Read the exit code.** `0` means success or nothing critical; `1` means a
   critical finding, a failure, any abort, or a failed post-check. Every abort
-  exits 1 whether or not anything changed: a declined confirmation, a
-  precondition that no longer held after it, or a confirmation refused under
-  `--dry-run`. The final banner agrees with it: a green `DONE` only exits 0,
+  exits 1 whether or not anything changed: a declined confirmation, or a
+  precondition that no longer held after it. A `--dry-run` of a book whose
+  change runs outside a plan stops at its confirmation, prints the summary,
+  ends `DRY RUN - this book supports no dry run - nothing was run` and exits
+  0, unless a refusal, an unheld precondition or an error in the same run
+  fails it. The final banner agrees with it: a green `DONE` only exits 0,
   and a `FAILED`, `NOT VERIFIED`, `ABORTED` or `DRY RUN failed` banner only
   exits 1. `ABORTED` is yellow when nothing was changed and red after a
   change had run.
@@ -432,8 +435,12 @@ and current list.
    run.
 
 A book whose change cannot be expressed as a plan says under `--dry-run` that
-it does not support a dry run, runs nothing and exits 1: a confirmation
-reached under `--dry-run` is refused, never answered. The etcd performance
+it does not support a dry run, prints the confirmation summary, runs nothing
+and exits 0: a confirmation reached under `--dry-run` is never answered, and
+the run ends `DRY RUN - this book supports no dry run - nothing was run`. A
+sweep of `--dry-run` across books can therefore take exit 1 as a real
+problem - a refusal, an unheld precondition, a step it could not rehearse or
+an error - and needs no exception for such a book. The etcd performance
 check, the setup wizard and `share` print what they would run or write
 instead and exit 0. Interactive sessions
 (`netshoot`, `psql` connections, `upterm` sharing) are for the human

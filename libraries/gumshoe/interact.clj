@@ -254,14 +254,17 @@
 
 (defn- refuse-rehearsal!
   "A confirmation reached under --dry-run belongs to a change that runs
-   outside a plan, so nothing can show it without running it. It is refused,
-   never answered yes, and the run fails."
+   outside a plan, so nothing can show it without running it. Its summary
+   is shown, it is never answered yes, and the book stops there. The run
+   records that the book supports no dry run (outcome/unsupported-rehearsal!)
+   rather than an abort: the rehearsal did all it can, so it exits 0 unless
+   something else it recorded fails it."
   [request]
   (stdout/print-banner stdout/blue "🔍 DRY RUN - nothing will be changed")
   (stdout/err-println (confirmation-message request))
-  (record-only! (str "confirm: " (:action request)) "refused under --dry-run")
-  (outcome/aborted! "this book does not support a dry run")
-  (stdout/error "this book does not support a dry run - nothing was run")
+  (record-only! (str "confirm: " (:action request)) "not asked under --dry-run")
+  (outcome/unsupported-rehearsal! (:action request))
+  (stdout/warn "this book does not support a dry run - nothing was run")
   false)
 
 (defn- ask!
@@ -296,8 +299,10 @@
    backend's or gum's yes/no picker when there is one. Returns true only when
    the user approves.
 
-   Under --dry-run it asks nothing and returns false, so a book whose change
-   is gated only by this confirmation never acts in a rehearsal. A change
+   Under --dry-run it shows the summary, asks nothing and returns false, so
+   a book whose change is gated only by this confirmation never acts in a
+   rehearsal; the run banners that the book supports no dry run and exits 0
+   when nothing else failed it. A change
    that can be shown runs through gumshoe.flow/change! with an :effect plan,
    whose dry run never reaches this function."
   [request]
