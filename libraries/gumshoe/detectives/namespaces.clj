@@ -8,6 +8,7 @@
    namespace costs one request per type and says less."
   (:require [briko.text :as text]
             [clojure.string :as str]
+            [gumshoe.admission-refusals :as refusals]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.onset :as onset]))
 
@@ -94,6 +95,55 @@
               (and (= :unknown past) (= "NamespaceFinalizersRemaining" condition-type)) grade
               :else nil))))
 
+(defn- deadlock-fix
+  "What to change for an admission denial of the namespace controller's
+   deletes, by what denied them."
+  [{:keys [by] :as refusal}]
+  (let [who (refusals/describe refusal)]
+    (str "amend " who
+         (case by
+           :validating-admission-policy
+           (str " (the policy or its binding) so it admits the namespace controller's deletes, for example "
+                "by letting a delete pass in a namespace being deleted "
+                "(namespaceObject.?status.?phase.orValue('') == 'Terminating')")
+           :admission-policy
+           (str " (the policy or its binding) so it admits the namespace controller's deletes - the message "
+                "says whether it denies the delete or cannot be configured")
+           :webhook
+           (str " (its webhook configuration's rules and matchConditions, or the policy it serves) so it "
+                "admits the namespace controller's deletes in a namespace being deleted"))
+         ". The namespace controller retries the delete forever and nothing times out, so the namespace "
+         "stays Terminating until the policy or webhook changes. Do not remove the namespace's finalizer, "
+         "which orphans its content in etcd")))
+
+(defn- content-failure-grade
+  "The grade of a NamespaceDeletionContentFailure whose message reports an
+   admission refusal (gumshoe.admission-refusals/refusal), or nil for any
+   other refusal, which keeps the condition's own grade. A denial by a webhook
+   or an admission policy is :admission-deadlock: the namespace controller
+   sends the same delete again and is refused again, so only a person changing
+   the policy ends it. A webhook kube-apiserver could not call is
+   :webhook-unreachable: the deletion resumes once its backend answers."
+  [condition]
+  (when-let [{:keys [refusal] :as found} (refusals/refusal (:message condition))]
+    (let [who (refusals/describe found)
+          refused-by (dissoc found :refusal)]
+      (case refusal
+        :denied
+        {:severity :critical
+         :why (str "admission deadlock: " who " denies the namespace controller's deletes")
+         :fix (deadlock-fix found)
+         :classification :admission-deadlock
+         :refused-by refused-by}
+        :unreachable
+        {:severity :critical
+         :why (str who " cannot be called, so the namespace controller's deletes fail")
+         :fix (str "repair the Service and endpoints behind " who " (webhook-backends in the platform scan); "
+                   "the deletion resumes on its own once the webhook answers. Do not remove the namespace's "
+                   "finalizer, which orphans its content in etcd")
+         :classification :webhook-unreachable
+         :refused-by refused-by}))))
+
 (def ^:private deletion-condition-types
   "The five conditions the namespace controller writes on a Terminating
    namespace."
@@ -176,7 +226,10 @@
         held (filter #(and (= "True" (:status %)) (deletion-condition-types (:type %)))
                      (-> namespace :status :conditions))
         found (for [condition held
-                    :let [{:keys [severity why fix]} (graded (:type condition) past)]
+                    :let [{:keys [severity why fix classification refused-by]}
+                          (or (when (= "NamespaceDeletionContentFailure" (:type condition))
+                                (content-failure-grade condition))
+                              (graded (:type condition) past))]
                     :when severity
                     :let [message (condition-message condition)]]
                 [(:type condition)
@@ -189,7 +242,8 @@
                                       (when message (str ": " message))
                                       (when since (str " -- deleting since " since))
                                       " - " fix)}
-                    message (assoc :message message))
+                    message (assoc :message message)
+                    classification (assoc :classification classification :refused-by refused-by))
                   since)])
         explained? (some #(not= "NamespaceContentRemaining" (first %)) found)]
     (if (empty? held)
@@ -206,7 +260,11 @@
    conditions holds past terminating-grace is reported too (warning, :condition
    nil): either the namespace controller has not reconciled it, or a finalizer
    in its metadata holds it. Each condition finding names its :condition and
-   quotes the condition's :message, sanitised and bounded."
+   quotes the condition's :message, sanitised and bounded. A content failure
+   whose message is an admission denial carries :classification
+   :admission-deadlock, and one naming a webhook that could not be called
+   :webhook-unreachable, each with :refused-by naming the webhook or policy
+   (see content-failure-grade)."
   [evidence]
   (mapcat #(namespace-findings % (:now evidence))
           (filter #(= "Terminating" (-> % :status :phase))

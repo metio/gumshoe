@@ -8,11 +8,14 @@
    condition whose status is not True never fires, and every finding quotes
    the condition's message stripped of control characters and bounded. A
    namespace on which none of the five holds warns past the grace, naming the
-   namespace controller, or the metadata finalizers once the controller is done."
+   namespace controller, or the metadata finalizers once the controller is done.
+   A content failure that is an admission denial reads as a deadlock naming the
+   webhook or policy, and one naming a webhook that cannot be called does not."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.cleanup :as cleanup]
             [gumshoe.detective :as detective]
+            [gumshoe.detectives.registry :as registry]
             [gumshoe.detectives.namespaces :as namespaces]))
 
 (def ^:private now (java.time.Instant/parse "2026-11-26T12:00:00Z"))
@@ -252,3 +255,87 @@
                                            {:now now "namespaces" {:items [(terminating old)
                                                                            (assoc-in (terminating old) [:status :phase] "Active")]}})]
     (is (= [silent-summary] (map :summary findings)))))
+
+;; --- admission refusals of the controller's deletes -----------------------------------
+
+(def ^:private webhook-denial
+  (str "Failed to delete all resource types, 1 remaining: admission webhook \"validate.kyverno.svc-fail\" "
+       "denied the request: resource ResourceQuota/gone/quota was blocked"))
+
+(def ^:private policy-denial
+  (str "Failed to delete all resource types, 1 remaining: resourcequotas \"Unknown\" is forbidden: "
+       "ValidatingAdmissionPolicy 'guard-deletes' with binding 'guard-deletes-binding' denied request: "
+       "deleting quotas is not allowed"))
+
+(def ^:private webhook-down
+  (str "Failed to delete all resource types, 1 remaining: Internal error occurred: failed calling webhook "
+       "\"validate.example.com\": failed to call webhook: Post \"https://webhook.policy.svc:443/validate\": "
+       "dial tcp 10.0.0.1:443: connect: connection refused"))
+
+(defn- content-failure
+  "The single finding of a fresh deletion whose content failure carries message."
+  [message]
+  (let [[finding & more] (stuck now (terminating fresh (condition "NamespaceDeletionContentFailure" "True" message)))]
+    (is (nil? more))
+    finding))
+
+(deftest an-admission-denial-of-the-delete-is-a-deadlock
+  (doseq [[message refused-by policy-words]
+          [[webhook-denial {:by :webhook :name "validate.kyverno.svc-fail"}
+            ["admission webhook \"validate.kyverno.svc-fail\"" "matchConditions"]]
+           [policy-denial {:by :validating-admission-policy :name "guard-deletes" :binding "guard-deletes-binding"}
+            ["ValidatingAdmissionPolicy 'guard-deletes' with binding 'guard-deletes-binding'" "Terminating"]]]]
+    (testing (:by refused-by)
+      (let [finding (content-failure message)]
+        (is (= :critical (:severity finding)))
+        (is (= "NamespaceDeletionContentFailure" (:condition finding)))
+        (is (= :admission-deadlock (:classification finding)))
+        (is (= refused-by (:refused-by finding)))
+        (is (str/starts-with? (:summary finding) "namespace cannot finish terminating: admission deadlock: "))
+        (is (str/includes? (:summary finding) (first policy-words)) "the summary names what denies")
+        (is (= message (:message finding)))
+        (doseq [part (concat policy-words ["amend" "retries the delete forever" "nothing times out"
+                                           "Do not remove the namespace's finalizer"])]
+          (is (str/includes? (:hint finding) part) part))
+        (is (not (str/includes? (:summary finding) "something refuses to be deleted"))
+            "not read as content still refusing for its own reasons")))))
+
+(deftest a-content-failure-that-is-no-admission-denial-keeps-its-finding
+  (let [finding (content-failure "Failed to delete all resource types, 1 remaining: Timeout: request did not complete")]
+    (is (= "namespace cannot finish terminating: something refuses to be deleted" (:summary finding)))
+    (is (not (contains? finding :classification)))
+    (is (not (contains? finding :refused-by)))))
+
+(deftest a-webhook-that-cannot-be-called-is-no-deadlock
+  (let [finding (content-failure webhook-down)]
+    (is (= :critical (:severity finding)))
+    (is (= :webhook-unreachable (:classification finding)))
+    (is (= {:by :webhook :name "validate.example.com"} (:refused-by finding)))
+    (is (not (str/includes? (:summary finding) "deadlock")))
+    (is (str/includes? (:hint finding) "webhook-backends"))
+    (is (str/includes? (:hint finding) "resumes on its own"))))
+
+(deftest only-the-content-failure-is-classified
+  (testing "the same denial text on another condition keeps that condition's grade"
+    (let [[finding] (stuck now (terminating old (condition "NamespaceFinalizersRemaining" "True" policy-denial)))]
+      (is (= "NamespaceFinalizersRemaining" (:condition finding)))
+      (is (not (contains? finding :classification))))))
+
+(deftest a-deadlock-beside-content-remaining-folds-it
+  (is (= [:admission-deadlock]
+         (map :classification (stuck now (terminating old
+                                                      (condition "NamespaceContentRemaining")
+                                                      (condition "NamespaceDeletionContentFailure" "True" policy-denial)))))))
+
+(deftest the-scan-keeps-the-deadlock
+  (let [findings (detective/run-detectives namespaces/detectives
+                                           {:now now "namespaces" {:items [(terminating fresh (condition "NamespaceDeletionContentFailure" "True" policy-denial))]}})]
+    (is (= [:admission-deadlock] (map :classification findings)))))
+
+(deftest a-terminating-namespace-with-no-conditions-still-yields-a-finding
+  (is (= [silent-summary] (map :summary (stuck now (terminating old))))))
+
+(deftest the-cluster-scan-runs-the-check
+  (doseq [scope [:platform :all]]
+    (testing scope
+      (is (some #(= "terminating-namespaces" (:name %)) (registry/for-scope scope))))))

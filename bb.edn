@@ -107,6 +107,7 @@
                    [gumshoe.mutation-books-test]
                    [gumshoe.namespace-finalize-test]
                    [gumshoe.namespace-deletion-conditions-test]
+                   [gumshoe.admission-refusals-test]
                    [gumshoe.report-printable-test]
                    [gumshoe.flux-reset-drift-test]
                    [gumshoe.change-books-test]
@@ -448,6 +449,7 @@
                                                          'gumshoe.mutation-books-test
                                                          'gumshoe.namespace-finalize-test
                                                          'gumshoe.namespace-deletion-conditions-test
+                                                         'gumshoe.admission-refusals-test
                                                          'gumshoe.report-printable-test
                                                          'gumshoe.flux-reset-drift-test
                                                          'gumshoe.change-books-test
