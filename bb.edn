@@ -254,6 +254,7 @@
                    [gumshoe.read-result-test]
                    [gumshoe.etcd-test]
                    [gumshoe.effect-test]
+                   [gumshoe.git-test]
                    [gumshoe.child-output-test]
                    [gumshoe.attributed-warnings-test]
                    [gumshoe.federation-test]
@@ -596,6 +597,7 @@
                                                          'gumshoe.read-result-test
                                                          'gumshoe.etcd-test
                                                          'gumshoe.effect-test
+                                                         'gumshoe.git-test
                                                          'gumshoe.child-output-test
                                                          'gumshoe.attributed-warnings-test
                                                          'gumshoe.federation-test
