@@ -143,7 +143,11 @@
    as given. A :done or :satisfied? of nil or false is absent too.
 
    normalize refuses, with an ex-info carrying ::invalid, a spec that names
-   one thing two ways or that the engine could not run as written: a
+   one thing two ways or that the engine could not run as written: an
+   unqualified key that is neither canonical, an alias nor a key a
+   playbook's change step carries (see permitted-keys, unknown-keys), so a
+   misspelt hook such as :verifiy is refused instead of being carried
+   inert while the change runs without it; a
    canonical :subjects beside :subject or :pin, an unknown or repeated
    :from, a :compare no pin understands, two different empty messages, a changelog message beside
    :announce? false, a :recheck with nothing to judge it, a :subject on a
@@ -205,7 +209,8 @@
    without :verify, a :recheck with nothing to judge it, :connect beside a
    subject), because a fragment may be completed by a later compose;
    normalize makes them when the composed spec runs or its book loads."
-  (:require [clojure.string :as str]
+  (:require [briko.text :as text]
+            [clojure.string :as str]
             [gumshoe.flags :as flags]
             [gumshoe.kube-context :as kube-context]
             [gumshoe.offline :as offline]
@@ -292,6 +297,70 @@
   "The keys the engine binds in every callback's context itself, which no
    :reads or :values entry may hide."
   #{:context :cluster :target :opts :announcement-data :ref :object :refs :objects})
+
+(def canonical-keys
+  "The keys of the canonical change map normalize returns (see the
+   namespace doc), :no-verify and :no-guard, the reasons
+   gumshoe.conformance reads for a spec without a post-check or a guard,
+   included."
+  #{:title :description :options :prerequisites :touches :connect :kube-context
+    :select :subjects :reads :values :refusal :confirm :items :announce :effect
+    :verify :no-verify :no-guard :done :recovery :confirmed?})
+
+(def alias-keys
+  "The aliases normalize maps onto canonical keys (see the namespace doc)."
+  #{:subject :pin :precondition :problems :empty-message :announce? :satisfied?
+    :derive :recheck})
+
+(def step-keys
+  "The keys a playbook's change step carries for the playbook, which
+   normalize carries untouched and the engine never reads: :outline and
+   :outline-now (see gumshoe.playbook)."
+  #{:outline :outline-now})
+
+(def permitted-keys
+  "Every key a change spec may carry: canonical-keys, alias-keys and
+   step-keys. normalize refuses any other unqualified keyword key, so a
+   casebook can check its specs against the answer of the gumshoe it pins
+   instead of against a docstring."
+  (into canonical-keys (concat alias-keys step-keys)))
+
+(defn unknown-keys
+  "Pure: the keys of spec that normalize refuses, sorted by how they print:
+   every key outside permitted-keys, except a qualified keyword, which
+   belongs to the namespace that wrote it (a playbook's or the DSL's own
+   bookkeeping) and is carried as it is. A misspelt hook (:verifiy,
+   :preconditon) is one, and so is a string or a symbol key."
+  [spec]
+  (->> (keys spec)
+       (remove #(or (contains? permitted-keys %) (qualified-keyword? %)))
+       (sort-by pr-str)
+       vec))
+
+(defn- closest-key
+  "The permitted key that k most likely misspells, or nil: the one at the
+   smallest edit distance (briko.text/edit-distance), when that distance
+   is at most 2 and no other permitted key is as close."
+  [k]
+  (when (and (keyword? k) (<= (count (name k)) (long text/max-similarity-code-points)))
+    (let [scored (sort-by first (for [p permitted-keys
+                                      :let [d (text/edit-distance (name k) (name p) 2)]
+                                      :when d]
+                                  [d p]))
+          [[best key] [second-best]] scored]
+      (when (and best (not= best second-best)) key))))
+
+(defn- unknown-key-message
+  [unknown]
+  (str "the spec carries "
+       (str/join ", " (for [k unknown]
+                        (str (pr-str k) (when-let [c (closest-key k)] (str " (did you mean " c "?)")))))
+       ", which "
+       (if (next unknown) "are" "is")
+       " neither a key of a change nor an alias of one, so nothing would read "
+       (if (next unknown) "them" "it")
+       " - a change may carry "
+       (str/join " " (sort (map str permitted-keys)))))
 
 (def ^:private unnamed-effect "marked by gumshoe.change/destructive")
 
@@ -660,6 +729,11 @@
     (invalid! "a :subject needs a select that picks one object, not a :many select"
               {:select select})))
 
+(defn- check-keys!
+  [spec]
+  (when-let [unknown (not-empty (unknown-keys spec))]
+    (invalid! (unknown-key-message unknown) {:unknown-keys unknown})))
+
 (defn- canonical
   "spec with every alias replaced by its canonical form and each key checked
    on its own, without the checks that need the whole change (check-done!,
@@ -667,6 +741,7 @@
   [spec]
   (when-not (map? spec)
     (invalid! (str "a change spec is a map, not " (pr-str spec)) {:spec spec}))
+  (check-keys! spec)
   (let [subjects (subjects-of spec)
         refusal (refusal-of spec)
         select (select-of spec)
@@ -696,9 +771,12 @@
 
 (defn normalize
   "spec as the canonical change map (see the namespace doc): every alias
-   replaced by its canonical form, every other key carried as it is.
+   replaced by its canonical form, every other permitted key (see
+   permitted-keys) and every qualified keyword key carried as it is.
    Idempotent, pure, and throws ex-info with ::invalid for a spec it
-   refuses."
+   refuses, an unknown key included: the message names each one, with the
+   permitted key it most likely misspells, and lists the keys a change may
+   carry, and the ex-data carries them as :unknown-keys."
   [spec]
   (doto (canonical spec)
     (check-done!)
