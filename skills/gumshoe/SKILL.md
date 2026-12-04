@@ -936,7 +936,15 @@ mostly data:
   select, `:connect` with any subject, `:derive` or `:recheck` beside named
   `:reads`/`:values`, a name both maps bind or one the engine binds) is
   refused when the book loads, and
-  the conformance gate reports it as `is refused: …`;
+  the conformance gate reports it as `is refused: …`. So is a key that is
+  neither canonical, an alias nor a playbook change step's `:outline` or
+  `:outline-now`: a misspelt hook such as `:verifiy` or `:preconditon` is
+  refused by name, with the permitted key it most likely misspells, instead
+  of being carried while the change runs without it, and `compose` refuses
+  it in a part. `gumshoe.change/permitted-keys` (the union of
+  `canonical-keys`, `alias-keys` and `step-keys`) is the set to check a
+  spec against, and `change/unknown-keys` returns what normalize would
+  refuse. A qualified keyword key is carried untouched;
 - a change to one object can be written as plain EDN and compiled with
   `(gumshoe.dsl/compile data)` into that canonical map (README "Changes
   written as data"; `tests/edn-books/runbooks/kubernetes/cronjobs/suspend.edn`
