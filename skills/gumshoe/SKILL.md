@@ -1644,6 +1644,26 @@ destructive spec with no `:refusal`, `:precondition`, `:subject`,
 default, a finding under `:guards :require`, and a failure in gumshoe's own
 gate.
 
+The same pass judges every detective a library holds in a var (one, or a
+vector of them) and every detective a book hands `detective/book`, its
+`:scope` resolved from the registry as the book resolves it when it runs.
+A detective whose `:requires`, `:joins`, `:consults` and `:judges` are all
+empty, or one of which is not a list of keys (a string `:requires`), is a
+`detective` line: `detective/unread?` reads exactly those keys, so such a
+check is never marked unread and reports a clean result over evidence
+nobody read. A book without `:collect` reads only the keys its detectives'
+`:requires` name, so a key it joins, consults or judges that none of them
+requires is a `detective` line too: the check is unread on every run. A
+library's detective is named once, against the library, however many books
+list it. These lines fail the task unless the casebook passes `:detectives
+:advise`. A book with `:collect` fills its own keys, which only a run
+shows: `conformance/evidence-key-problems` takes the book's detectives and
+the evidence its `:collect` returned in a test against stubbed reads, and
+returns `{:declared-unprovided [{:detective :key :kind}] :undeclared [key
+..]}`, the declared keys the evidence lacks and the read keys no check
+declares (pass `{:not-reads #{"scope"}}` for keys filled from the options
+rather than read).
+
 Three source checks read the casebook's books and libraries for mistakes
 that otherwise surface only when the code runs, after the operator
 confirmed a change. Each prints `note:` lines by default and fails the task

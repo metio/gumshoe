@@ -26,7 +26,7 @@
        "(gumshoe.detective/book\n"
        " {:description \"Always clean\"\n"
        "  :options {:namespace {:desc \"The namespace\" :alias :n}}\n"
-       "  :detectives [{:name \"ok\" :detect (fn [_] [])}]})\n"))
+       "  :detectives [{:name \"ok\" :requires [\"pods\"] :detect (fn [_] [])}]})\n"))
 
 (def ^:private spec-library
   (str header
@@ -653,7 +653,7 @@
        "(detective/book\n"
        " {:description \"Many flags\"\n"
        "  :options " options-form "\n"
-       "  :detectives [{:name \"ok\" :detect (fn [_] [])}]})\n"))
+       "  :detectives [{:name \"ok\" :requires [\"pods\"] :detect (fn [_] [])}]})\n"))
 
 (def ^:private nine-options
   (str/join " " (for [i (range 1 10)] (format ":o%d {:desc \"Option %d\"}" i i))))

@@ -36,6 +36,18 @@
    Those findings are notes unless the caller passes :guards :require, as
    gumshoe's own gate does.
 
+   Every detective a library holds in a var and every detective a book
+   hands detective/book, its :scope resolved from the registry, must
+   declare an evidence key under :requires, :joins, :consults or :judges,
+   the keys detective/unread? reads: one that declares none is never
+   marked unread and reports a clean result over evidence nobody read. A
+   book without :collect reads only its detectives' :requires keys, so a
+   key one of them joins, consults or judges that none requires is unread
+   on every run. Both are :detective findings unless the caller passes
+   :detectives :advise. A book with :collect fills its own keys;
+   evidence-key-problems judges them against the evidence a test's
+   collection returned.
+
    Every object a spec declares under :touches (see gumshoe.touches) must
    be covered by the checklist that runs the spec: :kubectl-can-patch (or
    its -if-served key) names the type of each :patch ref, and
@@ -256,7 +268,8 @@
 (defn- load-book
   "Loads a book with runbook/*loading* bound, so the harness hands back the
    book's config instead of running it. Returns {:file :error} for a book
-   that does not load, else {:file :specs :option-maps}, where :specs are the
+   that does not load, else {:file :specs :detective-specs :option-maps},
+   where :detective-specs are the specs it handed detective/book and :specs are the
    specs the book handed to mutation/book, playbook/book, dispatch/book and
    firebook/book, each as [builder spec], captured as the builders received them, so a
    spec built with merge, toggle/pair or a library function is seen as it
@@ -267,17 +280,21 @@
   (let [captured (atom [])
         declared (atom [])
         configs (atom [])
+        detective-specs (atom [])
         capture (fn [builder original]
                   (fn [spec] (swap! captured conj [builder spec]) (original spec)))
         declare (fn [original]
                   (fn [spec] (swap! declared conj spec) (original spec)))
         execute! runbook/execute!
+        detective-book detective/book
         error (try
                 (with-redefs [mutation/book (declare (capture :mutation mutation/book))
                               playbook/book (declare (capture :playbook playbook/book))
                               dispatch/book (declare (capture :dispatch dispatch/book))
                               firebook/book (declare (capture :firebook firebook/book))
-                              detective/book (declare detective/book)
+                              detective/book (declare (fn [spec]
+                                                        (swap! detective-specs conj spec)
+                                                        (detective-book spec)))
                               runbook/execute! (fn [config] (swap! configs conj config) (execute! config))]
                   (binding [runbook/*loading* true]
                     (if (edn-book? file)
@@ -292,6 +309,7 @@
       {:file file :error error}
       {:file file
        :specs @captured
+       :detective-specs @detective-specs
        ;; a builder's spec holds what the book declared; runbook/execute!
        ;; receives it already joined by the builder
        :option-maps (vec (keep :options (concat (or (seq @declared) @configs)
@@ -889,6 +907,197 @@
             (spec-findings specs library-specs)
             (guard-findings specs library-specs))))
 
+;; --- detectives ---------------------------------------------------------------
+;;
+;; detective/unread? reads exactly :requires, :joins, :consults and :judges. A
+;; detective that declares none of them is never marked unread, whatever the
+;; cluster did: over an evidence map nobody filled it reports no findings, and
+;; a report with no findings is what an operator reads as a clean result.
+
+(def evidence-key-kinds
+  "The keys of a detective that name the evidence it reads, the ones
+   detective/unread? judges."
+  [:requires :joins :consults :judges])
+
+(def harness-evidence-keys
+  "The evidence every scan carries besides what its detectives read: the
+   time, the cluster, the operator's configuration (gumshoe.detective's
+   evidence base) and the parsed options scan! adds."
+  #{:now "cluster" "config" "options"})
+
+(defn detective?
+  "Whether x is a detective: a map with a :name and a :detect function."
+  [x]
+  (and (map? x) (contains? x :name) (let [d (:detect x)] (or (fn? d) (var? d)))))
+
+(defn detectives-in
+  "The detectives value holds: itself when it is one, its elements when it
+   is a non-empty sequential collection of them, else none."
+  [value]
+  (cond
+    (detective? value) [value]
+    (and (sequential? value) (seq value) (every? detective? value)) (vec value)
+    :else nil))
+
+(defn declared-keys
+  "The evidence keys detective names under evidence-key-kinds, each once,
+   in that order."
+  [detective]
+  (vec (distinct (mapcat #(let [v (get detective %)] (when (and (coll? v) (not (map? v))) v))
+                         evidence-key-kinds))))
+
+(defn detective-problems
+  "What makes detective unable to be marked unread: an evidence-key kind
+   that is not a list of keys (a string under :requires is read as its
+   characters), and no evidence key declared at all. Pure over the
+   detective map."
+  [detective]
+  (let [malformed (for [kind evidence-key-kinds
+                        :let [v (get detective kind)]
+                        :when (and (some? v) (or (not (coll? v)) (map? v)))]
+                    (format "declares %s as %s, which is not a list of evidence keys" kind (pr-str v)))]
+    (concat malformed
+            (when (empty? (declared-keys detective))
+              [(str "declares no evidence key: its :requires, :joins, :consults and :judges are all empty, "
+                    "so detective/unread? can never mark it unread, and over evidence nobody filled "
+                    "it reports no findings, which reads as a clean result")]))))
+
+(defn unprovided-keys
+  "The evidence keys detective declares that `provided`, the set of keys a
+   book's evidence holds, lacks, as {:key :kind}, in declaration order.
+   Such a key is nil on every run: a check joining it is unread on every
+   run, and one that requires, consults or judges it alone is too."
+  [detective provided]
+  (let [provided (set provided)]
+    (vec (distinct (for [kind evidence-key-kinds
+                         k (let [v (get detective kind)] (when (and (coll? v) (not (map? v))) v))
+                         :when (not (contains? provided k))]
+                     {:key k :kind kind})))))
+
+(defn undeclared-reads
+  "The evidence keys of `evidence` that no detective of `detectives`
+   declares, leaving out harness-evidence-keys and `not-reads`, the keys a
+   collection fills with something other than a read (a host list from
+   the options, a threshold). A read nobody declares does not mark any
+   check unread when it does not answer, so every check that reads it
+   through its :detect looks read. Sorted by printed key."
+  ([detectives evidence] (undeclared-reads detectives evidence #{}))
+  ([detectives evidence not-reads]
+   (let [declared (set (mapcat declared-keys detectives))]
+     (vec (sort-by pr-str (for [k (keys evidence)
+                                :when (not (or (harness-evidence-keys k) (contains? (set not-reads) k)
+                                               (declared k)))]
+                            k))))))
+
+(defn evidence-key-problems
+  "The evidence-key problems of a book's detectives against the evidence
+   its collection returned: {:declared-unprovided [{:detective :key :kind}]
+   :undeclared [key ..]} (see unprovided-keys and undeclared-reads). Pure,
+   so a casebook test calls it over the evidence its :collect returns
+   against stubbed reads, the one place a book's own evidence keys are
+   known. opts: :not-reads (see undeclared-reads)."
+  ([detectives evidence] (evidence-key-problems detectives evidence {}))
+  ([detectives evidence {:keys [not-reads]}]
+   (let [provided (into harness-evidence-keys (keys evidence))]
+     {:declared-unprovided (vec (for [d detectives
+                                      u (unprovided-keys d provided)]
+                                  (assoc u :detective (:name d))))
+      :undeclared (undeclared-reads detectives evidence (or not-reads #{}))})))
+
+(defn read-keys
+  "The evidence a detective book without :collect hands its detectives:
+   harness-evidence-keys and one read per key the detectives' :requires
+   name (gumshoe.detective/collect-evidence!), so a key only :joins,
+   :consults or :judges names is never read."
+  [detectives]
+  (into harness-evidence-keys (mapcat #(let [v (:requires %)] (when (and (coll? v) (not (map? v))) v)))
+        detectives))
+
+(defn var-detectives
+  "The detectives the vars of a loaded namespace hold, as {:name :detective},
+   named ns/var and the detective's :name, in var-name order."
+  [ns-sym]
+  (when-let [ns (find-ns ns-sym)]
+    (for [[var-name v] (sort-by (comp str key) (ns-interns ns))
+          :let [value (try @v (catch Throwable _ nil))]
+          d (detectives-in value)]
+      {:name (str ns-sym "/" var-name " " (pr-str (:name d))) :detective d})))
+
+(defn library-detectives
+  "The detectives the library files define in vars, required here, as
+   {:file :name :detective}. A library that cannot be required is
+   reported by contract-findings."
+  [parsed-libraries]
+  (for [{:keys [file forms]} parsed-libraries
+        :when forms
+        :let [ns-sym (second (ns-form forms))]
+        :when (symbol? ns-sym)
+        :when (try (require ns-sym) true (catch Throwable _ false))
+        item (var-detectives ns-sym)]
+    (assoc item :file file)))
+
+(defn- resolved-detectives
+  "The detectives a detective/book spec runs, its :scope's resolved from
+   the registry now, as the book resolves them when it runs; none when the
+   scope cannot be resolved here."
+  [{:keys [scope detectives]}]
+  (vec (filter map? (try (detective/book-detectives scope (when (sequential? detectives) detectives))
+                         (catch Throwable _ nil)))))
+
+(defn book-detectives
+  "The detectives each loaded book hands detective/book, its :scope's
+   resolved from the registry as the book resolves them when it runs, as
+   {:file :name :detective}. A scope that cannot be resolved here
+   contributes nothing."
+  [loaded]
+  (for [{:keys [file detective-specs error]} loaded
+        :when (not error)
+        spec detective-specs
+        d (resolved-detectives spec)]
+    {:file file :name (pr-str (:name d)) :detective d}))
+
+(defn- distinct-detectives
+  "items without a detective value seen before, so a detective a book
+   lists from a library var is judged once, against the library."
+  [items]
+  (let [seen (java.util.IdentityHashMap.)]
+    (filter (fn [{:keys [detective]}]
+              (when-not (.containsKey seen detective)
+                (.put seen detective true)
+                true))
+            items)))
+
+(defn unread-key-findings
+  "A :detective finding per key a detective of a book without :collect
+   declares under :joins, :consults or :judges and none of the book's
+   detectives :requires: such a book reads only the :requires keys (see
+   read-keys), so the key is nil on every run and the check is unread on
+   every run, judging nothing."
+  [loaded]
+  (for [{:keys [file detective-specs error]} loaded
+        :when (not error)
+        spec detective-specs
+        :when (nil? (:collect spec))
+        :let [resolved (resolved-detectives spec)
+              provided (read-keys resolved)]
+        d resolved
+        {:keys [key kind]} (unprovided-keys d provided)]
+    (finding file :detective
+             (format "detective %s declares %s under %s, which this book never reads: without :collect it reads only the keys its detectives' :requires name, so the check is unread on every run and judges nothing"
+                     (pr-str (:name d)) (pr-str key) kind))))
+
+(defn detective-findings
+  "A :detective finding per problem (detective-problems) of each detective
+   the libraries define in vars and the loaded books hand detective/book,
+   each judged once, against the library when a book lists a library's
+   detective, then the unread-key-findings of the books without :collect."
+  [loaded parsed-libraries]
+  (let [items (distinct-detectives (concat (library-detectives parsed-libraries) (book-detectives loaded)))]
+    (vec (concat (for [{:keys [file name detective]} items
+                       problem (detective-problems detective)]
+                   (finding file :detective (str "detective " name " " problem)))
+                 (distinct (unread-key-findings loaded))))))
+
 ;; --- source checks: context keys, the kube context, call arities ------------
 ;;
 ;; A callback, a kubectl call and a call into gumshoe each fail only when
@@ -1264,7 +1473,8 @@
    release before it has fixed or annotated its specs. The :guard findings
    (see guard-problems) are advisories unless `guards` is :require, so a
    casebook sees a destructive spec without a guard as a note until it opts
-   into failing on it. The :glyph findings (see hand-written-glyphs) are
+   into failing on it. The :detective findings (see detective-findings)
+   fail the gate unless `detectives` is :advise. The :glyph findings (see hand-written-glyphs) are
    advisories too unless `glyphs` is :require, so a casebook moves its
    hand-written marks onto the theme before the gate holds it to that.
    The source checks are advisories by default as well, each failing the
@@ -1275,7 +1485,7 @@
    :advisories holds them, every advisory of `advisories`, and the
    :option-order findings of option-order-findings, which only change how
    --help reads."
-  [{:keys [books libraries license load? spec-contract guards glyphs context-keys kube-context arities] :as opts}]
+  [{:keys [books libraries license load? spec-contract detectives guards glyphs context-keys kube-context arities] :as opts}]
   (let [edn-books (filter edn-book? books)
         parsed-books (mapv parse (remove edn-book? books))
         parsed-libraries (mapv parse libraries)
@@ -1283,10 +1493,12 @@
         loaded (when-not (false? load?)
                  (load-books (concat (keep #(when (:forms %) (:file %)) parsed-books) edn-books)
                              (select-keys opts [:classpath])))
-        contract (when loaded (contract-findings loaded parsed-books parsed-libraries))
+        contract (when loaded (concat (contract-findings loaded parsed-books parsed-libraries)
+                                      (detective-findings loaded parsed-libraries)))
         advise? (= :advise spec-contract)
         noted? (fn [{:keys [check]}]
                  (or (and advise? (= :spec-contract check))
+                     (and (= :advise detectives) (= :detective check))
                      (and (not= :require guards) (= :guard check))))
         advised (filter noted? contract)
         hand-glyphs (hand-written-glyphs parsed)
@@ -1360,6 +1572,7 @@
 
    A casebook that carries no SPDX headers passes :license false, one
    whose mutation specs should be noted rather than fail it :spec-contract
+   :advise, one whose detective findings should be noted :detectives
    :advise, one that fails on a destructive spec without a guard
    :guards :require, one that fails on a hand-written outcome glyph
    :glyphs :require, and one that fails on the source checks

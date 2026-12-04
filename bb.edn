@@ -79,6 +79,7 @@
                    [gumshoe.spec-test]
                    [gumshoe.conformance-test]
                    [gumshoe.conformance-library-test]
+                   [gumshoe.conformance-detectives-test]
                    [gumshoe.conformance-source-test]
                    [gumshoe.detectives-test]
                    [gumshoe.collect-books-test]
@@ -426,6 +427,7 @@
                                                          'gumshoe.spec-test
                                                          'gumshoe.conformance-test
                                                          'gumshoe.conformance-library-test
+                                                         'gumshoe.conformance-detectives-test
                                                          'gumshoe.conformance-source-test
                                                          'gumshoe.detectives-test
                                                          'gumshoe.collect-books-test
