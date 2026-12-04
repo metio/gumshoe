@@ -938,7 +938,7 @@ mostly data:
   refused when the book loads, and
   the conformance gate reports it as `is refused: …`. So is a key that is
   neither canonical, an alias nor a playbook change step's `:outline` or
-  `:outline-now`: a misspelt hook such as `:verifiy` or `:preconditon` is
+  `:outline-now`: a misspelt hook such as `:verifyy` or `:preconditionn` is
   refused by name, with the permitted key it most likely misspells, instead
   of being carried while the change runs without it, and `compose` refuses
   it in a part. `gumshoe.change/permitted-keys` (the union of

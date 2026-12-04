@@ -27,18 +27,18 @@
          (when (change/invalid? e) e))))
 
 (deftest a-misspelt-hook-beside-the-real-one-is-refused-by-name
-  (let [e (refusal (assoc base :verifiy (fn [_] [])))]
+  (let [e (refusal (assoc base :verifyy (fn [_] [])))]
     (is (some? e))
-    (is (= [:verifiy] (:unknown-keys (ex-data e))))
-    (is (str/includes? (ex-message e) ":verifiy (did you mean :verify?)") (ex-message e))
+    (is (= [:verifyy] (:unknown-keys (ex-data e))))
+    (is (str/includes? (ex-message e) ":verifyy (did you mean :verify?)") (ex-message e))
     (is (str/includes? (ex-message e) "neither a key of a change nor an alias of one"))
     (testing "the message lists every key a change may carry"
       (doseq [k change/permitted-keys]
         (is (str/includes? (ex-message e) (str k)) (str k))))))
 
 (deftest every-common-misspelling-is-refused
-  (doseq [[k meant] [[:preconditon :precondition] [:refusals :refusal] [:item :items]
-                     [:verfy :verify] [:recheks :recheck] [:prerequisite :prerequisites]
+  (doseq [[k meant] [[:preconditionn :precondition] [:refusals :refusal] [:item :items]
+                     [:verif :verify] [:recheks :recheck] [:prerequisite :prerequisites]
                      [:confirmation :confirm]]]
     (testing (str k)
       (let [e (refusal (assoc base k (fn [_] nil)))]
@@ -53,8 +53,8 @@
     (is (not (str/includes? (ex-message e) "did you mean")) (ex-message e))))
 
 (deftest several-unknown-keys-are-all-named
-  (let [e (refusal (assoc base :verifiy 1 :itmes 2 :zzz 3))]
-    (is (= [:itmes :verifiy :zzz] (:unknown-keys (ex-data e))))
+  (let [e (refusal (assoc base :verifyy 1 :itemz 2 :zzz 3))]
+    (is (= [:itemz :verifyy :zzz] (:unknown-keys (ex-data e))))
     (is (str/includes? (ex-message e) "which are neither"))))
 
 (deftest string-and-symbol-keys-are-refused
@@ -122,19 +122,19 @@
   (is (= change/permitted-keys (set/union change/canonical-keys change/alias-keys change/step-keys)))
   (is (empty? (set/intersection change/canonical-keys change/alias-keys)) "an alias is never canonical")
   (is (contains? change/permitted-keys :verify))
-  (is (not (contains? change/permitted-keys :verifiy))))
+  (is (not (contains? change/permitted-keys :verifyy))))
 
 (deftest compose-refuses-a-part-carrying-an-unknown-key
-  (let [e (try (change/compose base {:verifiy (fn [_] [])}) nil
+  (let [e (try (change/compose base {:verifyy (fn [_] [])}) nil
                (catch clojure.lang.ExceptionInfo e e))]
     (is (some? e))
     (is (change/invalid? e))
-    (is (= [:verifiy] (:unknown-keys (ex-data e))))))
+    (is (= [:verifyy] (:unknown-keys (ex-data e))))))
 
 (deftest conformance-reports-the-unknown-key-as-the-spec-problem
-  (is (= 1 (count (conformance/spec-problems {:spec (assoc base :verifiy (fn [_] [])) :select nil}))))
-  (is (str/starts-with? (first (conformance/spec-problems {:spec (assoc base :verifiy (fn [_] [])) :select nil}))
-                        "is refused: the spec carries :verifiy (did you mean :verify?)")))
+  (is (= 1 (count (conformance/spec-problems {:spec (assoc base :verifyy (fn [_] [])) :select nil}))))
+  (is (str/starts-with? (first (conformance/spec-problems {:spec (assoc base :verifyy (fn [_] [])) :select nil}))
+                        "is refused: the spec carries :verifyy (did you mean :verify?)")))
 
 ;; --- a casebook's gate ---------------------------------------------------------------
 
@@ -160,10 +160,10 @@
 (def ^:private typo-spec
   (str "{:description \"Cordons a node\" :select {:mode :one :label \"Node\" :candidates (fn [_] [])}"
        " :confirm {:action \"cordon a node\" :destructive? false} :prerequisites {:installed-tools [\"kubectl\"]} :effect (fn [_] [])"
-       " :verify (fn [_] []) :verifiy (fn [_] []) :recovery \"uncordon it\"}"))
+       " :verify (fn [_] []) :verifyy (fn [_] []) :recovery \"uncordon it\"}"))
 
 (def ^:private clean-spec
-  (str/replace typo-spec " :verifiy (fn [_] [])" ""))
+  (str/replace typo-spec " :verifyy (fn [_] [])" ""))
 
 (defn- casebook!
   [files]
@@ -194,7 +194,7 @@
       (let [{:keys [thrown err]} (verify-output (roots root))]
         (is (some? thrown) err)
         (is (= 1 (:babashka/exit (ex-data thrown))))
-        (is (re-find #"cordon\.clj: .*:verifiy \(did you mean :verify\?\)" err) err))
+        (is (re-find #"cordon\.clj: .*:verifyy \(did you mean :verify\?\)" err) err))
       (finally (fs/delete-tree root)))))
 
 (deftest a-casebook-library-spec-with-a-misspelt-key-fails-its-gate-naming-the-file-and-the-key
@@ -203,7 +203,7 @@
     (try
       (let [{:keys [thrown err]} (verify-output (roots root))]
         (is (some? thrown) err)
-        (is (re-find #"steps\.clj: mutation spec casebook\.keys\.steps/cordon is refused: the spec carries :verifiy" err) err))
+        (is (re-find #"steps\.clj: mutation spec casebook\.keys\.steps/cordon is refused: the spec carries :verifyy" err) err))
       (finally (fs/delete-tree root)))))
 
 (deftest the-same-casebook-without-the-typo-passes-its-gate
