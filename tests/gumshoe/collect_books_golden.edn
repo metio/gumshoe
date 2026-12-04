@@ -1952,6 +1952,347 @@
      "services"
      "app.kubernetes.io/name=thanos-query"]
     [:choose "Thanos Query" ["monitoring/thanos-query"] nil nil]]}},
+ "tls-chain"
+ {"clean edn"
+  {:result true,
+   :stdout
+   {:endpoints
+    [{:endpoint "www.example.org:443",
+      :servername "www.example.org",
+      :state :present,
+      :protocol "TLSv1.3",
+      :group "X25519MLKEM768",
+      :hybrid-offered? true,
+      :certificates
+      [{:position 0,
+        :subject "CN=www.example.org",
+        :issuer "CN=Example CA",
+        :key {:algorithm "EC", :curve "P-384", :bits 384},
+        :issuer-key
+        {:algorithm "EC",
+         :curve "P-384",
+         :bits 384,
+         :inferred-from :signature}}]}],
+    :findings [],
+    :checked
+    [{:name "tls-ca-p256",
+      :description
+      "No CA key in the served chain, nor its unserved root, is on ECDSA P-256 (Chrome distrust from 2027-03-15)"}
+     {:name "tls-server-key-p256",
+      :description
+      "The server's own key is not on ECDSA P-256 (advisory; Chrome encourages moving off it)"}
+     {:name "tls-key-exchange",
+      :description
+      "The server picks a post-quantum key exchange (X25519MLKEM768) when the client offers one"}
+     {:name "tls-validity",
+      :description
+      "Every served certificate is valid now and does not expire within the window"}
+     {:name "tls-endpoints",
+      :description
+      "Every endpoint completed a TLS handshake and served a chain"}],
+    :summary {:critical 0, :warning 0, :info 0}},
+   :stderr
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this before 2027-03-15 to find sites whose chain runs through a CA key on ECDSA P-256, which Chrome stops trusting then - and to see each site's key exchange, keys and expiry.\n",
+   :calls
+   [[:collect {:endpoints ["www.example.org"]}]
+    [:detectives
+     ["tls-ca-p256"
+      "tls-server-key-p256"
+      "tls-key-exchange"
+      "tls-validity"
+      "tls-endpoints"]
+     {"endpoints"
+      {:state :present,
+       :ref
+       {:source :tls,
+        :read :endpoints,
+        :endpoints ["www.example.org:443"]},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]},
+      "key-exchange"
+      {:state :present,
+       :ref {:source :tls, :read :key-exchange},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]}}]]},
+  "clean text"
+  {:result true,
+   :stdout
+   "  ✅ No CA key in the served chain, nor its unserved root, is on ECDSA P-256 (Chrome distrust from 2027-03-15)\n  ✅ The server's own key is not on ECDSA P-256 (advisory; Chrome encourages moving off it)\n  ✅ The server picks a post-quantum key exchange (X25519MLKEM768) when the client offers one\n  ✅ Every served certificate is valid now and does not expire within the window\n  ✅ Every endpoint completed a TLS handshake and served a chain\n",
+   :stderr
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this before 2027-03-15 to find sites whose chain runs through a CA key on ECDSA P-256, which Chrome stops trusting then - and to see each site's key exchange, keys and expiry.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n✅ no issues found - 5 checks passed\n",
+   :calls
+   [[:collect {:endpoints ["www.example.org"]}]
+    [:detectives
+     ["tls-ca-p256"
+      "tls-server-key-p256"
+      "tls-key-exchange"
+      "tls-validity"
+      "tls-endpoints"]
+     {"endpoints"
+      {:state :present,
+       :ref
+       {:source :tls,
+        :read :endpoints,
+        :endpoints ["www.example.org:443"]},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]},
+      "key-exchange"
+      {:state :present,
+       :ref {:source :tls, :read :key-exchange},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]}}]]},
+  "finding edn"
+  {:result true,
+   :stdout
+   {:endpoints
+    [{:endpoint "www.example.org:443",
+      :servername "www.example.org",
+      :state :present,
+      :protocol "TLSv1.3",
+      :group "X25519MLKEM768",
+      :hybrid-offered? true,
+      :certificates
+      [{:position 0,
+        :subject "CN=www.example.org",
+        :issuer "CN=Example CA",
+        :key {:algorithm "EC", :curve "P-384", :bits 384},
+        :issuer-key
+        {:algorithm "EC",
+         :curve "P-384",
+         :bits 384,
+         :inferred-from :signature}}]}],
+    :findings
+    [{:severity :warning,
+      :component "ns/subject",
+      :summary "something to look at",
+      :detective "tls-ca-p256"}],
+    :checked
+    [{:name "tls-ca-p256",
+      :description
+      "No CA key in the served chain, nor its unserved root, is on ECDSA P-256 (Chrome distrust from 2027-03-15)"}
+     {:name "tls-server-key-p256",
+      :description
+      "The server's own key is not on ECDSA P-256 (advisory; Chrome encourages moving off it)"}
+     {:name "tls-key-exchange",
+      :description
+      "The server picks a post-quantum key exchange (X25519MLKEM768) when the client offers one"}
+     {:name "tls-validity",
+      :description
+      "Every served certificate is valid now and does not expire within the window"}
+     {:name "tls-endpoints",
+      :description
+      "Every endpoint completed a TLS handshake and served a chain"}],
+    :summary {:critical 0, :warning 1, :info 0}},
+   :stderr
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this before 2027-03-15 to find sites whose chain runs through a CA key on ECDSA P-256, which Chrome stops trusting then - and to see each site's key exchange, keys and expiry.\n",
+   :calls
+   [[:collect {:endpoints ["www.example.org"]}]
+    [:detectives
+     ["tls-ca-p256"
+      "tls-server-key-p256"
+      "tls-key-exchange"
+      "tls-validity"
+      "tls-endpoints"]
+     {"endpoints"
+      {:state :present,
+       :ref
+       {:source :tls,
+        :read :endpoints,
+        :endpoints ["www.example.org:443"]},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]},
+      "key-exchange"
+      {:state :present,
+       :ref {:source :tls, :read :key-exchange},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]}}]]},
+  "finding text"
+  {:result true,
+   :stdout
+   "  tls-ca-p256 (1 finding)\n    🔶 WARNING  something to look at\n        ns/subject\n0 critical, 1 warning, 0 info\n✅ 4 other checks came back clean: tls-server-key-p256, tls-key-exchange, tls-validity, tls-endpoints\n",
+   :stderr
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this before 2027-03-15 to find sites whose chain runs through a CA key on ECDSA P-256, which Chrome stops trusting then - and to see each site's key exchange, keys and expiry.\n── 🔬 Findings ─────────────────────────────────────────────────────────────────\n────────────────────────────────────────────────────────────────────────────────\n",
+   :calls
+   [[:collect {:endpoints ["www.example.org"]}]
+    [:detectives
+     ["tls-ca-p256"
+      "tls-server-key-p256"
+      "tls-key-exchange"
+      "tls-validity"
+      "tls-endpoints"]
+     {"endpoints"
+      {:state :present,
+       :ref
+       {:source :tls,
+        :read :endpoints,
+        :endpoints ["www.example.org:443"]},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]},
+      "key-exchange"
+      {:state :present,
+       :ref {:source :tls, :read :key-exchange},
+       :items
+       [{:state :present,
+         :ref
+         {:source :tls,
+          :read :chain,
+          :endpoint "www.example.org:443",
+          :host "www.example.org",
+          :port 443,
+          :servername "www.example.org"},
+         :items
+         [{:position 0,
+           :subject "CN=www.example.org",
+           :issuer "CN=Example CA",
+           :key {:algorithm "EC", :curve "P-384", :bits 384},
+           :issuer-key
+           {:algorithm "EC",
+            :curve "P-384",
+            :bits 384,
+            :inferred-from :signature}}],
+         :protocol "TLSv1.3",
+         :group "X25519MLKEM768",
+         :hybrid-offered? true}]}}]]}},
  "upload"
  {"candidates unanswered"
   {:result false,

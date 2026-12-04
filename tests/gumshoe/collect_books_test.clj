@@ -40,7 +40,8 @@
             [gumshoe.ssh :as ssh]
             [gumshoe.synapse :as synapse]
             [gumshoe.testing.commands :as commands]
-            [gumshoe.thanos :as thanos]))
+            [gumshoe.thanos :as thanos]
+            [gumshoe.tls-chain :as tls-chain]))
 
 (def ^:private golden-path "tests/gumshoe/collect_books_golden.edn")
 
@@ -144,6 +145,18 @@
                                                :addresses {"192.0.2.25" (dns "PTR" "192.0.2.25" "mx.example.org.")}})
                         "probes" (result/present {:source :mail :read :probes :host "mx.example.org"} {:items []})})
            :detective "mail-mx"}
+   "tls-chain" {:path "runbooks/detectives/tls_chain.clj"
+                :opts {:endpoints ["www.example.org"]}
+                :stubs (fn [evidence] {#'tls-chain/collect-evidence! (recording :collect evidence)})
+                :evidence (let [reading (result/present {:source :tls :read :chain :endpoint "www.example.org:443"
+                                                         :host "www.example.org" :port 443 :servername "www.example.org"}
+                                                        {:items [{:position 0 :subject "CN=www.example.org" :issuer "CN=Example CA"
+                                                                  :key {:algorithm "EC" :curve "P-384" :bits 384}
+                                                                  :issuer-key {:algorithm "EC" :curve "P-384" :bits 384 :inferred-from :signature}}]
+                                                         :protocol "TLSv1.3" :group "X25519MLKEM768" :hybrid-offered? true})]
+                            {"endpoints" (result/present {:source :tls :read :endpoints :endpoints ["www.example.org:443"]} {:items [reading]})
+                             "key-exchange" (result/present {:source :tls :read :key-exchange} {:items [reading]})})
+                :detective "tls-ca-p256"}
    "fabric" {:path "runbooks/detectives/fabric.clj"
              :opts {:hosts "h1,h2" :vni "100"}
              :stubs (fn [evidence] {#'evpn/connections (recording :connections [:conns])

@@ -267,7 +267,7 @@
 
 (deftest a-cluster-scan-leaves-out-what-only-its-own-book-collects
   (let [all-names (set (map :name (registry/for-scope :all)))]
-    (doseq [scope [:mail :fabric]]
+    (doseq [scope [:mail :fabric :tls-chain]]
       (testing scope
         (is (contains? registry/opt-in-scopes scope))
         (is (seq (registry/for-scope scope)))
