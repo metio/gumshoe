@@ -54,9 +54,14 @@
 (deftest negative-controls
   (testing "cronjobs/start listing only the CronJob leaves out the Job it creates"
     (let [{:keys [ok? missing]} (checked "runbooks/kubernetes/cronjobs/start.clj"
-                                         #(assoc % :items (fn [{:keys [target]}] [target])) nil)]
+                                         #(assoc % :items (fn [{:keys [target]}] [target]) :items-mode :replace) nil)]
       (is (not ok?))
       (is (= [{:type "job" :namespace "batch" :name "nightly-abcde"}] missing))))
+  (testing "the same items extending the derived lines leave nothing out"
+    (let [{:keys [ok? missing]} (checked "runbooks/kubernetes/cronjobs/start.clj"
+                                         #(assoc % :items (fn [{:keys [target]}] [target])) nil)]
+      (is ok?)
+      (is (empty? missing))))
   (testing "velero delete_backup without :touches cannot be told"
     (let [{:keys [ok? unidentified]} (checked "tools/velero/runbooks/delete_backup.clj" identity nil)]
       (is (not ok?))

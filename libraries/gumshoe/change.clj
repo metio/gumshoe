@@ -23,6 +23,7 @@
                  gumshoe.change/unmet)
       :confirm  {:action .. :destructive? .. :separately? ..}
       :items    (fn [ctx] -> seq)
+      :items-mode :extend or :replace
       :announce (fn [ctx] -> message), or false for a change that posts nothing
       :effect   (fn [ctx] -> plan)
       :verify   (fn [ctx] -> post-checks)   or  :no-verify \"why\"
@@ -91,6 +92,13 @@
    before the confirmation, gumshoe.flow's \"its precondition no longer
    holds\" after it), which add nothing of their own. refusal-messages
    reads any of them as the list of lines the operator is shown.
+
+   :items are lines the confirmation shows after the ones gumshoe.touched
+   derives from the plan: what the change brings about that no argument
+   names. :items-mode :replace makes them the whole list instead, for
+   items that review content one effect line would collapse; :extend, the
+   default, keeps the derived lines first. normalize refuses any other
+   :items-mode, and :replace without :items, which would confirm nothing.
 
    :done says the change is already satisfied, so a run skips it instead
    of confirming and applying it again. `true` means \"when every post-check
@@ -304,7 +312,7 @@
    gumshoe.conformance reads for a spec without a post-check or a guard,
    included."
   #{:title :description :options :prerequisites :touches :connect :kube-context
-    :select :subjects :reads :values :refusal :confirm :items :announce :effect
+    :select :subjects :reads :values :refusal :confirm :items :items-mode :announce :effect
     :verify :no-verify :no-guard :done :recovery :confirmed?})
 
 (def alias-keys
@@ -714,8 +722,23 @@
       (invalid! (str "the spec's :prerequisites cannot take what its :touches needs: " (ex-message e))
                 (ex-data e)))))
 
+(def items-modes
+  "What :items-mode may say: whether :items extend the confirmation lines
+   derived from the plan or replace them."
+  #{:extend :replace})
+
+(defn- check-items-mode!
+  [{:keys [items-mode] :as spec}]
+  (when (and (contains? spec :items-mode) (not (contains? items-modes items-mode)))
+    (invalid! (format ":items-mode is :extend, for :items that follow the lines derived from the plan, or :replace, for :items that are the whole confirmation, not %s"
+                      (pr-str items-mode))
+              {:items-mode items-mode})))
+
 (defn- check-runnable!
-  [{:keys [select subjects refusal reads connect kube-context]}]
+  [{:keys [select subjects refusal reads connect kube-context items items-mode]}]
+  (when (and (= :replace items-mode) (nil? items))
+    (invalid! ":items-mode :replace makes :items the whole confirmation, and the spec has no :items - drop :items-mode to confirm the lines derived from the plan"
+              {:items-mode items-mode}))
   (when (and (contains? reads recheck-entry) (nil? refusal))
     (invalid! "a :recheck is judged by :refusal, :problems or :precondition, and the spec has none of them"
               {:recheck (get reads recheck-entry)}))
@@ -742,6 +765,7 @@
   (when-not (map? spec)
     (invalid! (str "a change spec is a map, not " (pr-str spec)) {:spec spec}))
   (check-keys! spec)
+  (check-items-mode! spec)
   (let [subjects (subjects-of spec)
         refusal (refusal-of spec)
         select (select-of spec)

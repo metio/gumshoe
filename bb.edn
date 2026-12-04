@@ -59,6 +59,7 @@
                    [gumshoe.abort-exit-contract-test]
                    [gumshoe.unsupported-rehearsal-test]
                    [gumshoe.change-keys-test]
+                   [gumshoe.derived-items-test]
                    [gumshoe.strict-json-test]
                    [gumshoe.ceph-strict-json-test]
                    [gumshoe.restic-answer-test]
@@ -405,6 +406,7 @@
                                                          'gumshoe.abort-exit-contract-test
                                                          'gumshoe.unsupported-rehearsal-test
                                                          'gumshoe.change-keys-test
+                                                         'gumshoe.derived-items-test
                                                          'gumshoe.strict-json-test
                                                          'gumshoe.ceph-strict-json-test
                                                          'gumshoe.restic-answer-test

@@ -173,7 +173,7 @@
   {"libraries/gumshoe/deletes.clj" "the builder"
    "libraries/gumshoe/detectives/rbac.clj" "an RBAC verb in a rule set"
    "libraries/gumshoe/prerequisites.clj" "the verb of a kubectl auth can-i question"
-   "libraries/gumshoe/testing/plan.clj" "a verb the plan reader classifies"})
+   "libraries/gumshoe/touched.clj" "a verb the plan reader classifies"})
 
 (defn- shipped-files
   "The sorted paths of every .clj, .bb and .edn file under the shipped roots

@@ -76,8 +76,11 @@
       :recheck  (fn [ctx] -> map)   ; optional, alias: read again after the confirmation
                                     ; and merged over ctx for :refusal and :precondition
                                     ; only, see below
-      :items    (fn [ctx] -> seq)   ; optional, overrides the confirmation items;
-                                    ; reads nothing, see below
+      :items    (fn [ctx] -> seq)   ; optional, lines the confirmation shows after
+                                    ; the objects the plan touches; reads nothing,
+                                    ; see below
+      :items-mode :replace          ; optional, :items replace the derived lines
+                                    ; instead of extending them (:extend)
       :pin      (fn [ctx] -> {:type :name :namespace? :facts? :compare?})  ; optional, see below
       :recovery \"...\" or (fn [ctx] -> string)   ; optional, printed under the
                                     ; FAILED banner when this change fails,
@@ -233,8 +236,21 @@
    it ran. A plan computed from a second reading would show the operator one
    state and apply another, most often exactly when the cluster is flaky.
    What either needs to know is read by :reads, :values, :derive or a
-   :subject, and arrives in the context. gumshoe.testing.plan tests that what
-   :items lists covers every object the effect touches.
+   :subject, and arrives in the context.
+
+   The confirmation lists what the operator decides on. Its first lines are
+   derived from the plan by gumshoe.touched/lines: one line per object the
+   effect touches, `<verb> <type> <namespace>/<name>`, and an effect whose
+   objects cannot be told (a delete by --selector, an apply by -f, a create
+   by generateName, an effect type registered without :touches) as its own
+   description, so no effect is left out. :items adds what no argument
+   holds - what the change brings about, what survives it, what stops
+   while it runs - after those lines. :items-mode :replace makes :items the
+   whole list instead, for a change whose items are a review of content the
+   one effect line would collapse (every value an instance resolves to); a
+   change without :items lists the derived lines, or its picks when the
+   plan names nothing. gumshoe.testing.plan tests that a replacing :items
+   still covers every object the effect touches.
 
    :refusal returns why the change must not run, or nil. The engine prints
    the reason as \"refusing: <reason>\" and stops, and only a change no
@@ -375,6 +391,7 @@
             [gumshoe.pick :as pick]
             [gumshoe.runbook :as runbook]
             [gumshoe.stdout :as stdout]
+            [gumshoe.touched :as touched]
             [gumshoe.verify :as verify]))
 
 ;; --- the confirmed object --------------------------------------------------------
@@ -1153,6 +1170,21 @@
   [callback]
   (format "%s computes the plan the operator approves, so it reads only the context the :derive phase made - move the read into :reads, :values or :derive" callback))
 
+(defn confirmation-items
+  "Pure: the lines a change's confirmation lists. :derived are the lines
+   gumshoe.touched/lines derives from the plan, :declared what the spec's
+   :items returned (nil without :items), :mode its :items-mode, :picks the
+   selection. With :items-mode :replace the declared items are the whole
+   list; otherwise the derived lines come first and the declared items
+   follow them. A change without :items whose plan names nothing (no plan,
+   or only :notes) lists its picks."
+  [{:keys [derived declared mode picks]}]
+  (cond
+    (= :replace mode) (vec declared)
+    (some? declared) (into (vec derived) declared)
+    (seq derived) (vec derived)
+    :else (vec picks)))
+
 (defn planned
   "The plan of spec over ctx, the context its :derive phase made, as the
    confirmation shows it and the effect applies it: {:items <the
@@ -1162,21 +1194,27 @@
    there, so a callback that runs a command - kubectl, ssh, a local tool -
    or sends an HTTP request is refused before that command starts, and
    neither can show or apply a reading other than the one :derive made.
-   :items defaults to the picks (gumshoe.select/items). Pure apart from
-   what the callbacks do."
-  [{:keys [select effect] items-fn :items} ctx target]
+   The items are confirmation-items of the derived lines
+   (gumshoe.touched/lines of the plan, computed there too, since an effect
+   type's :touches and :describe are code), :items and the picks
+   (gumshoe.select/items). Pure apart from what the callbacks do."
+  [{:keys [select effect items-mode] items-fn :items} ctx target]
   (letfn [(computed [callback f]
             (try {:value (offline/forbidding (offline-reason callback) f)}
                  (catch clojure.lang.ExceptionInfo e
                    (if (offline/forbidden? e)
                      {:refusal (format "its %s reached outside the process: %s" callback (ex-message e))}
                      (throw e)))))]
-    (let [items (if items-fn
-                  (computed ":items" #(items-fn ctx))
-                  {:value (select/items (:mode select) target)})
-          plan (when-not (:refusal items) (computed ":effect" #(effect ctx)))]
-      (or (some #(when (:refusal %) {:refusal (:refusal %)}) [items plan])
-          {:items (:value items) :effect (:value plan)}))))
+    (let [declared (when items-fn (computed ":items" #(doall (items-fn ctx))))
+          plan (when-not (:refusal declared) (computed ":effect" #(effect ctx)))
+          derived (when-not (or (:refusal declared) (:refusal plan) (= :replace items-mode))
+                    (computed "derived confirmation" #(touched/lines (:value plan))))]
+      (or (some #(when (:refusal %) {:refusal (:refusal %)}) [declared plan derived])
+          {:items (confirmation-items {:derived (:value derived)
+                                       :declared (when items-fn (:value declared))
+                                       :mode items-mode
+                                       :picks (select/items (:mode select) target)})
+           :effect (:value plan)}))))
 
 (defn- run-prepared!
   "Runs spec over ctx, the context its :derive phase made with
