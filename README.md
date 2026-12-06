@@ -173,12 +173,15 @@ way: `(gumshoe.deletes/effect context {:type "secrets" :namespace "shop"
 of `:extra` flags as the only other options.
 
 **Reproducers.** After a read-only book finishes, it writes the exact sequence
-of CLI calls it made to a throwaway shell script and copies the run command to
-your clipboard (wl-copy on Wayland, xclip/xsel on X11, pbcopy on macOS). Hand
-it to a colleague, paste it into an incident ticket, or run it yourself to
+of CLI calls it made to a throwaway shell script and prints its path. Hand it
+to a colleague, paste it into an incident ticket, or run it yourself to
 regenerate the same data by hand - the tooling stays transparent and learnable.
 Secrets never travel in command arguments, so the reproducer is always safe to
-keep. A book that changes something gets no reproducer, even one that posts
+keep. The script stays off your clipboard unless `env.edn` opts in with
+`:reproducer {:clipboard true}` at its top level; then its contents are copied
+too (wl-copy on Wayland, xclip/xsel on X11, pbcopy on macOS). Clipboard
+managers keep a history and other applications read the clipboard, so the copy
+is off by default. A book that changes something gets no reproducer, even one that posts
 nothing to the changelog (a netshoot debug pod), and neither does any run that
 reached a change, because replaying its calls would make the change again.
 
