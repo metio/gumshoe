@@ -188,8 +188,10 @@ otherwise ask for:
   `env.edn` picks its environment (ceph host, VPN interface) by that context.
 
 A read-only run writes a reproducer script of the CLI calls it made and
-copies it to the clipboard when a clipboard tool is installed, so running
-books overwrites the user's clipboard. A change book, even one that posts
+prints its path. It copies the script to the clipboard as well only when the
+user's `env.edn` sets `:reproducer {:clipboard true}` and a clipboard tool is
+installed, so with that setting running books overwrites the user's
+clipboard. A change book, even one that posts
 nothing to the changelog (a netshoot debug pod), and any run that reached a
 change write none. Every run also leaves an audit trail
 under `recordings/<book>/<timestamp>/` with its inputs, selections, commands,
