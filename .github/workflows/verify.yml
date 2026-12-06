@@ -19,6 +19,11 @@ jobs:
       - uses: metio/ci/breto@ea51f93c544bfae83c8aaa180ea6c5ff2e8da2b3 # 2026.11.29225659
         with:
           registries: github:metio/toolchains
+      - uses: metio/ci/clojure-deps@86451245486886ac2363adfef523b9cab45c16f8 # 2026.12.6053235
+        with:
+          prepare: |
+            bb prepare
+            cd tools/ui-charm && bb prepare
       - name: Run the book test suite
         run: bb test
       - name: Run the charm UI backend's tests
