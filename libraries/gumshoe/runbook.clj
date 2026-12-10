@@ -127,11 +127,17 @@
         {:ok? false :label (format "%s is %s, below minimum %s" tool (or v "unknown") required)}))])
 
 (defn- ping-item
-  "The prerequisite row checking that host answers a ping over IP version."
+  "The prerequisite row checking that host answers a ping over IP version.
+   Without ping nothing can tell whether the host answers, so the row fails
+   as unchecked and leaves the reason to the row of the missing tool."
   [version host]
   [(format "reachable: %s (IPv%d)" host version)
-   #(if (ping/reachable? version host)
+   #(cond
+      (not (command/installed? "ping"))
+      {:ok? false :label (format "not checked: %s (IPv%d), ping is not installed" host version)}
+      (ping/reachable? version host)
       {:ok? true :label (format "reachable: %s (IPv%d)" host version)}
+      :else
       {:ok? false :label (format "not reachable: %s (IPv%d)" host version)})])
 
 (defn- secret-item
@@ -374,7 +380,11 @@
          ipv4-hosts (remove blank? (map opts (:can-ping-using-ipv4 prerequisites)))
          ipv6-hosts (remove blank? (map opts (:can-ping-using-ipv6 prerequisites)))
          secrets (remove blank? (map opts (:access-gopass-secrets prerequisites)))
-         tools (utils/conj-if-not-empty (:installed-tools prerequisites) secrets (secrets/command-name))
+         ;; a host to ping needs ping itself, so a missing ping fails as a
+         ;; missing tool instead of reading as an unreachable host
+         tools (-> (:installed-tools prerequisites)
+                   (utils/conj-if-not-empty secrets (secrets/command-name))
+                   (utils/conj-if-not-empty (concat ipv4-hosts ipv6-hosts) "ping"))
          ;; a tool brings its own version floor: any book that lists it inherits
          ;; the min-version its tool-support package registered, the book's own
          ;; :minimum-tool-versions winning on conflict

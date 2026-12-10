@@ -461,6 +461,9 @@ connect string type into a shell with their credentials.
 
 Every book checks its tools, their versions, connectivity, secrets, the
 directories its options name, and permissions before it acts, and prints a checklist naming what is missing.
+A book that names a host to ping (`:can-ping-using-ipv4`, `:can-ping-using-ipv6`)
+also requires `ping`, so a machine without it fails the checklist as `tool: ping`
+and leaves the host unchecked rather than reporting it unreachable.
 With breto, `eval "$(breto env)"` puts every tool a book needs on `PATH`.
 
 `env.edn` (optional, gitignored, built by `bb run runbooks/setup/init.clj`)
