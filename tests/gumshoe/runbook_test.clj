@@ -7,9 +7,11 @@
             [briko.process.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [gumshoe.command :as command]
             [gumshoe.config :as config]
             [gumshoe.flags :as flags]
             [gumshoe.kubectl :as kubectl]
+            [gumshoe.ping :as ping]
             [gumshoe.prerequisites :as prerequisites]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]))
@@ -87,6 +89,48 @@
       (is (= 1 (count items)) "no built-in or plugin handles this key, so it is unknown")
       (is (false? (:ok? ((second (first items)))))
           "the unknown key blocks the book instead of being silently dropped"))))
+
+(def ^:private prerequisite-items #'runbook/prerequisite-items)
+(def ^:private ping-item #'runbook/ping-item)
+
+(defn- headings [prerequisites opts]
+  (mapv first (prerequisite-items prerequisites opts)))
+
+(deftest a-host-to-ping-requires-the-ping-tool
+  (testing "a non-blank IPv4 host lists ping among the required tools"
+    (is (some #{"tool: ping"} (headings {:can-ping-using-ipv4 [:host]} {:host "a.example.org"}))))
+  (testing "a non-blank IPv6 host lists ping among the required tools"
+    (is (some #{"tool: ping"} (headings {:can-ping-using-ipv6 [:host]} {:host "a.example.org"}))))
+  (testing "both declarations list ping once, beside the book's own tools"
+    (let [hs (headings {:installed-tools ["dig"] :can-ping-using-ipv4 [:v4] :can-ping-using-ipv6 [:v6]}
+                       {:v4 "a.example.org" :v6 "b.example.org"})]
+      (is (= 1 (count (filter #{"tool: ping"} hs))))
+      (is (some #{"tool: dig"} hs))))
+  (testing "a book that lists ping itself keeps one ping row"
+    (is (= 1 (count (filter #{"tool: ping"}
+                            (headings {:installed-tools ["ping"] :can-ping-using-ipv4 [:host]}
+                                      {:host "a.example.org"}))))))
+  (testing "a blank or absent host requires no ping"
+    (is (not-any? #{"tool: ping"} (headings {:can-ping-using-ipv4 [:host]} {:host ""})))
+    (is (not-any? #{"tool: ping"} (headings {:can-ping-using-ipv6 [:host]} {:host "  "})))
+    (is (not-any? #{"tool: ping"} (headings {:can-ping-using-ipv4 [:host] :can-ping-using-ipv6 [:other]} {}))))
+  (testing "a book declaring neither requires no ping"
+    (is (not-any? #{"tool: ping"} (headings {:installed-tools ["dig"]} {:host "a.example.org"})))
+    (is (not-any? #{"tool: ping"} (headings {} {})))))
+
+(deftest a-missing-ping-fails-as-a-missing-tool-not-an-unreachable-host
+  (with-redefs [command/installed? (fn [tool] (not= "ping" tool))
+                ping/reachable? (fn [& _] (throw (ex-info "ping must not run without ping" {})))]
+    (let [results (map run-thunk (prerequisite-items {:can-ping-using-ipv4 [:host]} {:host "a.example.org"}))
+          labels (set (map :label results))]
+      (is (contains? labels "tool not installed: ping"))
+      (is (contains? labels "not checked: a.example.org (IPv4), ping is not installed"))
+      (is (not-any? #(str/starts-with? % "not reachable") labels))))
+  (testing "with ping installed, the row reports what ping answered"
+    (with-redefs [command/installed? (constantly true)
+                  ping/reachable? (fn [version _] (= 6 version))]
+      (is (= {:ok? true :label "reachable: b.example.org (IPv6)"} (run-thunk (ping-item 6 "b.example.org"))))
+      (is (= {:ok? false :label "not reachable: b.example.org (IPv4)"} (run-thunk (ping-item 4 "b.example.org")))))))
 
 (deftest a-book-loaded-for-checking-is-not-run
   (let [ran (atom false)
