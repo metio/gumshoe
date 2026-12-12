@@ -110,6 +110,44 @@
           "the pods with the highest ordinals go first; their PersistentVolumeClaims stay"]
          (workloads/scale-items "StatefulSet" (deployment) 1))))
 
+(defn- statefulset
+  [& {:keys [replicas when-scaled templates start] :or {replicas 3 templates ["data"]}}]
+  {:metadata {:namespace "shop" :name "pg" :generation 2}
+   :spec (cond-> {:replicas replicas
+                  :volumeClaimTemplates (mapv (fn [t] {:metadata {:name t}}) templates)}
+           when-scaled (assoc :persistentVolumeClaimRetentionPolicy {:whenScaled when-scaled :whenDeleted "Retain"})
+           start (assoc :ordinals {:start start}))})
+
+(deftest claims-deleted-on-scale-down
+  (is (= [] (workloads/claims-deleted-on-scale-down (statefulset) 1)) "no policy retains them")
+  (is (= [] (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Retain") 1)))
+  (is (= ["data-pg-1" "data-pg-2"] (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Delete") 1)))
+  (is (= ["data-pg-0" "data-pg-1" "data-pg-2" "wal-pg-0" "wal-pg-1" "wal-pg-2"]
+         (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Delete" :templates ["data" "wal"]) 0)))
+  (is (= ["data-pg-6"] (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Delete" :start 4) 2))
+      "the ordinals start at spec.ordinals.start")
+  (is (= [] (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Delete") 5)) "a scale-up deletes nothing")
+  (is (= [] (workloads/claims-deleted-on-scale-down (statefulset :when-scaled "Delete" :templates []) 1)) "no claim templates"))
+
+(deftest scaling-down-a-statefulset-that-deletes-its-claims
+  (let [sts (statefulset :when-scaled "Delete")]
+    (testing "the confirmation names the claims the controller deletes"
+      (let [items (workloads/scale-items "StatefulSet" sts 1)]
+        (is (= ["scale StatefulSet shop/pg from 3 to 1 replica(s)"
+                "the pods with the highest ordinals go first; its persistentVolumeClaimRetentionPolicy.whenScaled is Delete, so the controller deletes their PersistentVolumeClaims data-pg-1, data-pg-2"]
+               items))
+        (is (not-any? #(re-find #"PersistentVolumeClaims stay" %) items))))
+    (testing "the scale is refused, since its confirmation is not destructive"
+      (is (= "its persistentVolumeClaimRetentionPolicy.whenScaled is Delete, so scaling it to 1 deletes the PersistentVolumeClaims data-pg-1, data-pg-2 and, under a Delete reclaim policy, their volumes - set whenScaled to Retain first to keep them"
+             (workloads/scale-refusal "StatefulSet" sts nil 1)))
+      (is (re-find #"data-pg-0, data-pg-1, data-pg-2" (workloads/scale-refusal "StatefulSet" sts nil 0)) "to zero, every claim"))
+    (testing "a scale-up and a retained claim are not refused"
+      (is (nil? (workloads/scale-refusal "StatefulSet" sts nil 5)))
+      (is (nil? (workloads/scale-refusal "StatefulSet" (statefulset :when-scaled "Retain") nil 1)))
+      (is (= ["scale StatefulSet shop/pg from 3 to 1 replica(s)"
+              "the pods with the highest ordinals go first; their PersistentVolumeClaims stay"]
+             (workloads/scale-items "StatefulSet" (statefulset :when-scaled "Retain") 1))))))
+
 (deftest scaled-compares-the-wanted-count
   (let [at (fn [replicas ready & {:keys [observed] :or {observed 2}}]
              {:metadata {:generation 2} :status {:observedGeneration observed :replicas replicas :readyReplicas ready}})]
