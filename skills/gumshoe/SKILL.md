@@ -759,7 +759,12 @@ mostly data:
   Only a check whose success is an absence (deleted, gone, nothing left)
   holds on `NotFound`; it confirms the absence with
   `kubectl/confirmed-gone?`, which needs an answer whatever the binding, and
-  declares `:verifies-absence? true`. Over several named objects (a purge's
+  declares `:verifies-absence? true`. A check that the object a change
+  deleted is gone uses `(mutation/gone-or-terminating? context ref object)`
+  with the object the operator confirmed: it also holds when the object
+  read under that name is terminating, or carries another uid, because a
+  controller may re-create it at once (`mutation/another-object?` tells
+  the two apart). Over several named objects (a purge's
   leftovers) it uses `(reads/all-gone? context refs)`, or the post-check
   `(reads/all-gone-check context refs)`, which holds only when every read
   answered and none of them exists; its counterpart `reads/some-exist?`
@@ -1030,7 +1035,8 @@ mostly data:
   and never above the timeout), every one runs, the skip and `[:state]`
   hold only when all hold, the banner names each that failed by its
   `:says` (so two may not say the same), and `:holds :absent` stands
-  alone. A registered effect type has no post-check of its own; prove a
+  alone and holds once the confirmed object is terminating, answered
+  NotFound or was replaced by another uid under its name. A registered effect type has no post-check of its own; prove a
   file or commit it writes with a `:state` predicate, or keep the book in
   Clojure.
   A detective is data as well: `{:gumshoe/dsl :v0-experimental :kind
