@@ -6,6 +6,8 @@
             [gumshoe.change :as change]
             [gumshoe.effect :as effect]
             [gumshoe.flow :as flow]
+            [gumshoe.interact :as interact]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.playbook :as playbook]
             [gumshoe.shell :as shell]
@@ -142,3 +144,21 @@
     (testing (str how " with :destructive? " stated)
       (is (= {:action "delete the leftovers" :destructive? true} (confirm-of spec)))
       (is (true? (playbook/destructive? spec))))))
+
+(deftest a-merged-delete-asking-separately-in-a-playbook-is-confirmed-as-destructive
+  (let [seen (atom nil)
+        spec (merge {:select {:mode :one :label "Release"}}
+                    (assoc-in own [:confirm :separately?] true)
+                    (objects/delete {:objects (constantly targets) :none "nothing" :timeout 1}))
+        pb {:select {:mode :one} :confirm {:action "clean up"} :steps [spec]}]
+    (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+      (with-redefs-fn {#'playbook/attended? (constantly false)}
+        #(with-redefs [kubectl/current-context (constantly "ctx")
+                       kubectl/current-cluster (constantly "c")
+                       interact/confirm! (constantly true)
+                       flow/change! (fn [config] (reset! seen config) true)]
+           (playbook/run-on! pb "web" {} nil))))
+    (is (= "delete the leftovers" (get-in @seen [:confirmation :action])))
+    (is (true? (get-in @seen [:confirmation :destructive?]))
+        "its own point-of-no-return confirmation asks for a typed yes")
+    (is (false? (:confirmed? @seen)) "it asks again")))

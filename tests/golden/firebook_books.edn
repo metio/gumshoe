@@ -234,12 +234,7 @@
    :announcements [],
    :calls [],
    :checks [],
-   :record
-   {:applied 0,
-    :aborted "declined at the confirmation",
-    :recovery
-    {:text
-     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
+   :record {:applied 0, :aborted "declined at the confirmation"},
    :out [""]},
   :ignite-dry-run
   {:result true,
@@ -581,12 +576,7 @@
    :calls
    ["kubectl --context=ctx --request-timeout=30s get namespaces fire-drill --output=json"],
    :checks [],
-   :record
-   {:applied 0,
-    :aborted "declined at the confirmation",
-    :recovery
-    {:text
-     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
+   :record {:applied 0, :aborted "declined at the confirmation"},
    :out [""]},
   :ignite-dry-run
   {:result true,
@@ -895,12 +885,7 @@
    :calls
    ["kubectl --context=ctx --request-timeout=30s get namespaces fire-drill --output=json"],
    :checks [],
-   :record
-   {:applied 0,
-    :aborted "declined at the confirmation",
-    :recovery
-    {:text
-     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
+   :record {:applied 0, :aborted "declined at the confirmation"},
    :out [""]},
   :ignite-dry-run
   {:result true,
@@ -1219,12 +1204,7 @@
    :calls
    ["kubectl --context=ctx --request-timeout=30s get namespaces fire-drill --output=json"],
    :checks [],
-   :record
-   {:applied 0,
-    :aborted "declined at the confirmation",
-    :recovery
-    {:text
-     "the drill may be lit, partly or fully, even though this run did not prove it.\nPut it out with this firebook's --extinguish before you leave."}},
+   :record {:applied 0, :aborted "declined at the confirmation"},
    :out [""]},
   :ignite-dry-run
   {:result true,

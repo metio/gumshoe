@@ -1226,9 +1226,12 @@
   [{:keys [confirm announce verify] :as spec}
    {:keys [context cluster announce-as]} target announcement-data derive-cache ctx]
   (let [applied-before (outcome/applied-count)
+        record-before (outcome/current)
         plan (volatile! nil)
+        ;; a change declined or refused before its effect ran did none of the
+        ;; work its :recovery describes
         failed! #(when-not flow/*dry-run*
-                   (if (:recovery spec)
+                   (if (and (:recovery spec) (not (outcome/stopped-before-effect? record-before)))
                      (outcome/recovery! (:recovery spec) ctx)
                      (when-let [guidance (left-behind spec ctx (effect/as-plan @plan) applied-before)]
                        (outcome/fallback! guidance ctx))))

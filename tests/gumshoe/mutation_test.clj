@@ -186,6 +186,31 @@
       (is (= {:text "ns-1 is parked after 1"} (:recovery @record))
           "rendered with the derived values and the effects applied"))))
 
+
+(deftest a-standalone-change-stopped-before-its-effect-records-no-recovery
+  (let [spec {:select {:mode :one :label "Namespace"}
+              :confirm {:action "do a thing"}
+              :effect (fn [_] [[:cmd "true"]])
+              :recovery "the change stopped partway - finish it by hand"}
+        recorded (fn [spec confirm]
+                   (with-redefs [kubectl/current-context (constantly "ctx")
+                                 kubectl/current-cluster (constantly "cluster")
+                                 interact/confirm! confirm]
+                     (let [record (outcome/fresh)]
+                       (binding [*err* (java.io.StringWriter.) *out* (java.io.StringWriter.) outcome/*record* record]
+                         (is (false? (mutation/run-on! spec "ns-1" {} nil))))
+                       @record)))]
+    (testing "declined at the confirmation"
+      (let [record (recorded spec (fn [_] (outcome/aborted! "declined at the confirmation") false))]
+        (is (= "declined at the confirmation" (:aborted record)))
+        (is (not (contains? record :recovery)))))
+    (testing "its precondition no longer held after the confirmation"
+      (let [record (let [confirmed? (atom false)]
+                     (recorded (assoc spec :precondition (fn [_] (not @confirmed?)))
+                               (fn [_] (reset! confirmed? true))))]
+        (is (some? (:aborted record)))
+        (is (not (contains? record :recovery)))))))
+
 (defn- shape-spec
   "A change spec that selects one namespace and runs effect-fn as its effect."
   [effect-fn]

@@ -434,7 +434,12 @@
   [step {:keys [target opts announcement-data]} plan skipped]
   (mutation/run-on! (-> (dissoc step ::derive-cache ::derived ::done ::skip)
                         (assoc :confirmed? (not (separately? step)))
-                        (update :effect (fn [effect] (fn [ctx] (vreset! plan (effect ctx))))))
+                        ;; the wrapper keeps the effect's metadata, so an effect
+                        ;; marked by gumshoe.change/destructive still makes the
+                        ;; step's own confirmation ask for a typed yes
+                        (update :effect (fn [effect]
+                                          (with-meta (fn [ctx] (vreset! plan (effect ctx)))
+                                            (meta effect)))))
                     target opts announcement-data
                     {:derive-cache (::derive-cache step) :derived (::derived step)
                      :on-skip #(vreset! skipped true)}))
@@ -628,17 +633,23 @@
   "Records the recovery guidance of the run stopped at `step`, composed by
    compose-recovery: the step's part is what the step recorded while it ran
    (a change records its own :recovery or the engine's fallback), else its
-   :recovery rendered here. A rehearsal changed nothing and records none,
-   and a run stopped at a pause it could not wait at did not fail."
-  [step ctx {:keys [recovery left-behind progress]}]
+   :recovery rendered here. A step declined or refused before any effect of
+   it ran - `record-before` is the run's record when it began - did none of
+   the work its :recovery describes, so it gives the engine's fallback at
+   most. A rehearsal changed nothing and records none, and a run stopped at
+   a pause it could not wait at did not fail."
+  [step ctx {:keys [recovery left-behind progress record-before]}]
   (when-not (or flow/*dry-run* (:paused (outcome/current)))
     (let [ctx (assoc ctx :applied (outcome/applied-count))
           recorded (outcome/recorded-recovery)
-          changed? (outcome/changed-so-far?)]
+          changed? (outcome/changed-so-far?)
+          untouched? (outcome/stopped-before-effect? record-before)]
       (outcome/settle-recovery!
-       (compose-recovery {:step (or (:recovery recorded)
-                                    (some-> (:recovery step) (outcome/render ctx))
-                                    (:fallback recorded))
+       (compose-recovery {:step (if untouched?
+                                  (:fallback recorded)
+                                  (or (:recovery recorded)
+                                      (some-> (:recovery step) (outcome/render ctx))
+                                      (:fallback recorded)))
                           :changed? changed?
                           :standing (when (and changed? recovery) (outcome/render recovery ctx))
                           :left-behind left-behind
@@ -670,9 +681,10 @@
               (let [plan (volatile! nil)
                     skipped (volatile! false)
                     before (outcome/applied-count)
+                    record-before (outcome/current)
                     wait? (or wait? (pos? i))
                     stop! #(stopped-at! step ctx {:recovery (:recovery playbook) :left-behind @left-behind
-                                                  :progress (progress i step)})
+                                                  :progress (progress i step) :record-before record-before})
                     step (if @rehearsed-ahead? (dissoc step :done :satisfied?) step)
                     ok? (try (run-step! step ctx wait? plan skipped)
                              (catch Throwable e (stop!) (throw e)))]

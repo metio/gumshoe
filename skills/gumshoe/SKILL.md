@@ -431,6 +431,10 @@ and current list.
    step ran before the failure, so something may have changed. Lines
    under a failed banner headed `Recovery:` are the stopped step's guidance:
    what the half-applied state means and how to bring the system back. A
+   step that stopped before any effect of it ran - declined at its
+   confirmation, refused, or its precondition no longer holding after
+   it - did none of the work its guidance describes and prints none of
+   its own. A
    mutation book without its own `:recovery` that fails after applying an
    effect prints generic guidance there instead, starting `This change
    declares no recovery guidance`: which effects stayed applied, where it
@@ -1152,7 +1156,12 @@ mostly data:
 - any step whose failure leaves a system parked or half-owned - a controller
   suspended, a finalizer stripped, an owner removed before its replacement
   exists - carries `:recovery`, a string or `(fn [ctx] …)` returning one,
-  which the run prints under the `FAILED` banner when it stops at that step.
+  which the run prints under the `FAILED` banner when it stops at that step
+  after an effect of it was attempted; a step declined at its own
+  confirmation, refused, or aborted because its precondition no longer held
+  after the confirmation ran none of its effects and prints no `:recovery`
+  of its own, while the playbook's standing guidance below still covers
+  what earlier steps applied.
   A function receives the step's context with `:applied`, runs at the
   failure, and can read the cluster to say what is still suspended and give
   the commands that undo it; one that throws leaves the banner intact and
@@ -1253,7 +1262,8 @@ mostly data:
   each gone with a read that answered. Its effect is marked with
   `gumshoe.change/destructive`, so the step asks for a typed yes whether
   the caller composes or merges it and leaves `:destructive?` out or says
-  true. A caller saying `:destructive? false` beside a marked effect is
+  true, and in a playbook its own `:separately?` confirmation asks for one
+  too. A caller saying `:destructive? false` beside a marked effect is
   refused when the spec is normalized or composed, in any order or
   grouping of the parts, with `the :effect gumshoe.steps.objects/delete
   destroys what it acts on, and the :confirm says :destructive? false, …`;

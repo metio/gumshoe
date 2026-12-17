@@ -374,6 +374,53 @@
                                                  "w-1" {} nil))))))
     (is (= {:text "read the node by hand"} (:recovery @record)))))
 
+
+(deftest a-step-refused-after-the-confirmation-prints-no-recovery-of-its-own
+  (let [ran (atom [])
+        {:keys [ok? err]} (printed-outcome
+                           {:select {:mode :one} :confirm {:action "maintain"}
+                            :steps [(change "cordon" ran)
+                                    (change "drain" ran
+                                            :refusal (fn [_] "node w-1 no longer exists")
+                                            :recovery "the drain evicted pods")]})]
+    (is (false? ok?))
+    (is (str/includes? err "ABORTED after 1 effect") err)
+    (is (not (str/includes? err "the drain evicted pods")) "the drain never ran, so its recovery describes nothing that happened")
+    (is (str/includes? err "What the steps before this one left behind") "the cordon it left applied is still named")
+    (is (= [["cordon" "w-1"]] (filter #(= "cordon" (first %)) @ran)))))
+
+(deftest a-declined-point-of-no-return-prints-no-recovery-of-its-own
+  (let [ran (atom [])
+        record (outcome/fresh)
+        ok? (quietly
+             (with-redefs [interact/confirm! (fn [request]
+                                                ;; as the operator declining it records
+                                                (or (not= "precleanup" (:action request))
+                                                    (do (outcome/aborted! "declined at the confirmation") false)))]
+               (binding [outcome/*record* record]
+                 (playbook/run-on! {:select {:mode :one} :confirm {:action "adopt"}
+                                    :recovery "the namespace stays stamped"
+                                    :steps [(change "stamp" ran)
+                                            (change "precleanup" ran
+                                                    :confirm {:action "precleanup" :separately? true}
+                                                    :recovery "the precleanup deleted the old objects")]}
+                                   "ns-1" {} nil))))
+        err (java.io.StringWriter.)]
+    (binding [*err* err]
+      (#'gumshoe.runbook/print-outcome!
+       (outcome/banner {:changes? true :outcome (if ok? :ok :failed)} @record)
+       @record))
+    (is (false? ok?))
+    (is (str/includes? (str err) "ABORTED after 1 effect") (str err))
+    (is (not (str/includes? (str err) "the precleanup deleted the old objects")))
+    (is (str/includes? (str err) "the namespace stays stamped") "the playbook's standing guidance still covers the stamp")))
+
+(deftest a-step-whose-effect-failed-before-applying-anything-keeps-its-recovery
+  (let [{:keys [err]} (printed-outcome {:select {:mode :one} :confirm {:action "maintain"}
+                                        :steps [(noted-change "cordon")
+                                                (failing-change "drain" :recovery "check what the drain left")]})]
+    (is (str/includes? err "check what the drain left") err)))
+
 (defn- rehearsed-record
   "The outcome record a --dry-run of `pb` against w-1 leaves behind, with any
    exception the run throws swallowed."
