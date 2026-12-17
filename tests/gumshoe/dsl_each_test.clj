@@ -598,3 +598,25 @@
     #(let [c (dsl/compile purge)
            checks ((:verify c) {:context "ctx" :target "shop" :gumshoe.dsl/each-0 []})]
        (is (seq (verify/fail-closed-findings checks))))))
+
+(deftest an-absence-of-an-each-holds-once-the-confirmed-member-was-replaced
+  (let [c (dsl/compile purge)
+        confirmed (object "configmaps" "shop" "mdl-settings")
+        ctx {:context "ctx" :target "shop" :object (object "namespaces" nil "shop")
+             :ref {:type "namespaces" :name "shop"}
+             :gumshoe.dsl/each-0 [{:ref {:type "configmaps" :namespace "shop" :name "mdl-settings"}
+                                   :object confirmed}]}
+        [check] ((:verify c) ctx)
+        holds? (fn [o]
+                 (shell/with-runner (commands/answering
+                                     (fn [& argv]
+                                       (cond
+                                         (some #{"--ignore-not-found"} argv) {:exit 0 :out (if o "configmap/mdl-settings" "") :err ""}
+                                         o {:exit 0 :out (json/write-string o) :err ""}
+                                         :else (refusal/not-found "configmaps" "mdl-settings"))))
+                   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+                     (verify/attempt (verify/check-of check)))))]
+    (is (true? (holds? (assoc-in confirmed [:metadata :uid] "uid-again"))) "the ansible role re-created it at once")
+    (is (true? (holds? (assoc-in confirmed [:metadata :deletionTimestamp] "2026-12-17T00:00:00Z"))))
+    (is (true? (holds? nil)))
+    (is (false? (holds? confirmed)) "the confirmed ConfigMap is still there")))

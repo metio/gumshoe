@@ -1166,13 +1166,6 @@
   (when (seq preds)
     (fn [env] (every? #(% env) preds))))
 
-(defn- terminating-or-gone?
-  "Whether the subject of ctx is terminating, or confirmed gone from its
-   context."
-  [{:keys [context ref] :as ctx}]
-  (or (some-> (mutation/read-subject ctx) :metadata :deletionTimestamp some?)
-      (kubectl/confirmed-gone? context (:namespace ref) (:type ref) (:name ref))))
-
 (defn- post-checks-of
   "The :verify of a :state: one post-check per entry, each judging its own
    predicate on the subject read again, within its own :timeout and
@@ -1185,7 +1178,7 @@
               (if (absent-state? state)
                 {:description description :timeout timeout :interval interval
                  :verifies-absence? true
-                 :check (fn [] (terminating-or-gone? ctx))}
+                 :check (fn [] (mutation/gone-or-terminating? (:context ctx) (:ref ctx) (:object ctx)))}
                 {:description description :timeout timeout :interval interval
                  :check (fn [] (verify/object-holds? (mutation/read-subject ctx) #(holds {:ctx ctx :object %})))})))
           checks)))
@@ -1453,16 +1446,16 @@
   "The post-checks of each object each acts on, one per check of its :state,
    each judging the object read again within its own window; a predicate
    never holds for an object no read found, and an absence holds only when a
-   read answered NotFound or the object is terminating."
+   read answered NotFound, or the object read is terminating or another one
+   than the confirmed member under its name."
   [each {:keys [context] :as ctx}]
-  (for [{:keys [ref] :as m} (acted-on each ctx)
+  (for [{:keys [ref object] :as m} (acted-on each ctx)
         :let [env (each-env ctx m)]
         {:keys [holds says timeout interval]} (:checks each)]
     (cond-> {:description (says env) :timeout timeout :interval interval}
       (:absent? each)
       (assoc :verifies-absence? true
-             :check (fn [] (or (some-> (mutation/fetch-pinned context ref) :metadata :deletionTimestamp some?)
-                               (kubectl/confirmed-gone? context (:namespace ref) (:type ref) (:name ref)))))
+             :check (fn [] (mutation/gone-or-terminating? context ref object)))
       (not (:absent? each))
       (assoc :check (fn [] (verify/object-holds? (mutation/fetch-pinned context ref)
                                                  #(holds (assoc env :each %))))))))

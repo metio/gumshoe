@@ -36,16 +36,22 @@
 
 (defn cleared-checks
   "cert-manager recreates the order (often with the same name), so success is
-   the invalid order being cleared - gone, or replaced by a non-invalid one."
-  [context selected]
-  (for [order selected
+   the invalid order being cleared - gone, or replaced by a non-invalid one.
+   confirmed holds the orders the operator confirmed, in the order of
+   selected. The confirmed order keeps its name while its finalizer holds
+   it, terminating and in whatever state it was, so only another order
+   (another uid) that is not terminating counts as the replacement."
+  [context selected confirmed]
+  (for [[order before] (map vector selected (concat confirmed (repeat nil)))
         :let [{:keys [namespace name]} (kubectl/namespace-name-map order)]]
     {:description (format "invalid order %s is cleared" order)
      :timeout 60 :interval 5 :verifies-absence? true
      ;; gone needs a read that answered NotFound, whatever reads it
      :check (fn []
               (if-let [o (kubectl/get-namespaced-resource context namespace order-type name)]
-                (not (contains? #{"invalid" "errored"} (-> o :status :state)))
+                (and (mutation/another-object? before o)
+                     (nil? (-> o :metadata :deletionTimestamp))
+                     (not (contains? #{"invalid" "errored"} (-> o :status :state))))
                 (kubectl/confirmed-gone? context namespace order-type name)))}))
 
 (def selection
@@ -67,4 +73,4 @@
   :refusal (fn [{:keys [refs objects]}] (cleanup/first-refusal cleanup/order-refusal refs objects))
   :announce (fn [{:keys [target]}] (format "Recreate invalid orders [%s]" (str/join ", " target)))
   :effect (fn [{:keys [context target]}] (recreate-effect context target))
-  :verify (fn [{:keys [context target]}] (cleared-checks context target))})
+  :verify (fn [{:keys [context target objects]}] (cleared-checks context target objects))})

@@ -58,7 +58,7 @@
                               "ctx" "n1" "k=v:NoSchedule")))))
     (testing "orders/recreate: the invalid order is cleared"
       (is (false? (verified? (first ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks)
-                                     "ctx" ["web/order-1"]))))))
+                                     "ctx" ["web/order-1"] [{:metadata {:uid "u1"}}]))))))
     (testing "jaas resume: the snippet is no longer suspended"
       (is (false? (verified? ((book-fn 'runbooks.jaas.resume/resumed-check) "ctx" "web" "site" "web/site")))))
     (testing "cronjobs/resume: the CronJob is resumed"
@@ -82,7 +82,7 @@
                                              {:exit 1 :out "" :err "Error from server (NotFound): orders.acme.cert-manager.io \"order-1\" not found"})))
     (testing "orders/recreate: an order that is gone is cleared"
       (is (true? (verified? (first ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks)
-                                    "ctx" ["web/order-1"]))))))))
+                                    "ctx" ["web/order-1"] [{:metadata {:uid "u1"}}]))))))))
 
 ;; --- an object that is gone is in no state ---------------------------------------------
 
@@ -151,7 +151,7 @@
 
 (deftest a-deletion-holds-only-on-a-read-that-answered-not-found
   (testing "orders/recreate: an order the read did not find is confirmed gone even outside eventually"
-    (let [[check] ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks) "ctx" ["web/order-1"])]
+    (let [[check] ((book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks) "ctx" ["web/order-1"] [{:metadata {:uid "u1"}}])]
       (shell/with-runner (commands/answering unanswered)
         (is (false? ((:check check))) "a lax read that did not answer"))
       (shell/with-runner (commands/answering (answering nil))
@@ -201,3 +201,43 @@
       (testing label
         (is (seq checks))
         (is (= [] (verify/fail-closed-findings checks)))))))
+
+;; --- an object re-created under the confirmed name is another object -----------------
+
+(deftest a-deletion-holds-once-the-confirmed-object-was-replaced-under-its-name
+  (let [{:keys [verify]} (load-spec "runbooks/kubernetes/objects/delete.clj")
+        ref {:type "pods" :namespace "db" :name "web-0"}
+        pod (fn [uid & {:as metadata}] {:metadata (merge {:name "web-0" :namespace "db" :uid uid} metadata)})
+        [check] (verify {:context "ctx" :ref ref :target "pods db/web-0" :object (pod "old-uid")})]
+    (is (true? (holds-against (pod "new-uid") check)) "a controller re-created web-0 at once")
+    (is (true? (holds-against (pod "old-uid" :deletionTimestamp "2026-12-17T00:00:00Z") check)))
+    (is (true? (holds-against nil check)))
+    (is (false? (holds-against (pod "old-uid") check)) "the confirmed pod is still there")
+    (shell/with-runner (commands/answering unanswered)
+      (is (false? (verified? check)) "a read that did not answer"))
+    (testing "without a confirmed object only a terminating object or NotFound holds"
+      (let [[check] (verify {:context "ctx" :ref ref :target "pods db/web-0" :object nil})]
+        (is (false? (holds-against (pod "new-uid") check)))))))
+
+(deftest an-order-is-cleared-only-once-it-is-gone-or-replaced
+  (let [cleared-checks (book-fn 'runbooks.kubernetes.orders.recreate/cleared-checks)
+        order (fn [uid state & {:as metadata}]
+                {:metadata (merge {:name "order-1" :namespace "web" :uid uid
+                                   :finalizers ["finalizer.acme.cert-manager.io"]}
+                                  metadata)
+                 :status {:state state}})
+        [check] (cleared-checks "ctx" ["web/order-1"] [(order "u1" "pending")])
+        terminating {:deletionTimestamp "2026-12-17T00:00:00Z"}]
+    (doseq [state ["pending" "processing" "ready" nil "invalid"]]
+      (testing (str "the confirmed order, terminating in state " (pr-str state))
+        (is (false? (holds-against (order "u1" state terminating) check))))
+      (testing (str "the confirmed order, not yet terminating, in state " (pr-str state))
+        (is (false? (holds-against (order "u1" state) check)))))
+    (doseq [state ["pending" "processing" "ready" "valid" nil]]
+      (testing (str "a new order in state " (pr-str state))
+        (is (true? (holds-against (order "u2" state) check)))))
+    (doseq [state ["invalid" "errored"]]
+      (testing (str "a new order that failed again: " state)
+        (is (false? (holds-against (order "u2" state) check)))))
+    (is (false? (holds-against (order "u2" "pending" terminating) check)) "a new order already terminating")
+    (is (true? (holds-against nil check)))))
