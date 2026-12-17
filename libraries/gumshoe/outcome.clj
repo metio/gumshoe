@@ -177,6 +177,20 @@
   []
   (some-> *record* deref))
 
+(defn stopped-before-effect?
+  "Whether the change that began when the run's record was `before`
+   (`current` then) stopped before any effect of it ran: since then the run
+   recorded its first abort or refusal - a declined confirmation, a
+   precondition that no longer held after it, a refusal - and applied no
+   effect. Guidance written for a change that failed partway describes work
+   such a change never did. False outside a run."
+  [before]
+  (boolean
+   (when-let [now (current)]
+     (and (= (:applied before 0) (:applied now))
+          (or (and (nil? (:aborted before)) (some? (:aborted now)))
+              (and (nil? (:refused before)) (some? (:refused now))))))))
+
 (defn render
   "The text of `guidance`, a string or a function of `ctx`, as {:text ..},
    {:error <why it could not be rendered>}, or nil when there is none. A
