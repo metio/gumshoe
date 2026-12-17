@@ -439,3 +439,33 @@
       (let [{:keys [result record]} (run-change scale "shop/web" {:objects (web-cluster web) :evolve (ready-after 300)})]
         (is (false? result) "a rollout of 300 s fails a 60 s window, so the passing run used its own 900 s")
         (is (= ["Deployment shop/web serves 3 ready replicas"] (:unverified record)))))))
+
+;; --- an absence holds once the confirmed object was replaced under its name ---------
+
+(deftest an-absence-holds-once-the-confirmed-object-was-replaced-under-its-name
+  (let [c (dsl/compile {:gumshoe/dsl :v0-experimental
+                        :description "Deletes a Deployment"
+                        :target (:target scale)
+                        :prerequisites {}
+                        :state gone
+                        :confirm {:action "delete a Deployment" :destructive? true}
+                        :announce false
+                        :recovery "a deleted Deployment is gone; recreate it from its source"
+                        :effect [[:kubectl :delete]]})
+        deployment (fn [uid & {:as metadata}]
+                     {:metadata (merge {:name "web" :namespace "shop" :uid uid} metadata)})
+        [check] ((:verify c) {:context "ctx" :target "shop/web" :object (deployment "old-uid")
+                              :ref {:type "deployments" :namespace "shop" :name "web"}})
+        holds? (fn [object]
+                 (shell/with-runner (commands/answering
+                                     (fn [& argv]
+                                       (cond
+                                         (some #{"--ignore-not-found"} argv) {:exit 0 :out (if object "deployment/web" "") :err ""}
+                                         object {:exit 0 :out (json/write-string object) :err ""}
+                                         :else {:exit 1 :out "" :err "Error from server (NotFound): deployments \"web\" not found"})))
+                   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+                     (verify/attempt (verify/check-of check)))))]
+    (is (true? (holds? (deployment "new-uid"))) "an operator re-created web at once")
+    (is (true? (holds? (deployment "old-uid" :deletionTimestamp "2026-12-17T00:00:00Z"))))
+    (is (true? (holds? nil)))
+    (is (false? (holds? (deployment "old-uid"))) "the confirmed Deployment is still there")))

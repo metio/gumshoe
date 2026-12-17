@@ -5,7 +5,6 @@
   "Deletes one namespaced object after a server-side dry run accepted it."
   (:require [gumshoe.deletion :as deletion]
             [gumshoe.effect :as effect]
-            [gumshoe.kubectl :as kubectl]
             [gumshoe.mutation :as mutation]
             [gumshoe.select :as select]
             [clojure.string :as str]))
@@ -39,10 +38,9 @@
   :announce (fn [{:keys [target]}] (format "Delete %s" target))
   :effect (fn [{:keys [context ref]}]
             (effect/plan (apply effect/kubectl context (deletion/delete-args (or ref {})))))
-  :verify (fn [{:keys [context ref target] :as ctx}]
+  :verify (fn [{:keys [context ref target object]}]
             [{:description (format "%s is gone or terminating" target)
               :timeout 60 :interval 5 :verifies-absence? true
-              ;; a fetch that failed returns nil like a deleted object, so
-              ;; gone needs a read that answered NotFound
-              :check (fn [] (or (some-> (mutation/read-subject ctx) :metadata :deletionTimestamp some?)
-                                (kubectl/confirmed-gone? context (:namespace ref) (:type ref) (:name ref))))}])})
+              ;; a controller may re-create the object under its name at once,
+              ;; and that object is not the one the operator confirmed
+              :check (fn [] (mutation/gone-or-terminating? context ref object))}])})

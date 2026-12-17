@@ -579,6 +579,29 @@
   [{:keys [context ref]}]
   (when ref (fetch-pinned context ref)))
 
+(defn another-object?
+  "Whether object, read under the name of confirmed, is a different object
+   than confirmed: both carry a uid and the uids differ. A controller that
+   re-creates an object under the same name gives it a new uid, so the
+   confirmed one is gone. Without a uid on either side nothing tells them
+   apart, and the answer is false."
+  [confirmed object]
+  (let [before (-> confirmed :metadata :uid)
+        after (-> object :metadata :uid)]
+    (boolean (and before after (not= before after)))))
+
+(defn gone-or-terminating?
+  "Whether the object confirmed, which ref names on context, is gone: the
+   object read now under its name is terminating or is another object (see
+   another-object?), or a read answered NotFound. A read that did not answer
+   never holds. confirmed is nil when the object the change acts on was not
+   read, and then only a terminating object or NotFound holds."
+  [context ref confirmed]
+  (let [object (fetch-pinned context ref)]
+    (or (some-> object :metadata :deletionTimestamp some?)
+        (another-object? confirmed object)
+        (kubectl/confirmed-gone? context (:namespace ref) (:type ref) (:name ref)))))
+
 (defn describe-ref
   "A ref as a refusal names it: \"<type> <namespace>/<name>\", or
    \"<type> <name>\" for a cluster-scoped object."
