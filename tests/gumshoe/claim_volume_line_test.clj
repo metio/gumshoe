@@ -69,3 +69,21 @@
     (testing "the same function words both books"
       (is (= (:volume-line derived)
              (cleanup/claim-volume-line claim {:volume (volume "Retain")}))))))
+
+(deftest objects-delete-says-what-a-statefulset-does-to-the-volumes-of-its-claims
+  (let [statefulset {:metadata {:namespace "shop" :name "web"}
+                     :spec {:replicas 1
+                            :selector {:matchLabels {:app "web"}}
+                            :volumeClaimTemplates [{:metadata {:name "data"}}]
+                            :persistentVolumeClaimRetentionPolicy {:whenDeleted "Delete"}}}
+        labelled (assoc-in claim [:metadata :labels] {:app "web"})
+        runner (fn [& argv]
+                 (cond
+                   (some #{"persistentvolumes"} argv) {:exit 0 :out (json/write-string (volume "Delete")) :err ""}
+                   (some #{"statefulsets"} argv) {:exit 0 :out (json/write-string {:items [statefulset]}) :err ""}
+                   (some #{"persistentvolumeclaims"} argv) {:exit 0 :out (json/write-string {:items [labelled]}) :err ""}
+                   :else {:exit 0 :out (json/write-string {:items []}) :err ""}))]
+    (shell/with-runner (commands/answering runner)
+      (is (= ["its 1 PersistentVolumeClaim(s) are deleted with it, since persistentVolumeClaimRetentionPolicy.whenDeleted is Delete: data-web-0"
+              "claim data-web-0: its volume pv-1 has reclaim policy Delete - the volume and the data on it are destroyed with the claim"]
+             (deletion/read-dependents "ctx" {:type "statefulsets" :namespace "shop" :name "web"}))))))
