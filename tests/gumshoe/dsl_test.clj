@@ -17,6 +17,7 @@
             [gumshoe.conformance :as conformance]
             [gumshoe.dsl :as dsl]
             [gumshoe.dsl.registry :as registry]
+            [gumshoe.json :as gumshoe-json]
             [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]
@@ -145,9 +146,13 @@
     (assoc base :effect [[:kubectl :patch {:merge {:spec {:suspend [:opt :job]}}}]])
     #(= [[:kubectl "ctx" "--namespace=batch" "patch" "cronjobs" "nightly" "--type=merge" "--patch={\"spec\":{\"suspend\":\"x\"}}"]]
         ((:effect %) (assoc ctx :opts {:job "x"})))]
-   ["a scale names the singular type and the count"
+   ["a scale names the type as written and the count"
     (assoc base :effect [[:kubectl :scale {:replicas 3}]])
-    #(= [[:kubectl "ctx" "--namespace=batch" "scale" "cronjob/nightly" "--replicas=3"]] ((:effect %) ctx))]
+    #(= [[:kubectl "ctx" "--namespace=batch" "scale" "cronjobs/nightly" "--replicas=3"]] ((:effect %) ctx))]
+   ["a scale keeps a short type ending in s, which kubectl knows and its singular does not"
+    (assoc base :effect [[:kubectl :scale {:replicas 2}]])
+    #(= [[:kubectl "ctx" "--namespace=shop" "scale" "sts/web" "--replicas=2"]]
+        ((:effect %) (assoc ctx :ref {:type "sts" :namespace "shop" :name "web"})))]
    ["an annotate writes each annotation sorted, removes a nil one and may overwrite"
     (assoc base :effect [[:kubectl :annotate {:annotations {"b" [:target] :a.io/x "1" "gone" nil} :overwrite true}]])
     #(= [[:kubectl "ctx" "--namespace=batch" "annotate" "cronjobs" "nightly" "a.io/x=1" "b=batch/nightly" "gone-" "--overwrite"]]
@@ -244,6 +249,29 @@
                         (not-any? (fn [arg] (str/starts-with? arg "--namespace=")) %))
                   @commands)
             "a read without a namespace reads a cluster-scoped object")))))
+
+
+(deftest a-string-path-step-reads-the-keyword-key-of-a-parsed-object
+  (let [frozen (gumshoe-json/parse-strict
+                "{\"metadata\":{\"namespace\":\"batch\",\"name\":\"nightly\",\"annotations\":{\"example.com/frozen\":\"true\"}},\"spec\":{\"suspend\":false}}")
+        refusal-of (fn [step object]
+                     ((:refusal (dsl/compile (assoc base :refuse [{:when [:= [:object :metadata :annotations step] "true"] :says "frozen"}])))
+                      (assoc ctx :object object)))]
+    (is (= "frozen" (refusal-of "example.com/frozen" frozen)) "a string step finds the key the parser made a keyword")
+    (is (= "frozen" (refusal-of :example.com/frozen frozen)) "the keyword step reads the same key")
+    (is (nil? (refusal-of "example.com/frozen" (assoc-in frozen [:metadata :annotations] {}))) "an absent key still reads nil")
+    (is (= "frozen" (refusal-of "example.com/frozen" (assoc-in frozen [:metadata :annotations] {"example.com/frozen" "true"})))
+        "a string step still reads a string-keyed map")
+    (is (nil? (refusal-of "example.com/frozen" (assoc-in frozen [:metadata :annotations] {"example.com/frozen" "false" :example.com/frozen "true"})))
+        "a string key present as a string is read before its keyword")
+    (is (= "frozen" ((:refusal (dsl/compile (assoc base :refuse [{:when [:field [:metadata :annotations "example.com/frozen"] := "true"] :says "frozen"}])))
+                     (assoc ctx :object frozen)))
+        "a :field path reads the same way")
+    (let [c (dsl/compile (assoc base :values {:frozen [:object :metadata :annotations "example.com/frozen"]}
+                                :announce "frozen: {value.frozen}"))
+          run (assoc ctx :object frozen)]
+      (is (= "frozen: true" ((:announce c) (assoc run :frozen ((get-in c [:values :frozen]) run))))
+          "a template reads a dotted key through a value"))))
 
 ;; --- refusals ------------------------------------------------------------------------
 
