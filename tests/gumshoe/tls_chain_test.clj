@@ -125,7 +125,8 @@
   (is (= {:host "::1" :port 443 :servername nil :endpoint "[::1]:443"}
          (tls-chain/parse-endpoint "[::1]")))
   (is (= "[2001:db8::1]:8443" (:endpoint (tls-chain/parse-endpoint "[2001:db8::1]:8443"))))
-  (doseq [bad ["" "   " "example.org:0" "example.org:70000" "example.org:https" "a b" "http://example.org"]]
+  (doseq [bad ["" "   " "example.org:0" "example.org:70000" "example.org:99999999999999999999"
+               "[::1]:99999999999999999999" "example.org:https" "a b" "http://example.org"]]
     (is (nil? (tls-chain/parse-endpoint bad)) bad)))
 
 (deftest the-command-line-sends-the-server-name-and-the-groups
