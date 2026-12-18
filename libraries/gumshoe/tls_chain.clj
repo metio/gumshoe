@@ -65,9 +65,11 @@
         [_ v6 v6-port] (re-matches #"\[([0-9A-Fa-f:.]+)\](?::(\d+))?" text)
         [_ host port] (when-not v6 (re-matches #"([^:\s\[\]]+)(?::(\d+))?" text))
         host (or v6 host)
-        port (some-> (or v6-port port) parse-long)
-        port (or port (when host 443))]
-    (when (and host (<= 1 port 65535))
+        port-text (or v6-port port)
+        ;; parse-long answers nil for digits that overflow a long, so only
+        ;; an absent port falls back to 443.
+        port (if port-text (parse-long port-text) 443)]
+    (when (and host port (<= 1 port 65535))
       {:host host
        :port port
        :servername (when-not (ip-literal? host) host)
