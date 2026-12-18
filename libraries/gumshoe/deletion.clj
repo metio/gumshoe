@@ -8,6 +8,7 @@
    The reads that fetch it (candidates, read-dependents, dry-run) sit apart
    at the end, so the book and its gumshoe.dsl form read the same way."
   (:require [clojure.string :as str]
+            [gumshoe.claims :as claims]
             [gumshoe.cleanup :as cleanup]
             [gumshoe.deletes :as deletes]
             [gumshoe.kubectl :as kubectl]
@@ -61,15 +62,48 @@
                           (keep #(-> % :valueFrom :configMapKeyRef :name) (:env container)))]
           ref))))
 
+(defn statefulset-deleted-claims
+  "The claims of the namespace the garbage collector deletes with the
+   StatefulSet, sorted by name: every claim carrying an owner reference to
+   it, and while its persistentVolumeClaimRetentionPolicy.whenDeleted is
+   Delete every claim of its volumeClaimTemplates (gumshoe.claims/statefulset-claim?),
+   since the controller puts that owner reference on each of them."
+  [statefulset pvcs]
+  (let [delete? (= "Delete" (-> statefulset :spec :persistentVolumeClaimRetentionPolicy :whenDeleted))]
+    (sort-by kubectl/name-of
+             (for [claim (in-namespace (kubectl/namespace-of statefulset) pvcs)
+                   :when (or (claims/owned-by? "StatefulSet" statefulset claim)
+                             (and delete? (some #(claims/statefulset-claim? statefulset % claim) (claims/template-names statefulset))))]
+               claim))))
+
+(defn- statefulset-of
+  [evidence namespace name]
+  (first (filter #(= name (kubectl/name-of %)) (in-namespace namespace (get evidence "statefulsets")))))
+
+(defn- claims-line
+  [statefulset deleted]
+  (when (seq deleted)
+    [(format "its %d PersistentVolumeClaim(s) are deleted with it, since %s: %s"
+             (count deleted)
+             (if (= "Delete" (-> statefulset :spec :persistentVolumeClaimRetentionPolicy :whenDeleted))
+               "persistentVolumeClaimRetentionPolicy.whenDeleted is Delete"
+               "they carry an owner reference to it")
+             (str/join ", " (map kubectl/name-of deleted)))]))
+
 (defn dependents
   "What depends on the object, as lines for the confirmation."
   [{:keys [type namespace name]} evidence]
   (let [pods (in-namespace namespace (get evidence "pods"))]
     (case type
       ("deployments" "statefulsets" "daemonsets" "jobs")
-      (let [owned (filter #(= (str (workload-kinds type) "/" name) (kubectl/workload-of %)) pods)]
-        (when (seq owned)
-          [(format "its %d pod(s) are deleted with it: %s" (count owned) (str/join ", " (sort (map kubectl/name-of owned))))]))
+      (let [owned (filter #(= (str (workload-kinds type) "/" name) (kubectl/workload-of %)) pods)
+            statefulset (when (= "statefulsets" type) (statefulset-of evidence namespace name))]
+        (not-empty
+         (into (if (seq owned)
+                 [(format "its %d pod(s) are deleted with it: %s" (count owned) (str/join ", " (sort (map kubectl/name-of owned))))]
+                 [])
+               (when statefulset
+                 (claims-line statefulset (statefulset-deleted-claims statefulset (get evidence "persistentvolumeclaims")))))))
 
       "cronjobs"
       (let [jobs (filter (fn [job] (some #(and (= "CronJob" (:kind %)) (= name (:name %))) (-> job :metadata :ownerReferences)))
@@ -138,16 +172,26 @@
   [context]
   (picks (into {} (for [type types] [type (kubectl/get-all context type)]))))
 
-(def ^:private evidence-types ["pods" "jobs" "ingresses" "deployments" "statefulsets" "daemonsets" "cronjobs"])
+(def ^:private evidence-types
+  ["pods" "jobs" "ingresses" "deployments" "statefulsets" "daemonsets" "cronjobs" "persistentvolumeclaims"])
 
 (defn read-dependents
   "dependents of the object a ref names, over what its namespace holds now.
-   A claim's lines also say what deleting it does to its volume, since under
-   the Delete reclaim policy the volume and its data go with it."
+   The lines of a claim, and of each claim a StatefulSet takes with it, also
+   say what deleting it does to its volume, since under the Delete reclaim
+   policy the volume and its data go with it."
   [context {:keys [namespace type name] :as ref}]
-  (cond-> (vec (dependents ref (into {} (for [t evidence-types]
-                                          [t (kubectl/get-namespaced context namespace t)]))))
-    (= "persistentvolumeclaims" type) (conj (cleanup/read-claim-volume-line context namespace name))))
+  (let [evidence (into {} (for [t evidence-types]
+                            [t (kubectl/get-namespaced context namespace t)]))
+        statefulset (when (= "statefulsets" type) (statefulset-of evidence namespace name))]
+    (cond-> (vec (dependents ref evidence))
+      (= "persistentvolumeclaims" type)
+      (conj (cleanup/read-claim-volume-line context namespace name))
+
+      statefulset
+      (into (for [claim (statefulset-deleted-claims statefulset (get evidence "persistentvolumeclaims"))]
+              (str "claim " (kubectl/name-of claim) ": "
+                   (cleanup/claim-volume-line claim (cleanup/read-claim-volume context claim))))))))
 
 (defn dry-run
   "A server-side dry run of deleting the object a ref names: admission
