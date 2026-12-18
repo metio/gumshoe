@@ -1417,7 +1417,7 @@
                                            :target "Deployment shop/web" :opts {:replicas 2}})]
     (is (true? asked?) out)
     (is (not (str/includes? out "skipped")) out)
-    (is (= [[:kubectl "ctx" "--namespace=shop" "scale" "deployment/web" "--replicas=2"]] plan))))
+    (is (= [[:kubectl "ctx" "--namespace=shop" "scale" "deployments/web" "--replicas=2"]] plan))))
 
 (deftest scale-to-zero-verifies-once-no-pod-is-left
   (let [path "runbooks/kubernetes/workloads/scale.clj"

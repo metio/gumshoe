@@ -196,7 +196,7 @@
         "above zero the ready count says the pods serve, so no pod read is needed")))
 
 (deftest the-scale-command
-  (is (= ["--namespace=shop" "scale" "deployment/web" "--replicas=0"]
+  (is (= ["--namespace=shop" "scale" "deployments/web" "--replicas=0"]
          (workloads/scale-args {:type "deployments" :namespace "shop" :name "web"} 0))))
 
 ;; --- rollback ------------------------------------------------------------------
