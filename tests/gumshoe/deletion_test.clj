@@ -97,3 +97,47 @@
   (is (deletion/deleted? nil))
   (is (deletion/deleted? {:metadata (meta-of "x" :deleting true)}))
   (is (not (deletion/deleted? {:metadata (meta-of "x")}))))
+
+(defn- statefulset [name & {:keys [when-deleted uid]}]
+  {:metadata (cond-> (meta-of name) uid (assoc :uid uid))
+   :spec (cond-> {:replicas 3
+                  :selector {:matchLabels {:app name}}
+                  :volumeClaimTemplates [{:metadata {:name "data"}}]}
+           when-deleted (assoc :persistentVolumeClaimRetentionPolicy {:whenDeleted when-deleted :whenScaled "Retain"}))})
+
+(defn- claim [name & {:keys [labels owners namespace] :or {namespace "shop"}}]
+  {:metadata (meta-of name :namespace namespace :labels labels :owners owners)
+   :spec {:volumeName (str "pv-" name)}})
+
+(defn- statefulset-pod [name statefulset]
+  {:metadata (meta-of name :owners [{:kind "StatefulSet" :name statefulset :controller true}])})
+
+(deftest a-statefulset-deleting-its-claims-lists-them
+  (let [evidence (fn [when-deleted]
+                   {"statefulsets" {:items [(statefulset "pg" :when-deleted when-deleted)]}
+                    "pods" {:items (mapv #(statefulset-pod (str "pg-" %) "pg") (range 3))}
+                    "persistentvolumeclaims"
+                    {:items [(claim "data-pg-0" :labels {:app "pg"})
+                             (claim "data-pg-1" :labels {:app "pg"})
+                             (claim "data-pg-2" :owners [{:kind "StatefulSet" :name "pg"}])
+                             (claim "data-pg-x" :labels {:app "pg"})
+                             (claim "data-web-0" :labels {:app "web"})
+                             (claim "data-pg-3" :namespace "other" :labels {:app "pg"})]}})]
+    (testing "whenDeleted: Delete lets the garbage collector delete every claim of its templates"
+      (is (= ["its 3 pod(s) are deleted with it: pg-0, pg-1, pg-2"
+              "its 3 PersistentVolumeClaim(s) are deleted with it, since persistentVolumeClaimRetentionPolicy.whenDeleted is Delete: data-pg-0, data-pg-1, data-pg-2"]
+             (deletion/dependents {:type "statefulsets" :namespace "shop" :name "pg"} (evidence "Delete")))))
+    (testing "under Retain only a claim still owned by the StatefulSet goes with it"
+      (is (= ["its 3 pod(s) are deleted with it: pg-0, pg-1, pg-2"
+              "its 1 PersistentVolumeClaim(s) are deleted with it, since they carry an owner reference to it: data-pg-2"]
+             (deletion/dependents {:type "statefulsets" :namespace "shop" :name "pg"} (evidence "Retain"))))
+      (is (= ["its 3 pod(s) are deleted with it: pg-0, pg-1, pg-2"
+              "its 1 PersistentVolumeClaim(s) are deleted with it, since they carry an owner reference to it: data-pg-2"]
+             (deletion/dependents {:type "statefulsets" :namespace "shop" :name "pg"} (evidence nil)))))
+    (testing "a claim owned by an earlier StatefulSet of the same name is not the garbage collector's"
+      (is (= ["its 3 pod(s) are deleted with it: pg-0, pg-1, pg-2"]
+             (deletion/dependents {:type "statefulsets" :namespace "shop" :name "pg"}
+                                  (-> (evidence "Retain")
+                                      (assoc "statefulsets" {:items [(statefulset "pg" :uid "new")]})
+                                      (assoc-in ["persistentvolumeclaims" :items 2 :metadata :ownerReferences]
+                                                [{:kind "StatefulSet" :name "pg" :uid "old"}]))))))))
