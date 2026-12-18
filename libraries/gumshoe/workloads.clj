@@ -120,10 +120,30 @@
            [kind (kubectl/get-all context type)])
          (constantly true)))
 
+(defn claims-deleted-on-scale-down
+  "The PersistentVolumeClaims the StatefulSet controller deletes when the
+   StatefulSet scales to replicas: none unless
+   spec.persistentVolumeClaimRetentionPolicy.whenScaled is Delete, and then
+   <template>-<statefulset>-<ordinal> of every volumeClaimTemplate for every
+   ordinal the scale removes. The ordinals start at spec.ordinals.start."
+  [statefulset replicas]
+  (let [spec (:spec statefulset)
+        from (desired-replicas "StatefulSet" statefulset)
+        start (or (-> spec :ordinals :start) 0)]
+    (if (and (= "Delete" (-> spec :persistentVolumeClaimRetentionPolicy :whenScaled))
+             (integer? replicas) (< replicas from))
+      (vec (for [template (keep #(-> % :metadata :name) (:volumeClaimTemplates spec))
+                 ordinal (range (+ start replicas) (+ start from))]
+             (str template "-" (kubectl/name-of statefulset) "-" ordinal)))
+      [])))
+
 (defn scale-refusal
-  "Why scaling the workload to replicas would be wrong or pointless, or nil."
+  "Why scaling the workload to replicas would be wrong or pointless, or nil.
+   A scale confirms with a bare keypress, so a StatefulSet scale-down whose
+   controller deletes claims is refused rather than confirmed as harmless."
   [kind workload hpas replicas]
-  (let [hpa (when workload (managing-hpa hpas kind workload))]
+  (let [hpa (when workload (managing-hpa hpas kind workload))
+        deleted (when (and workload (= "StatefulSet" kind)) (claims-deleted-on-scale-down workload replicas))]
     (cond
       (not (and (integer? replicas) (<= 0 replicas))) "--replicas must be a count of zero or more"
       (not (scalable-kinds kind)) (format "a %s is not scaled by a replica count" kind)
@@ -131,6 +151,9 @@
       hpa (format "HorizontalPodAutoscaler %s manages its replicas (%d to %d) and would undo this - change the HPA instead"
                   (kubectl/name-of hpa) (or (-> hpa :spec :minReplicas) 1) (or (-> hpa :spec :maxReplicas) 0))
       (= replicas (desired-replicas kind workload)) (format "it runs %d replica(s) already" replicas)
+      (seq deleted)
+      (format "its persistentVolumeClaimRetentionPolicy.whenScaled is Delete, so scaling it to %d deletes the PersistentVolumeClaims %s and, under a Delete reclaim policy, their volumes - set whenScaled to Retain first to keep them"
+              replicas (str/join ", " deleted))
       :else nil)))
 
 (defn scale-refusal-given
@@ -146,11 +169,15 @@
   "The confirmation lines for a scale: the change, and what scaling a
    StatefulSet down leaves behind."
   [kind workload replicas]
-  (let [from (desired-replicas kind workload)]
+  (let [from (desired-replicas kind workload)
+        deleted (when (= "StatefulSet" kind) (claims-deleted-on-scale-down workload replicas))]
     (cond-> [(format "scale %s %s from %d to %d replica(s)" kind (kubectl/namespace-name-of workload) from replicas)]
       (zero? replicas) (conj "no pod serves it afterwards")
       (and (= "StatefulSet" kind) (< replicas from))
-      (conj (format "the pods with the highest ordinals go first; their PersistentVolumeClaims stay")))))
+      (conj (if (seq deleted)
+              (str "the pods with the highest ordinals go first; its persistentVolumeClaimRetentionPolicy.whenScaled is Delete, so the controller deletes their PersistentVolumeClaims "
+                   (str/join ", " deleted))
+              "the pods with the highest ordinals go first; their PersistentVolumeClaims stay")))))
 
 (defn scaled?
   "Whether the workload runs exactly replicas pods and all of them are ready."
