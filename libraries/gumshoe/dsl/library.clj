@@ -43,7 +43,7 @@
 
    :gumshoe.workloads/scaled?
    {:fn #'workloads/scaled? :kind :predicate :args ["workload" "replicas"]
-    :doc "whether the workload observed its spec and runs exactly replicas ready pods"}
+    :doc "whether the workload wants replicas, observed that spec and runs exactly that many ready pods; at zero also no terminating pod its status counts"}
 
    :gumshoe.workloads/suspend-items
    {:fn #'workloads/suspend-items :kind :items :args ["cronjob" "wanted"]

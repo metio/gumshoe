@@ -22,7 +22,7 @@
                                       :replicas {:desc "The replica count to scale to" :alias :r :coerce :long}})
   :prerequisites {:installed-tools ["kubectl" "fzf"]
                   :cluster-capabilities []
-                  :kubectl-can-get ["deployments" "statefulsets" "horizontalpodautoscalers"]
+                  :kubectl-can-get ["deployments" "statefulsets" "horizontalpodautoscalers" "pods"]
                   ;; kubectl scale writes through the scale subresource, which
                   ;; RBAC authorises apart from the workload itself
                   :kubectl-can-patch ["deployments/scale" "statefulsets/scale"]}
@@ -38,12 +38,19 @@
              ["scale a workload"]))
   :refusal (fn [{:keys [context ref object replicas]}]
              (workloads/scale-refusal-given (:kind ref) object (hpas context ref) replicas))
-  ;; a workload already running that many ready replicas is skipped as done
+  ;; a workload already wanting and running that many ready replicas is
+  ;; skipped as done
   :done true
   :announce (fn [{:keys [target replicas]}] (format "Scale %s to %s replica(s)" target replicas))
   :effect (fn [{:keys [context ref replicas]}]
             (effect/plan (apply effect/kubectl context (workloads/scale-args ref replicas))))
-  :verify (fn [{:keys [target replicas] :as ctx}]
+  :verify (fn [{:keys [context target replicas] :as ctx}]
             [{:description (format "%s runs %s ready replica(s)" target replicas)
               :timeout 600 :interval 10
-              :check (fn [] (workloads/scaled? (mutation/read-subject ctx) replicas))}])})
+              :check (fn []
+                       (let [object (mutation/read-subject ctx)]
+                         ;; at zero the pods are read too: a terminating one still
+                         ;; runs, and older API servers count it nowhere in the status
+                         (if (and object (zero? replicas))
+                           (workloads/scaled? object replicas (workloads/workload-pods context object))
+                           (workloads/scaled? object replicas))))}])})

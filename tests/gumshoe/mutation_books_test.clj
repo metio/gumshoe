@@ -1402,6 +1402,41 @@
           (is (false? asked?))
           (is (not (str/includes? out "skipped")) out))))))
 
+(defn- scaled-deployment
+  "Deployment shop/web wanting spec replicas while its status reports status."
+  [spec status]
+  (-> (deployment :replicas status)
+      (assoc-in [:spec :replicas] spec)
+      (assoc-in [:spec :selector] {:matchLabels {:app "web"}})))
+
+(deftest scale-reaches-a-spec-the-running-count-does-not-match
+  ;; a quota holds spec 3 at two running pods; scaling to those two still
+  ;; writes spec.replicas, or the controller keeps retrying the third
+  (let [{:keys [asked? plan out]} (judged "runbooks/kubernetes/workloads/scale.clj"
+                                          {:objects [["deployments" (scaled-deployment 3 2)]]
+                                           :target "Deployment shop/web" :opts {:replicas 2}})]
+    (is (true? asked?) out)
+    (is (not (str/includes? out "skipped")) out)
+    (is (= [[:kubectl "ctx" "--namespace=shop" "scale" "deployment/web" "--replicas=2"]] plan))))
+
+(deftest scale-to-zero-verifies-once-no-pod-is-left
+  (let [path "runbooks/kubernetes/workloads/scale.clj"
+        terminating {:metadata {:namespace "shop" :name "web-1" :labels {:app "web"}
+                                :deletionTimestamp "2026-12-18T10:00:00Z"}}
+        after (fn [objects]
+                (with-book-redefs
+                  path
+                  #(reach-change (load-spec path)
+                                 {:objects [["deployments" (scaled-deployment 3 3)]]
+                                  :target "Deployment shop/web" :opts {:replicas 0}}
+                                 (fn [_ seen state & _]
+                                   (swap! state assoc :objects objects)
+                                   (mapv (fn [check] ((:check check))) (:post-checks seen))))))]
+    (binding [ssh/*user-config* nil]
+      (is (= [false] (after [["deployments" (scaled-deployment 0 0)] ["pods" terminating]]))
+          "the controller counts no terminating pod in status.replicas, yet the pod still runs")
+      (is (= [true] (after [["deployments" (scaled-deployment 0 0)]]))))))
+
 ;; --- a named target the candidates leave out ------------------------------------
 
 (defn- opts-naming

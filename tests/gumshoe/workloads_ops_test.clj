@@ -149,14 +149,51 @@
              (workloads/scale-items "StatefulSet" (statefulset :when-scaled "Retain") 1))))))
 
 (deftest scaled-compares-the-wanted-count
-  (let [at (fn [replicas ready & {:keys [observed] :or {observed 2}}]
-             {:metadata {:generation 2} :status {:observedGeneration observed :replicas replicas :readyReplicas ready}})]
+  (let [at (fn [replicas ready & {:keys [observed spec] :or {observed 2}}]
+             {:metadata {:generation 2} :spec {:replicas (or spec replicas)}
+              :status {:observedGeneration observed :replicas replicas :readyReplicas ready}})]
     (is (workloads/scaled? (at 5 5) 5))
     (is (not (workloads/scaled? (at 3 3) 5)) "the old count is not the wanted one")
     (is (not (workloads/scaled? (at 5 4) 5)))
     (is (not (workloads/scaled? (at 5 5 :observed 1) 5)) "the new spec is not observed yet")
-    (is (workloads/scaled? {:metadata {:generation 2} :status {:observedGeneration 2}} 0) "zero reports no counts")
+    (is (workloads/scaled? {:metadata {:generation 2} :spec {:replicas 0} :status {:observedGeneration 2}} 0) "zero reports no counts")
     (is (not (workloads/scaled? nil 0)))))
+
+(deftest scaled-needs-the-spec-to-want-the-count
+  ;; a quota refusing the third pod keeps spec 3 at status 2/2 with the
+  ;; generation observed: scaling to 2 still has to write spec.replicas
+  (let [stuck {:metadata {:generation 1} :spec {:replicas 3}
+               :status {:observedGeneration 1 :replicas 2 :readyReplicas 2}}]
+    (is (not (workloads/scaled? stuck 2)))
+    (is (workloads/scaled? (assoc-in stuck [:spec :replicas] 2) 2)))
+  (is (not (workloads/scaled? {:metadata {:generation 1} :spec {:replicas 2}
+                               :status {:observedGeneration 1 :replicas 3 :readyReplicas 3}} 3))
+      "a surge above spec 2 is no scale to 3")
+  (is (workloads/scaled? {:metadata {:generation 1} :spec {}
+                          :status {:observedGeneration 1 :replicas 1 :readyReplicas 1}} 1)
+      "an unset spec.replicas wants one"))
+
+(deftest scaled-to-zero-waits-for-terminating-pods
+  (let [workload {:metadata {:namespace "shop" :name "web" :generation 2}
+                  :spec {:replicas 0 :selector {:matchLabels {:app "web"}}}
+                  :status {:observedGeneration 2 :replicas 0}}
+        pod (fn [& {:keys [labels namespace] :or {labels {:app "web"} namespace "shop"}}]
+              {:metadata {:namespace namespace :name "web-1" :labels labels
+                          :deletionTimestamp "2026-12-18T10:00:00Z"}})]
+    (is (not (workloads/scaled? workload 0 {:ok? true :items [(pod)]}))
+        "a terminating pod still runs through its grace period")
+    (is (workloads/scaled? workload 0 {:ok? true :items []}))
+    (is (workloads/scaled? workload 0 {:ok? true :items [(pod :labels {:app "other"})]}) "a pod the selector leaves out")
+    (is (workloads/scaled? workload 0 {:ok? true :items [(pod :namespace "other")]}) "a pod of another namespace")
+    (is (not (workloads/scaled? workload 0 {:ok? false :items []})) "an unanswered read proves no pod gone")
+    (is (not (workloads/scaled? workload 0 nil)))
+    (is (not (workloads/scaled? (assoc-in workload [:status :terminatingReplicas] 1) 0))
+        "the status counts the terminating pods where the API serves it")
+    (is (workloads/scaled? (assoc-in workload [:status :terminatingReplicas] 0) 0 {:ok? true :items []}))
+    (is (workloads/scaled? (assoc workload :spec {:replicas 3 :selector {:matchLabels {:app "web"}}}
+                                  :status {:observedGeneration 2 :replicas 3 :readyReplicas 3})
+                           3 nil)
+        "above zero the ready count says the pods serve, so no pod read is needed")))
 
 (deftest the-scale-command
   (is (= ["--namespace=shop" "scale" "deployment/web" "--replicas=0"]

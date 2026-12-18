@@ -3300,7 +3300,7 @@
    {:installed-tools ["kubectl" "fzf"],
     :cluster-capabilities [],
     :kubectl-can-get
-    ["deployments" "statefulsets" "horizontalpodautoscalers"],
+    ["deployments" "statefulsets" "horizontalpodautoscalers" "pods"],
     :kubectl-can-patch ["deployments/scale" "statefulsets/scale"]},
    :select {:mode :one, :label "Workload", :flag :pick},
    :empty-message "no Deployment or StatefulSet to scale",
@@ -3316,7 +3316,7 @@
     ""
     "Needs:"
     "  tools: kubectl, fzf"
-    "  kubectl get: deployments, statefulsets, horizontalpodautoscalers"
+    "  kubectl get: deployments, statefulsets, horizontalpodautoscalers, pods"
     "  kubectl patch: deployments/scale, statefulsets/scale"],
    :candidates
    {:permitted ["Deployment shop/web"],

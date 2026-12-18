@@ -205,7 +205,7 @@
     (is (judge [:and [:field [:spec :replicas] := 2] [:not [:field [:spec :suspend] := true]]] o))
     (is (judge [:or [:field [:spec :replicas] := 9] [:field [:spec :suspend] := false]] o))
     (is (not (judge [:or [:field [:spec :replicas] := 9]] o)))
-    (is (judge [:call :gumshoe.workloads/scaled? [:object] 0] (assoc o :status {:observedGeneration 1})) "a registered predicate")
+    (is (judge [:call :gumshoe.workloads/scaled? [:object] 2] (assoc o :status {:observedGeneration 1 :replicas 2 :readyReplicas 2})) "a registered predicate")
     (is (not (judge [:field [:spec :suspend] :not= true] nil)) "[:state] never holds for an object that does not exist")))
 
 (deftest refusals-are-judged-in-order-and-the-gone-refusal-last
