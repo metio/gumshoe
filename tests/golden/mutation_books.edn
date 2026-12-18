@@ -3219,7 +3219,7 @@
   {:result false,
    :out
    ["── ⚡ Action ───────────────────────────────────────────────────────────────────"
-    "  ▸ kubectl --namespace=shop scale deployment/web --replicas=3"
+    "  ▸ kubectl --namespace=shop scale deployments/web --replicas=3"
     "── 🔎 Post-check ───────────────────────────────────────────────────────────────"
     "  ❌ Deployment shop/web runs 3 ready replica(s)"
     "    NOT verified within 0s: Deployment shop/web runs 3 ready replica(s)"],
@@ -3229,7 +3229,7 @@
    ["Recovery:"
     "  This change declares no recovery guidance. What it left behind:"
     "    1 effect of this change stayed applied - nothing was rolled back:"
-    "      kubectl --namespace=shop scale deployment/web --replicas=3"
+    "      kubectl --namespace=shop scale deployments/web --replicas=3"
     "    a post-check did not hold: Deployment shop/web runs 3 ready replica(s)"
     "  Look at:"
     "    the post-check messages above"
@@ -3241,7 +3241,7 @@
   {:action "scale a workload",
    :destructive? false,
    :items
-   ["scale deployment shop/web"
+   ["scale deployments shop/web"
     "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
@@ -3249,7 +3249,7 @@
      "ctx"
      "--namespace=shop"
      "scale"
-     "deployment/web"
+     "deployments/web"
      "--replicas=3"]],
    :precondition {:result true, :out ""},
    :announce "Scale Deployment shop/web to 3 replica(s)",
@@ -3265,7 +3265,7 @@
   {:action "scale a workload",
    :destructive? false,
    :items
-   ["scale deployment shop/web"
+   ["scale deployments shop/web"
     "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
@@ -3273,7 +3273,7 @@
      "ctx"
      "--namespace=shop"
      "scale"
-     "deployment/web"
+     "deployments/web"
      "--replicas=3"]],
    :precondition
    {:result false,
@@ -3325,7 +3325,7 @@
   {:action "scale a workload",
    :destructive? false,
    :items
-   ["scale deployment shop/web"
+   ["scale deployments shop/web"
     "scale Deployment shop/web from 2 to 3 replica(s)"],
    :step "scale a workload",
    :plan
@@ -3333,7 +3333,7 @@
      "ctx"
      "--namespace=shop"
      "scale"
-     "deployment/web"
+     "deployments/web"
      "--replicas=3"]],
    :precondition
    {:result false,

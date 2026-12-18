@@ -222,8 +222,11 @@
              [(str "--selector=" (str/join "," (map (fn [[k v]] (str (name k) "=" v)) labels)))]))))
 
 (defn scale-args
+  "kubectl's arguments to scale the workload ref names to replicas, naming
+   it by its type as written: kubectl takes plural and short types in
+   TYPE/NAME."
   [{:keys [type namespace name]} replicas]
-  [(str "--namespace=" namespace) "scale" (str (str/replace type #"s$" "") "/" name) (str "--replicas=" replicas)])
+  [(str "--namespace=" namespace) "scale" (str type "/" name) (str "--replicas=" replicas)])
 
 ;; --- rollback ------------------------------------------------------------------
 ;; A Deployment keeps its revisions in the ReplicaSets it owns, numbered by an

@@ -94,6 +94,10 @@
      [:each & path]            inside an :each, the object it acts on
      [:call :ns/name arg ..]   a registered function
      strings, numbers, booleans, nil, keywords, and maps of expressions
+   A step of a path is a keyword, a string or an index. A string step that
+   a map does not hold reads the map's keyword of it, so
+   [:object :metadata :annotations \"example.com/frozen\"] reads the
+   annotation of an object parsed with keyword keys.
    Reads, in :reads and :values:
      [:list \"type\" {:namespace expr :selector expr :field-selector expr}]
                                {:ok? :items} of a namespaced list, filtered by
@@ -123,7 +127,10 @@
    Templates are strings whose {target}, {ref.namespace}, {opt.replicas},
    {value.dry-run.message}, {read.hpas.ok?}, {object.spec.schedule} and,
    inside an :each, {each.metadata.name} placeholders are filled from the
-   run; a placeholder naming anything else is refused.
+   run; a placeholder naming anything else is refused. A placeholder splits
+   its path at every dot, so it cannot read a key that holds one, such as
+   the annotation example.com/frozen: read that key into a :values entry
+   with a string step and name the value.
 
    :state {:holds predicate | :absent :says \"template\" :timeout 60 :interval 5}
    declares once what the change brings about, and compile derives from it:
@@ -431,6 +438,19 @@
                            root (pr-str k) (if (= :read root) ":reads entry" (if (= :opt root) "option" ":values entry"))
                            (if (seq names) (known-words names) "none")))))
 
+(defn- step-in
+  "The value at steps of m, as get-in reads it, except that a string step
+   absent from a map reads that map's keyword of the string: objects parsed
+   from kubectl output carry keyword keys, and a string is the natural way to
+   write a prefixed key such as \"example.com/frozen\". A string-keyed map, as
+   a registered function may return, is still read by its string key."
+  [m steps]
+  (reduce (fn [v step]
+            (if (and (string? step) (map? v) (not (contains? v step)))
+              (get v (keyword step))
+              (get v step)))
+          m steps))
+
 (defn- getter
   "A path form [root & steps] as (fn [env] -> value)."
   [path [root & steps :as form] {:keys [reads values options] :as place}]
@@ -444,12 +464,12 @@
                   (fn [env] (get-in env [:ctx :target])))
       :context (do (when (seq steps) (invalid! path "[:context] takes no path"))
                    (fn [env] (get-in env [:ctx :context])))
-      :ref (fn [env] (get-in (get-in env [:ctx :ref]) steps))
-      :object (fn [env] (get-in (:object env) steps))
-      :opt (do (need-name options) (fn [env] (get-in (get-in env [:ctx :opts]) steps)))
-      :value (do (need-name values) (fn [env] (get-in (:ctx env) steps)))
-      :read (do (need-name reads) (fn [env] (get-in (:ctx env) steps)))
-      :each (fn [env] (get-in (:each env) steps)))))
+      :ref (fn [env] (step-in (get-in env [:ctx :ref]) steps))
+      :object (fn [env] (step-in (:object env) steps))
+      :opt (do (need-name options) (fn [env] (step-in (get-in env [:ctx :opts]) steps)))
+      :value (do (need-name values) (fn [env] (step-in (:ctx env) steps)))
+      :read (do (need-name reads) (fn [env] (step-in (:ctx env) steps)))
+      :each (fn [env] (step-in (:each env) steps)))))
 
 (defn- namespace-arg
   "The compiled :namespace expression of a read's opts, or nil without
@@ -1051,7 +1071,7 @@
                    (let [{:keys [type name] :as r} (ref env)]
                      (apply effect/kubectl (context env)
                             (concat (namespace-flag r)
-                                    ["scale" (str (str/replace type #"s$" "") "/" name)
+                                    ["scale" (str type "/" name)
                                      (str "--replicas=" (replicas env))])))))
         :annotate (let [annotations (:annotations opts)
                         _ (when-not (and (map? annotations) (seq annotations))

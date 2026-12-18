@@ -1100,6 +1100,12 @@ mostly data:
   passes kubectl's `--cascade`; an orphan delete leaves the dependents
   running, such as a Deployment's pods through a cutover, and stays
   destructive. Any other `:cascade` is refused at `[:effect i 2 :cascade]`.
+  A path step is a keyword, a string or an index; a string step that a map
+  does not hold reads its keyword, so `[:object :metadata :annotations
+  "example.com/frozen"]` reads that annotation of a parsed object. A
+  template placeholder splits its path at every dot, so it reads such a
+  key only through a `:values` entry. `[:kubectl :scale]` names the
+  target as `<:type>/<name>`, its type as written.
   Opting out of any of these takes `:opt-out {<safeguard> "why"}`; strict
   reads have no opt-out. Logic beyond the vocabulary is a library function
   registered with `gumshoe.dsl.registry/register!` under a keyword and its
