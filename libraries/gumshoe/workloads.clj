@@ -152,14 +152,47 @@
       (and (= "StatefulSet" kind) (< replicas from))
       (conj (format "the pods with the highest ordinals go first; their PersistentVolumeClaims stay")))))
 
+(defn- selects-pod?
+  "Whether pod belongs to the workload's namespace and its selector picks it."
+  [workload pod]
+  (and (= (kubectl/namespace-of pod) (kubectl/namespace-of workload))
+       (kubectl/label-selector-matches? (-> workload :spec :selector) (-> pod :metadata :labels))))
+
 (defn scaled?
-  "Whether the workload runs exactly replicas pods and all of them are ready."
-  [workload wanted]
-  (let [status (:status workload)]
-    (boolean (and workload
-                  (>= (or (:observedGeneration status) 0) (or (-> workload :metadata :generation) 0))
-                  (= wanted (or (:replicas status) 0))
-                  (= wanted (or (:readyReplicas status) 0))))))
+  "Whether the workload wants wanted pods, has observed that spec and runs
+   exactly that many, all of them ready.
+
+   The spec counts too: a quota or an admission webhook can hold a workload
+   below its spec.replicas, and its status then reports a count it does not
+   want. At zero, a pod that is terminating still runs through its grace
+   period, yet the controllers leave it out of status.replicas: the status
+   counts it only as terminatingReplicas, which older API servers do not
+   serve. Given pods, a {:ok? :items} read of the workload's namespace, a
+   scale to zero holds only once that read answered and no pod the selector
+   picks is left, terminating included; a read that did not answer proves
+   nothing gone. Above zero the ready count already says the wanted pods
+   serve, and pods is not consulted."
+  ([workload wanted]
+   (let [status (:status workload)]
+     (boolean (and workload
+                   (>= (or (:observedGeneration status) 0) (or (-> workload :metadata :generation) 0))
+                   (= wanted (or (-> workload :spec :replicas) 1))
+                   (= wanted (or (:replicas status) 0))
+                   (= wanted (or (:readyReplicas status) 0))
+                   (or (pos? wanted) (zero? (or (:terminatingReplicas status) 0)))))))
+  ([workload wanted {:keys [ok? items]}]
+   (boolean (and (scaled? workload wanted)
+                 (or (pos? wanted)
+                     (and ok? (not-any? #(selects-pod? workload %) items)))))))
+
+(defn workload-pods
+  "A {:ok? :items} read of the pods in the workload's namespace that its
+   selector's matchLabels name; scaled? matches the whole selector itself."
+  [context workload]
+  (let [labels (-> workload :spec :selector :matchLabels)]
+    (apply kubectl/get-namespaced-result context (kubectl/namespace-of workload) "pods"
+           (when (seq labels)
+             [(str "--selector=" (str/join "," (map (fn [[k v]] (str (name k) "=" v)) labels)))]))))
 
 (defn scale-args
   [{:keys [type namespace name]} replicas]

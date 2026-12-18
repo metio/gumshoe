@@ -2103,7 +2103,7 @@
    ""
    "Needs:"
    "  tools: kubectl, fzf"
-   "  kubectl get: deployments, statefulsets, horizontalpodautoscalers"
+   "  kubectl get: deployments, statefulsets, horizontalpodautoscalers, pods"
    "  kubectl patch: deployments/scale, statefulsets/scale"
    ""
    "Usage:"

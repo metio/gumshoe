@@ -17,7 +17,7 @@
            :replicas {:desc "The replica count to scale to" :alias :r :coerce :long}}
  :prerequisites {:installed-tools ["kubectl" "fzf"]
                  :cluster-capabilities []
-                 :kubectl-can-get ["deployments" "statefulsets" "horizontalpodautoscalers"]
+                 :kubectl-can-get ["deployments" "statefulsets" "horizontalpodautoscalers" "pods"]
                  :kubectl-can-patch ["deployments/scale" "statefulsets/scale"]}
  :reads {:hpas [:list "horizontalpodautoscalers" {:namespace [:ref :namespace]}]}
  :values {:replicas [:opt :replicas]}
