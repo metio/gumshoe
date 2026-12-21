@@ -24,6 +24,16 @@
    {:kind "Deployment" :name "loki-query-frontend" :component "query-frontend" :desired 2 :ready 2}
    {:kind "StatefulSet" :name "loki-compactor" :component "compactor" :desired 1 :ready 1}])
 
+(defn- simple-scalable-chart-workloads
+  "Workload evidence for a default grafana/loki chart install in simple-scalable mode: read, write and backend beside the gateway and the memcached caches the chart deploys with the same name label."
+  []
+  [{:kind "Deployment" :name "loki-read" :component "read" :desired 3 :ready 3}
+   {:kind "StatefulSet" :name "loki-write" :component "write" :desired 3 :ready 3}
+   {:kind "StatefulSet" :name "loki-backend" :component "backend" :desired 3 :ready 3}
+   {:kind "Deployment" :name "loki-gateway" :component "gateway" :desired 1 :ready 1}
+   {:kind "StatefulSet" :name "loki-chunks-cache" :component "memcached-chunks-cache" :desired 1 :ready 1}
+   {:kind "StatefulSet" :name "loki-results-cache" :component "memcached-results-cache" :desired 1 :ready 1}])
+
 (deftest loki-deployment-mode-test
   (testing "microservice components classify as microservice mode"
     (is (= :microservice (loki/deployment-mode (microservice-workloads)))))
@@ -32,6 +42,13 @@
            (loki/deployment-mode [{:kind "StatefulSet" :name "loki-write" :component "write" :desired 3 :ready 3}
                                   {:kind "Deployment" :name "loki-read" :component "read" :desired 3 :ready 3}
                                   {:kind "StatefulSet" :name "loki-backend" :component "backend" :desired 3 :ready 3}]))))
+  (testing "a default simple-scalable chart install with gateway and memcached caches is still simple-scalable"
+    (is (= :simple-scalable (loki/deployment-mode (simple-scalable-chart-workloads))))
+    (is (empty? (loki/detect-missing-components {"workloads" (simple-scalable-chart-workloads)})))
+    (is (= #{"Loki is running in retired simple-scalable mode"}
+           (summaries (loki/detect-deployment-mode {"namespace" "loki" "workloads" (simple-scalable-chart-workloads)})))))
+  (testing "auxiliary components beside microservice components keep microservice mode"
+    (is (= :microservice (loki/deployment-mode (conj (microservice-workloads) {:kind "Deployment" :name "loki-gateway" :component "gateway" :desired 1 :ready 1})))))
   (testing "no workloads is :none"
     (is (= :none (loki/deployment-mode []))))
   (testing "the mode detective reports simple-scalable as a warning and an empty namespace as critical"

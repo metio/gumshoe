@@ -26,13 +26,16 @@
 
 (defn deployment-mode
   "Pure classification of a Loki deployment from its component workloads:
-   :none when nothing matched, :simple-scalable when only read/write/backend are
-   present, else :microservice."
+   :none when nothing matched, :simple-scalable when read, write or backend is
+   present and no essential microservice component is, else :microservice.
+   Auxiliary workloads the chart deploys beside either mode under the same
+   name label - the gateway, the memcached caches, the canary - decide nothing."
   [workloads]
   (let [components (components-of workloads)]
     (cond
       (empty? workloads) :none
-      (and (seq components) (every? simple-scalable-components components)) :simple-scalable
+      (and (some simple-scalable-components components)
+           (not-any? essential-components components)) :simple-scalable
       :else :microservice)))
 
 (defn detect-deployment-mode
