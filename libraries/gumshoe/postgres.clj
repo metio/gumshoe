@@ -45,14 +45,24 @@
 
 (defn choose-database
   "Resolves the namespace/database pair from flags, optionally via an ingress
-   host lookup, falling back to interactive selection."
+   host lookup, falling back to interactive selection. A host served from
+   several namespaces narrows the picker to their databases and never
+   auto-accepts a --database there: whoever can create an Ingress in another
+   namespace could otherwise capture the lookup."
   [context {:keys [namespace database ingress]}]
   (let [candidates (kubectl/namespaces-names (kubectl/get-all context database-type))
-        namespace (or namespace
-                      (when ingress
-                        (first (kubectl/namespaces-with-ingress-host
-                                (kubectl/get-all context "ingresses") ingress))))]
-    (interact/choose-namespaced "Database" candidates namespace database)))
+        serving (when (and ingress (not namespace))
+                  (kubectl/namespaces-with-ingress-host
+                   (kubectl/get-all context "ingresses") ingress))]
+    (if (next serving)
+      (let [allowed (set serving)
+            shared (filter #(allowed (first (str/split % #"/" 2))) candidates)
+            shared (cond->> shared
+                     database (filter #(str/ends-with? % (str "/" database))))]
+        (stdout/warn (format "host '%s' is served from several namespaces (%s), please select the database"
+                             ingress (str/join ", " (sort serving))))
+        (interact/choose-one "Database" shared nil))
+      (interact/choose-namespaced "Database" candidates (or namespace (first serving)) database))))
 
 (defn admin-connection
   "Connection data for the admin user of a DbInstance."
