@@ -65,15 +65,49 @@
               (every? #(re-matches #"[0-9a-fA-F]{1,4}" %) all)
               (if (= 2 (count halves)) (< (count all) 8) (= 8 (count all)))))))
 
+(defn- canonical-ipv6
+  "s, a valid IPv6 address, in the form inet_ntop and so `bridge fdb show`
+  print it (RFC 5952): lower-case groups without leading zeros, and the
+  longest run of two or more zero groups, the first of equal runs, as `::`."
+  [s]
+  (let [[head tail] (str/split (str/lower-case s) #"::" -1)
+        groups (fn [h] (if (str/blank? h) [] (str/split h #":" -1)))
+        front (groups head)
+        back (groups tail)
+        all (mapv #(Long/toString (Long/parseLong % 16) 16)
+                  (if (some? tail)
+                    (concat front (repeat (- 8 (count front) (count back)) "0") back)
+                    front))
+        [start len] (reduce (fn [[_ best-len :as best] i]
+                              (let [len (count (take-while #(= "0" %) (subvec all i)))]
+                                (if (> len (max 1 best-len)) [i len] best)))
+                            [nil 0]
+                            (range 8))]
+    (if start
+      (str (str/join ":" (subvec all 0 start)) "::" (str/join ":" (subvec all (+ start len))))
+      (str/join ":" all))))
+
+(defn- canonical-vtep
+  "s, a valid IPv4 or IPv6 address, as `bridge fdb show` prints it after dst."
+  [s]
+  (if (ipv4? s)
+    (str/join "." (map parse-long (rest (re-matches ipv4-pattern s))))
+    (canonical-ipv6 s)))
+
 (defn vtep-problem
-  "Why s cannot name a VTEP, or nil when it is an IPv4 or IPv6 address. A VTEP
-  is an underlay address, so a hostname or a pattern is refused rather than
-  matched loosely."
+  "Why s cannot name a VTEP, or nil when it is an IPv4 or IPv6 address spelled
+  as `bridge fdb show` prints it. A VTEP is an underlay address, so a hostname
+  or a pattern is refused rather than matched loosely. Rows are matched to the
+  VTEP by that printed text, so another spelling of the same address, which
+  would match no row and read as a VTEP already cleared, is refused naming the
+  spelling that matches."
   [s]
   (cond
     (str/blank? (str s)) "no VTEP was named"
-    (or (ipv4? s) (ipv6? s)) nil
-    :else (format "%s is not an IPv4 or IPv6 address - name the VTEP by its address, as `bridge fdb show` prints it after dst" (pr-str s))))
+    (not (or (ipv4? s) (ipv6? s)))
+    (format "%s is not an IPv4 or IPv6 address - name the VTEP by its address, as `bridge fdb show` prints it after dst" (pr-str s))
+    (not= s (canonical-vtep s))
+    (format "%s is not spelled as `bridge fdb show` prints it after dst - name the VTEP as %s" (pr-str s) (canonical-vtep s))))
 
 ;; --- reading the hosts --------------------------------------------------------------
 
