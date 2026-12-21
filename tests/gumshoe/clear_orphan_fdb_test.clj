@@ -586,9 +586,27 @@
 (deftest the-vtep-must-be-an-address-test
   (is (nil? (clear/vtep-problem "10.21.2.70")))
   (is (nil? (clear/vtep-problem "2001:db8::70")))
-  (is (nil? (clear/vtep-problem "fe80:0:0:0:0:0:0:1")))
+  (is (nil? (clear/vtep-problem "fe80::1")))
   (doseq [bad [nil "" "10.21.2" "256.1.1.1" "10.21.2.70/32" "host" "2001:db8::1::2" ":::" "1:2:3:4:5:6:7:8:9"]]
     (is (some? (clear/vtep-problem bad)) (pr-str bad))))
+
+(deftest a-vtep-spelled-unlike-bridge-fdb-show-is-refused-naming-its-canonical-form-test
+  (doseq [[spelled canonical] [["10.21.2.070" "10.21.2.70"]
+                               ["2001:DB8::70" "2001:db8::70"]
+                               ["2001:db8:0:0:0:0:0:70" "2001:db8::70"]
+                               ["fe80:0:0:0:0:0:0:1" "fe80::1"]
+                               ["2001:db8:0:0:1:0:0:1" "2001:db8::1:0:0:1"]
+                               ["2001:0db8:0000::0001" "2001:db8::1"]]]
+    (is (str/includes? (str (clear/vtep-problem spelled)) (str "as " canonical)) spelled)))
+
+(deftest a-non-canonical-vtep-on-the-incident-is-refused-and-never-skipped-as-done-test
+  (doseq [spelled ["10.21.2.070" "010.21.2.70"]]
+    (let [run (run-book {:fabric incident :opts (assoc both :vtep spelled)})]
+      (is (false? (:result run)) spelled)
+      (is (nil? (:asked run)) spelled)
+      (is (empty? (:deleted run)) spelled)
+      (is (not (printed? run #"skipped, already done")) spelled)
+      (is (printed? run #"10\.21\.2\.70") spelled))))
 
 (deftest the-post-check-fails-closed-on-an-unread-table-test
   (is (= [(str emu ": the fdb table could not be read: ssh: timed out")]
