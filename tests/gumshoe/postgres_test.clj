@@ -6,7 +6,10 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.postgres :as postgres]
-            [gumshoe.testing.commands :as commands]))
+            [gumshoe.testing.commands :as commands]
+            [gumshoe.fuzzy-finder]
+            [gumshoe.kubectl]
+            [gumshoe.stdout]))
 
 (deftest credentials-name-test
   (testing "deduplicates the db-db overlap like db-operator does"
@@ -95,3 +98,19 @@
       (with-redefs [gumshoe.stdout/print-command (fn [& _])]
         (is (true? (postgres/pg-dump! {:user "u" :database "d" :password "p"} 5432 "/dev/null")))
         (is (nil? @bound) "a dump may take as long as the database needs")))))
+
+(deftest choose-database-never-auto-accepts-a-shared-ingress-host-test
+  (let [ingress (fn [ns] {:metadata {:namespace ns :name "web"}
+                          :spec {:rules [{:host "moodle.example.org"}]}})
+        lists {"ingresses" {:items [(ingress "aaa") (ingress "moodle")]}
+               postgres/database-type {:items [{:metadata {:namespace "aaa" :name "moodle-db"}}
+                                               {:metadata {:namespace "moodle" :name "moodle-db"}}
+                                               {:metadata {:namespace "other" :name "moodle-db"}}]}}
+        offered (atom nil)]
+    (with-redefs [gumshoe.kubectl/get-all (fn [_ kind] (get lists kind))
+                  gumshoe.fuzzy-finder/select-single (fn [_ candidates & _] (reset! offered candidates) "moodle/moodle-db")
+                  gumshoe.stdout/warn (fn [& _])]
+      (is (= "moodle/moodle-db"
+             (postgres/choose-database "ctx" {:ingress "moodle.example.org" :database "moodle-db"})))
+      (is (= ["aaa/moodle-db" "moodle/moodle-db"] (vec @offered))
+          "the picker offers the databases of every namespace serving the host, and only those"))))
