@@ -201,7 +201,7 @@
     (is (not (str/includes? printed "no differences")) printed)))
 
 (deftest drift-fails-closed-when-an-object-could-not-be-read
-  (let [{:keys [result printed]} (drift (cluster (assoc live ["deployment.v1.apps" "web"] :unanswered)))]
+  (let [{:keys [result printed]} (drift (cluster (assoc live ["deployment.v1.apps" "web"] :unanswered ["deployment.apps" "web"] :unanswered)))]
     (is (false? result))
     (is (str/includes? printed "Deployment apps/web: NOT compared") printed)
     (is (str/includes? printed "1 of the 3 objects were NOT compared") printed)
@@ -407,5 +407,5 @@
         (drift (cluster virtualservice-manifest
                         {["virtualservice.v1beta1.networking.istio.io" "web"] :unserved
                          ["virtualservice.networking.istio.io" "web"] (virtualservice "v1")}))]
-    (is (str/includes? printed "VirtualService apps/web differs:") printed)
+    (is (str/includes? printed "VirtualService web differs:") printed)
     (is (str/includes? printed "apiVersion: rendered \"networking.istio.io/v1beta1\", live \"networking.istio.io/v1\"") printed)))

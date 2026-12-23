@@ -240,6 +240,14 @@
   [{:keys [kind group]}]
   (str (str/lower-case kind) (when group (str "." group))))
 
+(defn versioned-claim-type
+  "The resource type kubectl reads a claim as at version:
+   kind.version.group, with an empty group after the trailing dot for the
+   core group (\"configmap.v1.\"), since kubectl reads configmap.v1 as the
+   group v1."
+  [{:keys [kind group]} version]
+  (str (str/lower-case kind) "." version "." group))
+
 ;; ---------------------------------------------------------------------------
 ;; revisions
 
@@ -504,11 +512,13 @@
 
 (defn read-claimed
   "The gumshoe.reads result of one claimed object, read now with its
-   managedFields. A claim without a namespace is read in release-namespace,
-   and an answer without one is taken as the cluster-scoped object it
-   names."
-  [context release-namespace {:keys [namespace name] :as claim}]
-  (let [type (claim-type claim)
+   managedFields, at version when one is given (see versioned-claim-type)
+   and at the group's preferred version otherwise. A claim without a
+   namespace is read in release-namespace, and an answer without one is
+   taken as the cluster-scoped object it names."
+  ([context release-namespace claim] (read-claimed context release-namespace claim nil))
+  ([context release-namespace {:keys [namespace name] :as claim} version]
+  (let [type (if version (versioned-claim-type claim version) (claim-type claim))
         ref {:type type :namespace (or namespace release-namespace) :name name}
         raw (kubectl/get-answer context (str "--namespace=" (:namespace ref)) type name
                                 "--ignore-not-found" "--show-managed-fields" "--output=json")
@@ -516,7 +526,7 @@
         result (reads/classify-object ref raw unserved)
         cluster-scoped (when (and (nil? namespace) (reads/unread? result) (= 0 (:exit raw)))
                          (reads/classify-object (assoc ref :namespace nil) raw unserved))]
-    (if (and cluster-scoped (reads/present? cluster-scoped)) cluster-scoped result)))
+    (if (and cluster-scoped (reads/present? cluster-scoped)) cluster-scoped result))))
 
 (defn read-claim
   "The reading of one claimed object (see read-claimed and reading)."

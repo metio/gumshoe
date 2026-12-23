@@ -70,3 +70,39 @@
         t (quantity->number total)]
     (when (and u t (pos? t))
       (/ u t))))
+
+(def ^:private exact-factors
+  {""   1M
+   "n"  1E-9M "u" 1E-6M "m" 1E-3M
+   "k"  1E3M  "M" 1E6M  "G" 1E9M  "T" 1E12M "P" 1E15M "E" 1E18M
+   "Ki" 1024M
+   "Mi" 1048576M
+   "Gi" 1073741824M
+   "Ti" 1099511627776M
+   "Pi" 1125899906842624M
+   "Ei" 1152921504606846976M})
+
+(defn quantity->decimal
+  "A Kubernetes quantity, a string or a number, as an exact BigDecimal, or
+   nil when it can not be parsed. It knows the n and u suffixes the API
+   server writes. A decimal exponent beyond 64 either way is nil, so no
+   comparison scales by a huge power of ten."
+  [value]
+  (when (some? value)
+    (when-let [[_ number exponent suffix] (re-matches quantity-pattern (str/trim (str value)))]
+      (let [n (bigdec number)]
+        (if exponent
+          (let [digits (str/replace (subs exponent 1) #"^[+-]" "")
+                e (when (<= (count digits) 4) (Long/parseLong (str/replace (subs exponent 1) "+" "")))]
+            (when (and e (<= -64 e 64)) (.scaleByPowerOfTen ^BigDecimal n (int e))))
+          (when-let [factor (get exact-factors suffix)]
+            (.multiply ^BigDecimal n ^BigDecimal factor)))))))
+
+(defn same-amount?
+  "Whether quantities a and b are exactly the same amount, so '1Gi' and
+   '1024Mi' are and '8Ei' and 9223372036854775807 are not. False when
+   either does not parse."
+  [a b]
+  (let [x (quantity->decimal a)
+        y (quantity->decimal b)]
+    (boolean (and x y (zero? (.compareTo ^BigDecimal x ^BigDecimal y))))))
