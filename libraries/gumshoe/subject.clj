@@ -102,22 +102,14 @@
       ["cpu limit" (-> primary :resources :limits :cpu)]
       ["message" (-> pod :status :message)]])))
 
-(defn- bad-node-conditions
-  [node]
-  (for [condition (-> node :status :conditions)
-        :let [type (:type condition) status (:status condition)]
-        :when (or (and (= "Ready" type) (not= "True" status))
-                  (and (not= "Ready" type) (= "True" status)))]
-    type))
-
 (defn- node-facts
   [node]
   (let [ready (conditions/condition node "Ready")
-        bad (bad-node-conditions node)
+        problems (conditions/node-problems node)
         allocatable (-> node :status :allocatable)]
     (present-pairs
      [["ready" (:status ready)]
-      ["pressure" (when (seq (remove #{"Ready"} bad)) (str/join ", " (remove #{"Ready"} bad)))]
+      ["problems" (when (seq problems) (str/join ", " (map (comp :type first) problems)))]
       ["schedulable" (if (-> node :spec :unschedulable) "no (cordoned)" "yes")]
       ["allocatable" (when allocatable
                        (format "%s cpu · %s mem · %s pods"

@@ -3,7 +3,8 @@
 
 (ns gumshoe.conditions
   "Reading the status conditions of a Kubernetes object. Every function is pure
-   and takes the object as kubectl returns it.
+   and takes the object as kubectl returns it; the node functions take a node,
+   one of its conditions, or a condition type.
 
    The semantics are the same everywhere:
    - an object holds at most one condition per type; when a list carries the
@@ -100,3 +101,54 @@
            :check (fn [] (holds? (fetch) type))}
     timeout (assoc :timeout timeout)
     interval (assoc :interval interval)))
+
+;; --- node conditions ----------------------------------------------------------------
+
+(def node-healthy-when-true
+  "Node conditions besides Ready whose status True means the subsystem works,
+   so False is the problem: the conditions the EKS node monitoring agent sets."
+  #{"KernelReady" "NetworkingReady" "StorageReady" "AcceleratedHardwareReady" "ContainerRuntimeReady"})
+
+(def node-problem-when-true
+  "Node conditions whose status True means the problem is present: the
+   kubelet's pressures and NetworkUnavailable."
+  #{"MemoryPressure" "DiskPressure" "PIDPressure" "NetworkUnavailable"})
+
+(defn node-polarity
+  "How a node condition other than Ready reads: :healthy-when-true or
+   :problem-when-true. A type neither list names is read by its name: one
+   ending in Ready follows Ready's convention, as the EKS agent's do, and any
+   other follows the pressures' and node-problem-detector's (KernelDeadlock,
+   ReadonlyFilesystem, FrequentKubeletRestart, ...)."
+  [type]
+  (cond
+    (node-healthy-when-true type) :healthy-when-true
+    (node-problem-when-true type) :problem-when-true
+    (str/ends-with? (str type) "Ready") :healthy-when-true
+    :else :problem-when-true))
+
+(defn node-condition-problem
+  "The summary of a node condition other than Ready that reports a problem,
+   or nil when it reports none: a condition in its unhealthy state, or one
+   whose status is Unknown, whichever its polarity."
+  [{:keys [type status]}]
+  (let [bad (case (node-polarity type) :healthy-when-true "False" :problem-when-true "True")]
+    (cond
+      (= bad status) (if (= "True" bad) (format "%s is active" type) (format "%s is False" type))
+      (= "Unknown" status) (format "%s is Unknown" type)
+      :else nil)))
+
+(defn node-problems
+  "The node's conditions other than Ready that report a problem, in the order
+   the API returned them, as [condition summary] pairs. A node whose Ready is
+   not True says so on its own, and a kubelet that stopped posting status
+   turns every other condition Unknown; those Unknowns follow from Ready and
+   are dropped."
+  [node]
+  (let [ready? (ready? node)]
+    (for [condition (all node)
+          :when (not= "Ready" (:type condition))
+          :let [summary (node-condition-problem condition)]
+          :when summary
+          :when (or ready? (not= "Unknown" (:status condition)))]
+      [condition summary])))

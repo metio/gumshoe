@@ -3,6 +3,7 @@
 
 (ns gumshoe.node-condition-polarity-test
   (:require [clojure.test :refer [deftest is testing]]
+            [gumshoe.conditions :as conditions]
             [gumshoe.detectives.nodes :as nodes]))
 
 (defn- node
@@ -42,11 +43,11 @@
 
 (deftest an-unknown-type-is-read-by-its-name
   (testing "one ending in Ready follows Ready's convention"
-    (is (= :healthy-when-true (nodes/condition-polarity "GPUDriverReady")))
+    (is (= :healthy-when-true (conditions/node-polarity "GPUDriverReady")))
     (is (= #{} (summaries (node "n" ["Ready" "True"] ["GPUDriverReady" "True"]))))
     (is (= #{["n" "GPUDriverReady is False"]} (summaries (node "n" ["Ready" "True"] ["GPUDriverReady" "False"])))))
   (testing "anything else follows the node-problem-detector convention"
-    (is (= :problem-when-true (nodes/condition-polarity "KernelDeadlock")))
+    (is (= :problem-when-true (conditions/node-polarity "KernelDeadlock")))
     (is (= #{["n" "KernelDeadlock is active"]} (summaries (node "n" ["Ready" "True"] ["KernelDeadlock" "True"]))))
     (is (= #{} (summaries (node "n" ["Ready" "True"] ["KernelDeadlock" "False"]))))))
 

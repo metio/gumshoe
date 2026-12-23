@@ -126,3 +126,20 @@
          (onset/instant (java.util.Date/from (java.time.Instant/parse "2026-11-18T10:00:00Z")))))
   (is (nil? (onset/instant "garbage")))
   (is (nil? (onset/instant 42))))
+
+(deftest node-problems-test
+  (let [kernel-false {:type "KernelReady" :status "False"}
+        disk-true {:type "DiskPressure" :status "True"}
+        storage-unknown {:type "StorageReady" :status "Unknown"}
+        memory-false {:type "MemoryPressure" :status "False"}]
+    (testing "each problem is paired with its summary, in API order, and Ready is never one"
+      (is (= [[kernel-false "KernelReady is False"] [disk-true "DiskPressure is active"]]
+             (conditions/node-problems (object ready-true kernel-false memory-false disk-true)))))
+    (testing "an Unknown counts on a Ready node and is left to Ready on any other"
+      (is (= [[storage-unknown "StorageReady is Unknown"]]
+             (conditions/node-problems (object ready-true storage-unknown))))
+      (is (= [[kernel-false "KernelReady is False"]]
+             (conditions/node-problems (object ready-unknown storage-unknown kernel-false))))
+      (is (empty? (conditions/node-problems (object ready-false storage-unknown)))))
+    (testing "a node without conditions has no problems"
+      (is (empty? (conditions/node-problems {}))))))

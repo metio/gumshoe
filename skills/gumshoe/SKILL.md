@@ -1322,7 +1322,10 @@ mostly data:
   (`(status? o "Ready" "False")` for an explicit failure), `ready?`,
   `first-false`, `stale?` (generation not yet observed), a tolerant
   `minutes-since` and `first-line`. A missing condition is neither True nor
-  False, and the first of a repeated type counts. A post-check that waits for
+  False, and the first of a repeated type counts. Node conditions are judged
+  by their polarity, never by testing status True: `node-problems` lists a
+  node's problem conditions with their summaries, and `node-polarity` and
+  `node-condition-problem` judge one. A post-check that waits for
   Ready is `(conditions/ready-check {:description … :timeout … :interval …
   :fetch #(kubectl/get-namespaced-resource …)})`;
 - an option naming a checkout or another directory the book reads goes in
