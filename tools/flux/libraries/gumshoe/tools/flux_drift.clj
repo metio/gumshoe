@@ -22,9 +22,16 @@
    not compared is never counted as matching, so a comparison that could
    not finish says so instead of reporting no differences.
 
+   A field that holds a resource quantity (resources requests and limits,
+   a ResourceQuota's hard, a LimitRange's bounds, a sizeLimit) compares by
+   its exact amount, so a rendered 1024Mi matches a live 1Gi; every other
+   string compares as written. Each object is read at the version the
+   manifest renders it at, so its apiVersion and field shape match.
+
    Collection (read-live) is apart from judgement (differences,
    compare-object, verdict), which is pure."
   (:require [clojure.string :as str]
+            [gumshoe.quantity :as quantity]
             [gumshoe.reads :as reads]
             [gumshoe.tools.flux-retire :as retire])
   (:import (java.nio.charset StandardCharsets)
@@ -36,13 +43,31 @@
   [x]
   (or (nil? x) (and (coll? x) (empty? x))))
 
+(def ^:private quantity-parents
+  "The keys whose values are maps of resource quantities."
+  #{:requests :limits :hard :overhead :capacity :allocatable
+    :max :min :default :defaultRequest :maxLimitRequestRatio})
+
+(defn- quantity-path?
+  "Whether the leaf at path holds a resource quantity: its key is
+   sizeLimit, or the key before it names a map of quantities. Restricting
+   the comparison by amount to these paths keeps ConfigMap data, labels or
+   env values such as 1k and 1000 apart."
+  [path]
+  (let [n (count path)]
+    (or (= :sizeLimit (peek path))
+        (and (< 1 n) (contains? quantity-parents (nth path (- n 2)))))))
+
 (defn- same-scalar?
-  "Whether a rendered scalar and a live one are the same value: numbers by
-   value (YAML and JSON may read 1 and 1.0 apart), everything else by =."
-  [rendered live]
-  (if (and (number? rendered) (number? live))
-    (== rendered live)
-    (= rendered live)))
+  "Whether a rendered scalar and a live one at path are the same value:
+   numbers by value (YAML and JSON may read 1 and 1.0 apart), a quantity
+   by its exact amount, everything else by =."
+  [path rendered live]
+  (cond
+    (and (number? rendered) (number? live)) (== rendered live)
+    (= rendered live) true
+    (quantity-path? path) (quantity/same-amount? rendered live)
+    :else false))
 
 (defn differences
   "Pure: where live differs from rendered, over the fields rendered sets,
@@ -50,7 +75,8 @@
    order. A map compares each key rendered names; a list compares its
    length and each element in turn; anything else compares as a value. A
    rendered nil or empty collection matches a live one that is absent or
-   empty, since the API server does not keep them."
+   empty, since the API server does not keep them. A quantity compares
+   by its exact amount where the field holds one (see quantity-path?)."
   ([rendered live] (differences [] rendered live))
   ([path rendered live]
    (cond
@@ -67,7 +93,7 @@
        (vec (mapcat (fn [i r l] (differences (conj path i) r l)) (range) rendered live))
        [{:path path :rendered rendered :live live}])
 
-     (same-scalar? rendered live) []
+     (same-scalar? path rendered live) []
      :else [{:path path :rendered rendered :live live}])))
 
 (defn- base64
@@ -122,11 +148,27 @@
                                {:claim claim :state :unread
                                 :why (or (:reason r) "the read did not answer")})})))
 
+(defn- version-of
+  "The version of an apiVersion: the part after the group, or the whole
+   value for the core group; nil when blank."
+  [api-version]
+  (some-> api-version str (str/split #"/") last str/trim not-empty))
+
 (defn read-live
   "The gumshoe.reads result of the live object a manifest document names,
-   read now (see gumshoe.tools.flux-retire/read-claimed)."
+   read now at the version the document renders (see
+   gumshoe.tools.flux-retire/read-claimed). A versioned read that did not
+   answer is read again without the version: kubectl never confirms a
+   versioned type unserved, so an unserved type stays unchecked, and a
+   version the cluster stopped serving is read at the preferred one, where
+   the apiVersion differs."
   [context release-namespace doc]
-  (retire/read-claimed context release-namespace (retire/document-claim doc)))
+  (let [claim (retire/document-claim doc)
+        version (version-of (:apiVersion doc))
+        versioned (when version (retire/read-claimed context release-namespace claim version))]
+    (if (or (nil? versioned) (reads/unread? versioned))
+      (retire/read-claimed context release-namespace claim)
+      versioned)))
 
 (defn compare-release
   "The comparison of every document of the manifest against its live
