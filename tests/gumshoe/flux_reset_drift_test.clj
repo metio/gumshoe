@@ -135,18 +135,18 @@
 (def ^:private live
   "The live objects as the cluster holds them when nothing drifted: with
    the fields the API server adds on top of what the manifest sets."
-  {["configmap" "web-config"] {:apiVersion "v1" :kind "ConfigMap"
+  {["configmap.v1." "web-config"] {:apiVersion "v1" :kind "ConfigMap"
                                :metadata {:namespace "apps" :name "web-config" :uid "u1" :resourceVersion "7"
                                           :labels {:app.kubernetes.io/name "web" :helm.sh/chart "web-1.0"}}
                                :data {:mode "fast"}}
-   ["deployment.apps" "web"] {:apiVersion "apps/v1" :kind "Deployment"
+   ["deployment.v1.apps" "web"] {:apiVersion "apps/v1" :kind "Deployment"
                               :metadata {:namespace "apps" :name "web" :uid "u2" :generation 4}
                               :spec {:replicas 2 :revisionHistoryLimit 10
                                      :template {:spec {:containers [{:name "web" :image "web:1.0"
                                                                      :imagePullPolicy "IfNotPresent"}]
                                                        :restartPolicy "Always"}}}
                               :status {:readyReplicas 2}}
-   ["secret" "web-token"] {:apiVersion "v1" :kind "Secret"
+   ["secret.v1." "web-token"] {:apiVersion "v1" :kind "Secret"
                            :metadata {:namespace "apps" :name "web-token" :uid "u3"}
                            :data {:token "czNjcmV0"} :type "Opaque"}})
 
@@ -156,42 +156,52 @@
   (vec (take 2 (remove #(str/starts-with? % "-") (rest (drop-while #(not= "get" %) argv))))))
 
 (defn- cluster
-  "Answers the HelmRelease, Helm's manifest and the live objects in
-   objects, keyed by [type name]: an object as JSON, :unanswered as a
-   connection timeout, an absent key as nothing (--ignore-not-found)."
-  [objects]
-  (fn [argv]
-    (cond
-      (helm? argv) {:exit 0 :out manifest :err ""}
-      (some #{"helmreleases.helm.toolkit.fluxcd.io"} argv) {:exit 0 :out (json/write-string (helmrelease {})) :err ""}
-      :else (let [o (get objects (get-key argv))]
-              (cond
-                (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
-                o {:exit 0 :out (json/write-string o) :err ""}
-                :else {:exit 0 :out "" :err ""})))))
+  "Answers the HelmRelease, Helm's manifest (the three-object one unless
+   another is given) and the live objects in objects, keyed by [type name]:
+   an object as JSON, :unanswered as a connection timeout, :unserved as
+   kubectl's missing-type error, an absent key as nothing
+   (--ignore-not-found)."
+  ([objects] (cluster manifest objects))
+  ([rendered objects]
+   (fn [argv]
+     (cond
+       (helm? argv) {:exit 0 :out rendered :err ""}
+       (some #{"helmreleases.helm.toolkit.fluxcd.io"} argv) {:exit 0 :out (json/write-string (helmrelease {})) :err ""}
+       (some #(str/starts-with? % "--raw") argv)
+       (if-let [o (get objects [:raw (last argv)])]
+         o
+         {:exit 1 :out "" :err "Error from server (NotFound): the server could not find the requested resource"})
+       :else (let [[type :as k] (get-key argv)
+                   o (get objects k)]
+               (cond
+                 (= :unanswered o) {:exit 1 :out "" :err "Unable to connect to the server: i/o timeout"}
+                 (= :unserved o) {:exit 1 :out ""
+                                  :err (format "error: the server doesn't have a resource type \"%s\"" (first (str/split type #"\.")))}
+                 o {:exit 0 :out (json/write-string o) :err ""}
+                 :else {:exit 0 :out "" :err ""}))))))
 
 (deftest drift-reports-no-differences-only-when-every-object-matches
   (let [{:keys [result printed calls]} (drift (cluster live))]
     (is (true? result) printed)
     (is (str/includes? printed "no differences: each of the 3 objects the release applied matches what is live") printed)
-    (is (= #{["configmap" "web-config"] ["deployment.apps" "web"] ["secret" "web-token"]}
+    (is (= #{["configmap.v1." "web-config"] ["deployment.v1.apps" "web"] ["secret.v1." "web-token"]}
            (set (keep #(when (some #{"--show-managed-fields"} %) (get-key %)) calls)))
         "every object of the manifest is read")))
 
 (deftest drift-names-a-field-that-differs-even-when-kubectl-diff-shows-nothing
-  (let [{:keys [result printed]} (drift (cluster (assoc-in live [["deployment.apps" "web"] :spec :template :spec :containers 0 :image] "web:0.9")))]
+  (let [{:keys [result printed]} (drift (cluster (assoc-in live [["deployment.v1.apps" "web"] :spec :template :spec :containers 0 :image] "web:0.9")))]
     (is (true? result) "the comparison finished; the difference is its answer")
     (is (str/includes? printed "Deployment apps/web differs:") printed)
     (is (str/includes? printed "spec.template.spec.containers[0].image: rendered \"web:1.0\", live \"web:0.9\"") printed)
     (is (not (str/includes? printed "no differences")) printed)))
 
 (deftest drift-names-a-rendered-object-that-is-not-live
-  (let [{:keys [printed]} (drift (cluster (dissoc live ["configmap" "web-config"])))]
+  (let [{:keys [printed]} (drift (cluster (dissoc live ["configmap.v1." "web-config"])))]
     (is (str/includes? printed "ConfigMap web-config: rendered, but not live") printed)
     (is (not (str/includes? printed "no differences")) printed)))
 
 (deftest drift-fails-closed-when-an-object-could-not-be-read
-  (let [{:keys [result printed]} (drift (cluster (assoc live ["deployment.apps" "web"] :unanswered)))]
+  (let [{:keys [result printed]} (drift (cluster (assoc live ["deployment.v1.apps" "web"] :unanswered)))]
     (is (false? result))
     (is (str/includes? printed "Deployment apps/web: NOT compared") printed)
     (is (str/includes? printed "1 of the 3 objects were NOT compared") printed)
@@ -232,7 +242,7 @@
     (cond
       (helm? argv) {:exit 0 :out listenerset-manifest :err ""}
       (some #{"helmreleases.helm.toolkit.fluxcd.io"} argv) {:exit 0 :out (json/write-string release) :err ""}
-      (= ["listenerset.gateway.networking.k8s.io" "web"] (get-key argv)) {:exit 0 :out (json/write-string live) :err ""}
+      (= ["listenerset.v1.gateway.networking.k8s.io" "web"] (get-key argv)) {:exit 0 :out (json/write-string live) :err ""}
       :else {:exit 0 :out "" :err ""})))
 
 (deftest drift-names-the-listener-a-release-in-state-error-renamed
@@ -282,7 +292,7 @@
       (is (= ["apps/moved" "apps/stuck" "apps/calm"] (drifted-first "ctx"))))))
 
 (deftest drift-never-shows-a-secrets-values
-  (let [{:keys [printed]} (drift (cluster (assoc-in live [["secret" "web-token"] :data :token] "b3RoZXI=")))]
+  (let [{:keys [printed]} (drift (cluster (assoc-in live [["secret.v1." "web-token"] :data :token] "b3RoZXI=")))]
     (is (str/includes? printed "Secret web-token differs:") printed)
     (is (str/includes? printed "data.token: rendered (hidden), live (hidden)") printed)
     (is (not (str/includes? printed "s3cret")) printed)
@@ -332,3 +342,70 @@
 (deftest a-secrets-string-data-is-compared-as-the-data-it-becomes
   (is (= [] (drift/differences (drift/rendered-object {:apiVersion "v1" :kind "Secret" :stringData {:token "s3cret"}})
                                {:apiVersion "v1" :kind "Secret" :data {:token "czNjcmV0"}}))))
+
+;; --- flux/drift: quantities and versions ----------------------------------------
+
+(deftest quantities-on-quantity-paths-compare-by-amount
+  (doseq [[label rendered live]
+          [["limits written in other units" {:spec {:resources {:limits {:cpu 1 :memory "1024Mi"}}}}
+            {:spec {:resources {:limits {:cpu "1" :memory "1Gi"}}}}]
+           ["requests in millicores" {:resources {:requests {:cpu "1000m"}}} {:resources {:requests {:cpu "1"}}}]
+           ["a YAML double" {:resources {:requests {:cpu 0.5}}} {:resources {:requests {:cpu "500m"}}}]
+           ["the micro suffix the API server emits" {:resources {:requests {:cpu "0.0001"}}} {:resources {:requests {:cpu "100u"}}}]
+           ["an emptyDir sizeLimit" {:emptyDir {:sizeLimit "1024Mi"}} {:emptyDir {:sizeLimit "1Gi"}}]
+           ["a ResourceQuota's hard" {:spec {:hard {:requests.cpu "1000m"}}} {:spec {:hard {:requests.cpu "1"}}}]
+           ["a LimitRange's max" {:spec {:limits [{:max {:memory "1024Mi"}}]}} {:spec {:limits [{:max {:memory "1Gi"}}]}}]]]
+    (testing label
+      (is (= [] (drift/differences rendered live))))))
+
+(deftest a-changed-quantity-still-differs
+  (is (= 1 (count (drift/differences {:resources {:limits {:cpu "1"}}} {:resources {:limits {:cpu "2"}}}))))
+  (is (= 1 (count (drift/differences {:resources {:limits {:memory "8Ei"}}}
+                                     {:resources {:limits {:memory "9223372036854775807"}}})))
+      "an exact comparison, where doubles would call them equal"))
+
+(deftest strings-elsewhere-keep-exact-comparison
+  (doseq [[label rendered live]
+          [["ConfigMap data" {:data {:size "1k"}} {:data {:size "1000"}}]
+           ["a label" {:metadata {:labels {:v "1.10"}}} {:metadata {:labels {:v "1.1"}}}]
+           ["an env value" {:env [{:name "N" :value "01"}]} {:env [{:name "N" :value "1"}]}]]]
+    (testing label
+      (is (= 1 (count (drift/differences rendered live)))))))
+
+(def ^:private virtualservice-manifest
+  (str "---\napiVersion: networking.istio.io/v1beta1\nkind: VirtualService\nmetadata:\n  name: web\n"
+       "spec:\n  hosts:\n  - web.example.org\n"))
+
+(defn- virtualservice
+  [version]
+  {:apiVersion (str "networking.istio.io/" version) :kind "VirtualService"
+   :metadata {:namespace "apps" :name "web" :uid "u5"}
+   :spec {:hosts ["web.example.org"]}})
+
+(deftest drift-reads-a-claimed-object-at-the-version-the-manifest-renders
+  (let [{:keys [result printed]}
+        (drift (cluster virtualservice-manifest
+                        {["virtualservice.v1beta1.networking.istio.io" "web"] (virtualservice "v1beta1")
+                         ["virtualservice.networking.istio.io" "web"] (virtualservice "v1")}))]
+    (is (true? result) printed)
+    (is (str/includes? printed "no differences") printed)
+    (is (not (str/includes? printed "apiVersion")) printed)))
+
+(def ^:private widget-manifest
+  "---\napiVersion: example.com/v1beta1\nkind: Widget\nmetadata:\n  name: w\nspec:\n  size: 1\n")
+
+(deftest drift-keeps-an-unserved-type-unchecked
+  (let [{:keys [result printed]}
+        (drift (cluster widget-manifest
+                        {["widget.v1beta1.example.com" "w"] :unserved
+                         ["widget.example.com" "w"] :unserved}))]
+    (is (false? result))
+    (is (str/includes? printed "Widget w: NOT compared - the cluster does not serve widget.example.com") printed)))
+
+(deftest drift-reads-a-version-the-cluster-stopped-serving-at-the-preferred-one
+  (let [{:keys [printed]}
+        (drift (cluster virtualservice-manifest
+                        {["virtualservice.v1beta1.networking.istio.io" "web"] :unserved
+                         ["virtualservice.networking.istio.io" "web"] (virtualservice "v1")}))]
+    (is (str/includes? printed "VirtualService apps/web differs:") printed)
+    (is (str/includes? printed "apiVersion: rendered \"networking.istio.io/v1beta1\", live \"networking.istio.io/v1\"") printed)))

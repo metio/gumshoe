@@ -106,7 +106,9 @@
 
 (deftest claims-are-read-as-their-kind-and-group
   (is (= "deployment.apps" (retire/claim-type {:kind "Deployment" :group "apps"})))
-  (is (= "configmap" (retire/claim-type {:kind "ConfigMap" :group nil}))))
+  (is (= "configmap" (retire/claim-type {:kind "ConfigMap" :group nil})))
+  (is (= "deployment.v1.apps" (retire/versioned-claim-type {:kind "Deployment" :group "apps"} "v1")))
+  (is (= "configmap.v1." (retire/versioned-claim-type {:kind "ConfigMap" :group nil} "v1"))))
 
 (deftest the-newest-revision-and-the-newest-deployed-one-are-read
   (is (= [3 2] (retire/revisions-to-read [{:version 1 :status "superseded"} {:version 2 :status "deployed"}

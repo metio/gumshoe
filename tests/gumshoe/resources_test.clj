@@ -209,3 +209,14 @@
                    (let [n (quantity/quantity->number text)]
                      (or (nil? n) (Double/isFinite n))))]
     (is (:pass? (tc/quick-check 1000 property :seed 20261125)))))
+
+(deftest quantity-exact-amounts-test
+  (testing "the same amount in other forms"
+    (doseq [[a b] [["100u" "0.0001"] ["5n" "0.000000005"] ["1Gi" "1024Mi"] ["1e3" "1k"] [1 "1"] [0.5 "500m"]]]
+      (is (quantity/same-amount? a b) (pr-str a b))))
+  (testing "amounts doubles cannot tell apart"
+    (is (not (quantity/same-amount? "8Ei" "9223372036854775807"))))
+  (testing "values that do not parse"
+    (doseq [v ["1e999999" "abc" "1Qi" nil]]
+      (is (nil? (quantity/quantity->decimal v)) (pr-str v))
+      (is (not (quantity/same-amount? v v)) (pr-str v)))))
