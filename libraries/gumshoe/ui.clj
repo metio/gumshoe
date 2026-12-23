@@ -29,7 +29,15 @@
    returns true only when the operator chose :affirmative. Only such a
    provider is offered a destructive action under env.edn's
    `:confirmations {:destructive :picker}`; one that does not declare it keeps
-   its zero-argument :confirm and destructive actions ask for the typed word."
+   its zero-argument :confirm and destructive actions ask for the typed word.
+
+   A provider that sets :select-options? true promises that its :select-one
+   takes an options map as its third argument instead of the query -
+   {:query s-or-nil :auto-select? bool :preview s-or-nil} - returns a value
+   the operator did not choose only when :auto-select? is true, and returns
+   nil when nobody is at a terminal unless it may auto-select. A pick that
+   must not auto-select, as one seeded with a mistyped name, bypasses a
+   provider that does not declare it for the built-in finder."
   [provider]
   (swap! providers assoc (:name provider) provider))
 
@@ -46,6 +54,6 @@
 
 (defn backend
   "The active provider's override for op (:select-one/:select-multi/:ask-text/
-   :confirm), its :confirm-options? declaration, or nil to use the built-in."
+   :confirm), its :confirm-options? or :select-options? declaration, or nil to use the built-in."
   [op]
   (get @active op))

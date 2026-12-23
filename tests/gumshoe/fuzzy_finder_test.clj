@@ -106,3 +106,20 @@
       (is (str/includes? (str err) "no terminal to choose Book")))
     (do (println "SKIPPED an-unattended-pick-takes-only-the-lone-match-fzf-filters - needs fzf on the PATH")
         (is (nil? (fs/which "fzf"))))))
+
+(deftest backend-options-normalises-the-pick-options
+  (is (= {:query nil :auto-select? true :preview nil} (fuzzy/backend-options {})))
+  (is (= {:query nil :auto-select? false :preview nil}
+         (fuzzy/backend-options {:query "" :auto-select? false :preview ""})))
+  (is (= {:query "w" :auto-select? true :preview "kubectl describe node {}"}
+         (fuzzy/backend-options {:query "w" :auto-select? :yes :preview "kubectl describe node {}"}))))
+
+(deftest select-route-sends-a-pick-that-must-not-auto-select-past-an-undeclared-backend
+  (doseq [[facts route] [[{:backend? false :select-options? true :auto-select? false} :built-in]
+                         [{:backend? false :select-options? nil :auto-select? true} :built-in]
+                         [{:backend? true :select-options? true :auto-select? false} :backend-options]
+                         [{:backend? true :select-options? true :auto-select? true} :backend-options]
+                         [{:backend? true :select-options? nil :auto-select? true} :backend-query]
+                         [{:backend? true :select-options? nil :auto-select? nil} :backend-query]
+                         [{:backend? true :select-options? nil :auto-select? false} :built-in]]]
+    (is (= route (fuzzy/select-route facts)) (pr-str facts))))

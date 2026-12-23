@@ -11,7 +11,9 @@
             [charm.message :as msg]
             [charm.program :as program]
             [clojure.string :as str]
+            [briko.terminal.fake :as fake]
             [clojure.test :refer [deftest is testing]]
+            [gumshoe.stdout :as stdout]
             [gumshoe.ui.charm :as charm])
   (:import [java.io ByteArrayOutputStream PipedInputStream PipedOutputStream]
            [org.jline.terminal TerminalBuilder]))
@@ -147,3 +149,27 @@
     (charm/step update {} (msg/window-size 80 24))
     (charm/step update {} (first (typed "x")))
     (is (= (typed "x") @seen))))
+
+(deftest the-backend-declares-the-select-options-contract
+  (is (true? (get-in @@#'gumshoe.ui/providers [:charm :select-options?]))))
+
+(defn- unattended
+  "Calls f with nobody at the terminal, returning [result stderr]."
+  [f]
+  (let [err (java.io.StringWriter.)
+        result (binding [*err* err]
+                 (stdout/with-terminal (fake/terminal {:tty {:stdin false :stderr false}}) (f)))]
+    [result (str err)]))
+
+(deftest a-lone-value-under-a-query-that-does-not-match-is-never-chosen-silently
+  (is (= :prompt (charm/select-decision ["worker-1"] {:query "worker-9" :auto-select? false} true)))
+  (is (= :unattended (charm/select-decision ["worker-1"] {:query "worker-9" :auto-select? false} false)))
+  (let [[result err] (unattended #(charm/select-one "Node" ["worker-1"] {:query "worker-9" :auto-select? false}))]
+    (is (nil? result))
+    (is (str/includes? err "no terminal to choose Node"))))
+
+(deftest a-lone-value-is-returned-only-when-the-pick-may-auto-select-without-a-query
+  (is (= "worker-1" (first (unattended #(charm/select-one "Node" ["worker-1"] {:query nil :auto-select? true})))))
+  (is (= "worker-1" (first (unattended #(charm/select-one "Node" ["worker-1"] nil)))))
+  (is (nil? (first (unattended #(charm/select-one "Node" ["worker-1"] {:query "worker-9" :auto-select? true})))))
+  (is (= :prompt (charm/select-decision ["worker-1"] {:query nil :auto-select? false} true))))

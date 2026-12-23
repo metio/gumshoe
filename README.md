@@ -716,6 +716,11 @@ unifying convenience.
   false :destructive?}` in its `:confirm`, must start on the negative option,
   and returns true only for the affirmative one; only such a backend is
   offered destructive actions under `:confirmations {:destructive :picker}`.
+  A backend that sets `:select-options? true` receives `{:query :auto-select?
+  :preview}` as the third argument of its `:select-one` and returns a value
+  nobody chose only when `:auto-select?` is true; a backend without it is
+  bypassed for the built-in picker whenever a pick must not auto-accept, as
+  one seeded with a mistyped target name.
 - **Execution hooks** - `(hooks/register-post-hook! (fn [ctx] …))` observes
   every finished book (outcome, recording path) to push a metric or forward the
   audit trail; `(hooks/register-pre-hook! (fn [ctx] …))` is a global gate that

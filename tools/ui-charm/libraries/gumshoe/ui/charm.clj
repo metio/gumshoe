@@ -17,7 +17,8 @@
             [charm.message :as msg]
             [charm.program :as program]
             [clojure.string :as str]
-            [gumshoe.plugin :as plugin]))
+            [gumshoe.plugin :as plugin]
+            [gumshoe.stdout :as stdout]))
 
 ;; --- the Elm loop, shared by every primitive ---
 
@@ -70,15 +71,38 @@
   (when-not (get state cancelled)
     (clist/selected-item state)))
 
+(defn select-decision
+  "Pure: how select-one answers a pick of `values` under gumshoe's options
+   map. :lone returns the single value without asking, only when the pick
+   may auto-select and nothing was typed: charm has no fuzzy filter, so it
+   cannot tell whether a typed query matches the lone value. :unattended
+   chooses nothing because nobody is at a terminal; :prompt runs the list."
+  [values {:keys [query auto-select?]} attended?]
+  (cond
+    (and (= 1 (count values)) (true? auto-select?) (str/blank? query)) :lone
+    (not attended?) :unattended
+    :else :prompt))
+
+(defn- select-options
+  "gumshoe's options map from select-one's third argument; a bare query
+   string, as a direct caller passes it, may auto-select."
+  [query-or-opts]
+  (let [{:keys [auto-select?] :as opts} (if (map? query-or-opts) query-or-opts {:query query-or-opts})]
+    (assoc opts :auto-select? (not (false? auto-select?)))))
+
 (defn select-one
-  "Pick one value from a list. A single candidate is returned without prompting,
-   matching the built-in fzf behaviour; Esc returns nil."
-  [prompt values _query]
-  (if (= 1 (count values))
-    (first values)
-    (picked (run-until-enter (list-state values)
-                             list-update
-                             #(header prompt (clist/list-view %))))))
+  "Pick one value from a list, given gumshoe's options map (or a query
+   string). A lone candidate is returned without prompting only when the
+   pick may auto-select and nothing was typed; away from a terminal it
+   chooses nothing, with a warning. Esc returns nil."
+  [prompt values query-or-opts]
+  (case (select-decision values (select-options query-or-opts) (stdout/attended?))
+    :lone (first values)
+    :unattended (do (stdout/warn (format "no terminal to choose %s at - pass it as a flag" prompt))
+                    nil)
+    :prompt (picked (run-until-enter (list-state values)
+                                     list-update
+                                     #(header prompt (clist/list-view %))))))
 
 ;; --- several values from a list ---
 
@@ -204,4 +228,5 @@
        :select-multi select-multi
        :ask-text ask-text
        :confirm confirm
-       :confirm-options? true}})
+       :confirm-options? true
+       :select-options? true}})
