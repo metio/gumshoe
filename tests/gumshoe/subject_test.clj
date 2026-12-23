@@ -35,15 +35,34 @@
     (let [pod {:status {:phase "Running"
                         :containerStatuses [{:ready true :restartCount 0 :state {:running {}}}]}}]
       (is (= [["phase" "Running"] ["ready" "1/1 containers"]] (subject/facts "Pod" pod)))))
-  (testing "node facts flag pressure and cordon"
+  (testing "node facts flag problems and cordon"
     (let [node {:spec {:unschedulable true}
                 :status {:conditions [{:type "Ready" :status "True"}
                                       {:type "DiskPressure" :status "True"}]
                          :nodeInfo {:kubeletVersion "v1.30.0"}}}
           f (into {} (subject/facts "Node" node))]
       (is (= "True" (get f "ready")))
-      (is (= "DiskPressure" (get f "pressure")))
+      (is (= "DiskPressure" (get f "problems")))
       (is (= "no (cordoned)" (get f "schedulable")))))
+  (testing "node facts judge each condition by its polarity"
+    (let [node (fn [& conditions]
+                 {:status {:conditions (vec (for [[type status] conditions] {:type type :status status}))}})
+          problems (fn [n] (get (into {} (subject/facts "Node" n)) "problems" :none))]
+      (is (= :none (problems (node ["Ready" "True"] ["KernelReady" "True"])))
+          "a subsystem that reports Ready is not a problem")
+      (is (= :none (problems (node ["Ready" "True"] ["KernelReady" "True"] ["NetworkingReady" "True"]
+                                   ["StorageReady" "True"] ["ContainerRuntimeReady" "True"]
+                                   ["AcceleratedHardwareReady" "True"] ["MemoryPressure" "False"]
+                                   ["DiskPressure" "False"] ["PIDPressure" "False"])))
+          "a healthy EKS node lists no problems")
+      (is (= "KernelReady" (problems (node ["Ready" "True"] ["KernelReady" "False"]))))
+      (is (= "StorageReady" (problems (node ["Ready" "True"] ["StorageReady" "Unknown"]))))
+      (is (= "StorageReady" (problems (node ["Ready" "Unknown"] ["DiskPressure" "Unknown"]
+                                            ["MemoryPressure" "Unknown"] ["StorageReady" "False"])))
+          "the Unknowns of a node that is not Ready are left to its ready fact")
+      (is (= "DiskPressure, NetworkUnavailable"
+             (problems (node ["Ready" "True"] ["DiskPressure" "True"] ["KernelReady" "True"]
+                             ["NetworkUnavailable" "True"]))))))
   (testing "workload facts show ready/desired"
     (is (= "1/3 ready" (-> (subject/facts "Deployment" {:spec {:replicas 3} :status {:readyReplicas 1}})
                            (->> (into {})) (get "replicas")))))
