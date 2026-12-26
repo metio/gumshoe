@@ -265,17 +265,18 @@
   "Runs spec, a compiled procedure or a hand-built playbook spec, against
    the namespace shop. scenario: :objects the cluster, :opts the parsed
    flags, :dry-run? a rehearsal, :answer what the operator answers. Returns
-   the result, what was printed, the confirmations asked, the mutations,
-   the objects left and the recovery guidance recorded."
+   the result, what was printed, the confirmations asked, the commands
+   run, the mutations, the objects left and the recovery guidance recorded."
   [spec {:keys [objects opts dry-run? answer] :or {opts {} answer true}}]
   (let [state (atom {:objects objects})
         log (atom [])
+        commands (atom [])
         confirmations (atom [])
         eventually verify/eventually
         out (java.io.StringWriter.)
         ;; the stub stands in for gumshoe.shell's launch, so it judges the
         ;; offline guard that launch judges
-        shell! (fn [& argv] (offline/check! (vec argv)) (respond! state log (vec argv)))]
+        shell! (fn [& argv] (offline/check! (vec argv)) (swap! commands conj (vec argv)) (respond! state log (vec argv)))]
     (with-redefs-fn
       {#'interact/confirm! (fn [request] (swap! confirmations conj request) answer)
        #'announce/announce! (constantly nil)
@@ -291,6 +292,7 @@
             {:result result
              :printed (text/strip-escapes (str out))
              :confirmations @confirmations
+             :commands @commands
              :mutations @log
              :objects (:objects @state)
              :recovery (:text (:recovery (outcome/recorded-recovery)))}))))))
@@ -676,6 +678,39 @@
             (is (= 2 (count mutations)) "the stamp ran, the purge did not")
             (is (str/includes? recovery "stopped at: 3/4 Flux installs the release") recovery)
             (is (str/includes? recovery "not run: 4/4 purge") recovery)))))))
+
+(deftest an-until-check-whose-declared-namespace-evaluates-to-nothing-ends-at-once
+  (with-dir
+    (fn [dir]
+      (doseq [[holds check] [["a state" until-installed] ["an absence" (assoc until-installed :holds :absent)]]
+              [step wait-of] [["a wait" (fn [until] [:wait {:title "Flux installs the release" :until [until]}])]
+                              ["a pause" (fn [until] [:pause {:says "merge the release" :unattended :continue :until [until]}])]]
+              [opts printed-ns] [[{} "nil"] [{:ns ""} "\"\""] [{:ns "  "} "\"  \""]]
+              :let [until (assoc check :read [:get "configmaps" "release" {:namespace [:opt :ns]}])
+                    why (format "its namespace evaluated to %s, so it was not read" printed-ns)
+                    spec (dsl/compile-procedure (assoc (procedure dir)
+                                                       :options {:ns {:desc "where to read"}}
+                                                       :steps [stamp-step (wait-of until) purge-step]))]]
+        (testing (str step " for " holds " in " printed-ns)
+          (testing "the run stops there with the reason"
+            (let [{:keys [result printed commands mutations]} (run-procedure spec {:objects (shop) :opts opts})]
+              (is (false? result))
+              (is (str/includes? printed (str "NOT verified: the release in shop is installed - " why)) printed)
+              (is (not-any? #(some #{"release"} %) commands) "the object is never read")
+              (is (not-any? #{:delete} (map first mutations)) "the purge never runs")))
+          (testing "its window is not waited out"
+            (let [{:keys [wait verify]} (second (:steps spec))
+                  slept (atom 0)
+                  commands (atom [])
+                  held? (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)
+                                  verify/*clock* {:now (fn [] @slept) :sleep (fn [ms] (swap! slept + ms))}
+                                  shell/*runner* (commands/answering (fn [& argv]
+                                                                       (swap! commands conj (vec argv))
+                                                                       {:exit 0 :out "" :err ""}))]
+                          (verify/eventually (first ((or wait verify) {:context "ctx" :cluster "cluster" :target "shop" :opts opts}))))]
+              (is (false? held?))
+              (is (= 0 @slept))
+              (is (= [] @commands) "no kubectl call"))))))))
 
 (deftest a-dry-run-says-it-would-wait-and-polls-nothing
   (with-dir

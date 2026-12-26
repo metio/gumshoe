@@ -105,16 +105,20 @@
                                selector that does not evaluate to a non-blank
                                string stops the change as a read that did not
                                answer, so it never widens to every object
-     [:get \"type\" name {:namespace expr}]  one object, nil when NotFound
+     [:get \"type\" name {:namespace expr}]  one object, nil when NotFound;
+                               without a :namespace, a cluster-scoped one
      [:present [{:type \"type\" :name expr :namespace expr} ..] {:namespace expr}]
                                the named objects that exist, each as {:ref
                                :object}, read through gumshoe.reads: an
                                object the cluster answered is absent (or whose
                                type it confirmably does not serve) is left
                                out, and a read that did not answer stops the
-                               change; an object's :namespace falls back to
-                               the shared one
+                               change; an object that declares no :namespace
+                               is read in the shared one
      [:call <:read function> arg ..]
+   A :namespace a read declares that does not evaluate to a non-blank string
+   stops the change as a read that did not answer: it never falls back to
+   the shared one, nor to the kube context's default namespace.
    Predicates, in :state, :refuse and inside each other:
      [:field path op value]    the picked object's field; op is := :not= :<
                                :<= :> or :>=, and a comparison with a
@@ -471,14 +475,6 @@
       :read (do (need-name reads) (fn [env] (step-in (:ctx env) steps)))
       :each (fn [env] (step-in (:each env) steps)))))
 
-(defn- namespace-arg
-  "The compiled :namespace expression of a read's opts, or nil without
-   opts; throws ::invalid for any other option."
-  [path opts place]
-  (when (some? opts)
-    (check-keys! path opts #{:namespace} "a read's options")
-    (expr (conj path :namespace) (:namespace opts) place)))
-
 (defn- present-members
   "The objects refs name that exist, each as {:ref <its ref> :object <it>}, in
    the order of refs, read through gumshoe.reads at once. An object the
@@ -492,20 +488,34 @@
                :when object]
            {:ref ref :object object}))))
 
+(defn- checked-text
+  "v, the value of a read's option k, when it is a non-blank string; throws
+   the unread exception for anything else."
+  [k v]
+  (if (and (string? v) (not (str/blank? v)))
+    v
+    (throw (result/unread-exception (format "its %s evaluated to %s, so it was not read" (name k) (pr-str v))))))
+
 (defn- text-arg
   "The optional option k of a read at path as (fn [env] -> non-blank
-   string), throwing the unread exception when it evaluates to anything
-   else, so a selector whose flag is missing never widens the read to every
-   object: a detective's check is then unread, and a change is refused as
-   one whose reads did not answer."
+   string), or nil when opts do not hold k. The function throws the unread
+   exception when the option evaluates to anything else, so a missing flag
+   never widens a selector to every object, nor moves a read to the kube
+   context's default namespace: a detective's check is then unread, and a
+   change is refused as one whose reads did not answer."
   [path opts k place]
   (when (contains? opts k)
     (let [f (expr (conj path k) (get opts k) place)]
-      (fn [env]
-        (let [v (f env)]
-          (if (and (string? v) (not (str/blank? v)))
-            v
-            (throw (result/unread-exception (format "its %s evaluated to %s, so it was not read" (name k) (pr-str v))))))))))
+      (fn [env] (checked-text k (f env))))))
+
+(defn- namespace-arg
+  "The :namespace of a read's opts as text-arg compiles it, or nil when opts
+   name none, which reads a cluster-scoped object; throws ::invalid for any
+   other option."
+  [path opts place]
+  (when (some? opts)
+    (check-keys! path opts #{:namespace} "a read's options")
+    (text-arg path opts :namespace place)))
 
 (defn- list-args
   "The kubectl arguments of a [:list ..] read's :selector and
@@ -529,7 +539,7 @@
               (check-keys! (conj path 2) opts #{:namespace :selector :field-selector} "a read's options"))
             (when-not (contains? opts :namespace)
               (invalid! (conj path 2) "[:list ..] reads one namespace - name it as {:namespace expr}"))
-            (let [ns (expr (conj path 2 :namespace) (:namespace opts) place)
+            (let [ns (text-arg (conj path 2) opts :namespace place)
                   extra (list-args (text-arg (conj path 2) opts :selector place)
                                    (text-arg (conj path 2) opts :field-selector place))]
               (fn [env]
@@ -559,7 +569,7 @@
                                         (invalid! (conj p :name) "an object of [:present ..] names itself as :name expr"))
                                       {:type (:type r)
                                        :name (expr (conj p :name) (:name r) place)
-                                       :namespace (when (contains? r :namespace) (expr (conj p :namespace) (:namespace r) place))}))
+                                       :namespace (text-arg p r :namespace place)}))
                                   refs))]
                  (fn [env]
                    (present-members (get-in env [:ctx :context])
@@ -1990,11 +2000,7 @@
                    (constantly :all)
                    (invalid! (conj path :namespace) ":all reads every namespace, which only a [:list ..] does"))
       :else (let [f (expr (conj path :namespace) v place)]
-              (fn [env]
-                (let [n (f env)]
-                  (if (and (string? n) (not (str/blank? n)))
-                    n
-                    (throw (ex-info (format "its namespace evaluated to %s, so it was not read" (pr-str n)) {})))))))))
+              (fn [env] (checked-text :namespace (f env)))))))
 
 (defn- detective-read-of
   "A detective's read at path as (fn [env] -> value): a gumshoe.reads
@@ -2534,7 +2540,9 @@
 
 (defn- until-check-of
   "A check of the :until of `owner` (\"a pause\" or \"a wait\") at path, as
-   (fn [ctx] -> post-check)."
+   (fn [ctx] -> post-check). A declared :namespace that does not evaluate to
+   a non-blank string makes a post-check that reads nothing, never holds and
+   aborts with the reason, since no later attempt could read it either."
   [path check scope owner]
   (check-keys! path check until-keys (str "a check of " owner "'s :until"))
   (check-state! path (select-keys check [:holds :says :timeout :interval]))
@@ -2557,11 +2565,15 @@
     (fn [{:keys [context] :as ctx}]
       (let [env {:ctx ctx}
             n (object-name env)
-            ns (when namespace (namespace env))
-            fetch #(if ns
-                     (kubectl/get-namespaced-resource context ns type n)
-                     (kubectl/get-cluster-resource context type n))]
+            [ns unread] (try [(when namespace (namespace env)) nil]
+                             (catch clojure.lang.ExceptionInfo e
+                               (if (result/unread-exception? e) [nil (ex-message e)] (throw e))))
+            fetch #(cond
+                     unread (throw (result/unread-exception unread))
+                     ns (kubectl/get-namespaced-resource context ns type n)
+                     :else (kubectl/get-cluster-resource context type n))]
         (cond-> {:description (says env) :timeout timeout :interval interval}
+          unread (assoc :abort (constantly unread))
           absent? (assoc :verifies-absence? true
                          :check (fn [] (or (some-> (fetch) :metadata :deletionTimestamp some?)
                                            (kubectl/confirmed-gone? context ns type n))))
@@ -2845,7 +2857,10 @@
                      :unattended :continue goes on without a terminal and
                      waits for the checks instead, so it needs :until. :says
                      is shown before anything is read and holds no
-                     placeholder. A pause means a person must act.
+                     placeholder. A pause means a person must act. A check
+                     whose :namespace does not evaluate to a non-blank
+                     string reads nothing and fails at once, here and in a
+                     [:wait ..].
      [:wait {:title \"what it waits for\"
              :until [{:read [:get \"type\" name {:namespace expr}]
                       :holds predicate | :absent :says \"template\"
