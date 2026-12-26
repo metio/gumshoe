@@ -10,6 +10,7 @@
             [gumshoe.catalog]
             [gumshoe.flags :as flags]
             [gumshoe.fuzzy-finder :as fuzzy]
+            [gumshoe.interact :as interact]
             [gumshoe.main :as main]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]))
@@ -305,3 +306,34 @@
           (is (= 1 exit) (pr-str args))
           (is (str/includes? err "was not read") (str (pr-str args) " " err))
           (is (not (str/includes? out "upstream")) "no book ran"))))))
+
+(defn- detects-with-answer
+  "Runs the detect door with args, picking the scan of tool and typing answer at
+   its question, and returns [exit launched]."
+  [tool answer args]
+  (let [launched (atom nil)
+        book (str "tools/" tool "/runbooks/scan.clj")
+        label (:label (first (filter #(= book (:book %)) main/investigations)))]
+    (with-redefs [gumshoe.catalog/books (fn [& _]
+                                          (for [t ["restic" "opennebula" "ceph"]
+                                                :let [id (str "tools/" t "/runbooks/scan.clj")]]
+                                            {:path (str "/pin/" id) :id id :name t :description t}))
+                  gumshoe.catalog/casebook-root (fn [] "/nonexistent-casebook")
+                  fuzzy/select-single (fn [& _] label)
+                  interact/ask-line (fn [_] answer)]
+      (shell/with-runner (commands/streaming (fn [& argv] (reset! launched (vec argv)) 0) shell/*runner*)
+        (binding [*err* (java.io.StringWriter.)]
+          (let [exit (main/detect args)]
+            [exit @launched]))))))
+
+(deftest detect-defers-a-blank-answer-to-the-book-test
+  (doseq [[tool flag answer] [["opennebula" "--frontend" "one.example.org"]
+                              ["restic" "--repository" "s3:x"]]
+          :let [book (str "/pin/tools/" tool "/runbooks/scan.clj")]]
+    (testing tool
+      (is (= [0 ["bb" book]] (detects-with-answer tool nil []))
+          "the book resolves env.edn itself")
+      (is (= [0 ["bb" book "--dry-run"]] (detects-with-answer tool nil ["--dry-run"])))
+      (is (= [0 ["bb" book flag answer]] (detects-with-answer tool answer [])))))
+  (testing "ceph has no configured host to fall back to"
+    (is (= [1 nil] (detects-with-answer "ceph" nil [])))))

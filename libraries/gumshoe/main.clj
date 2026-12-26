@@ -312,14 +312,14 @@
                    (do (stdout/error "no host given") 1))
   
                  needs-frontend?
-                 (if-let [frontend (ask "Which OpenNebula frontend should I SSH into? ")]
+                 (if-let [frontend (ask "Which OpenNebula frontend should I SSH into? (empty: the one in env.edn) ")]
                    (apply launch book "--frontend" frontend extra)
-                   (do (stdout/error "no frontend given") 1))
+                   (apply launch book extra))
   
                  needs-repositories?
-                 (if-let [repository (ask "Which restic repository should I check? ")]
+                 (if-let [repository (ask "Which restic repository should I check? (empty: the one in env.edn) ")]
                    (apply launch book "--repository" repository extra)
-                   (do (stdout/error "no repository given") 1))
+                   (apply launch book extra))
   
                  :else
                  (apply launch book extra))))))))))

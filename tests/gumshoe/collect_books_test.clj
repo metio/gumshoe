@@ -232,6 +232,7 @@
              :evidence {"repositories" []}
              :detective "restic-backups"
              :refusals {"warn not below critical" {:opts {:repository ["s3:backup"] :password-secret "restic/pw" :warn-days 7 :critical-days 7}}
+                        "no repository" {:opts {:password-secret "restic/pw" :warn-days 2 :critical-days 7}}
                         "no password" {:stubs {#'secrets/password (recording :password nil)}}}}
    "thanos" {:path "tools/thanos/runbooks/scan.clj"
              :opts {:selector "app.kubernetes.io/name=thanos-query" :port-name "http" :port 19090}
@@ -338,3 +339,28 @@
                                   [])]
     (is (= "loki" (:namespace (second (first (filter #(= :collect-workloads (first %)) calls)))))
         "the namespace is the one the Loki deployments run in, offered once")))
+
+(deftest restic-resolves-its-repositories-from-env-edn
+  (let [{:keys [path opts stubs evidence]} (get scenarios "restic")
+        run (fn [flag configured]
+              (run-book path (cond-> (assoc (dissoc opts :repository) :output "text")
+                               flag (assoc :repository flag))
+                        (merge (stubs evidence)
+                               {#'config/env-value (fn [_ path & _]
+                                                     (when (= [:restic :repository] path) configured))})
+                        []))
+        collected (fn [{:keys [calls]}]
+                    (some (fn [[label request]] (when (= :collect label) (:repositories request))) calls))]
+    (doseq [[flag configured expected]
+            [[nil "s3:env" ["s3:env"]]
+             [nil ["s3:a" "s3:b"] ["s3:a" "s3:b"]]
+             [["s3:flag"] "s3:env" ["s3:flag"]]]]
+      (testing (pr-str {:flag flag :env.edn configured})
+        (is (= expected (collected (run flag configured))))))
+    (doseq [configured [[] [""] "  "]]
+      (testing (str "env.edn holding " (pr-str configured) " names no repository")
+        (let [{:keys [result stderr calls]} (run nil configured)]
+          (is (false? result))
+          (is (empty? calls) "neither the password nor a repository is read")
+          (is (str/includes? stderr "--repository"))
+          (is (str/includes? stderr "[:restic :repository]")))))))
