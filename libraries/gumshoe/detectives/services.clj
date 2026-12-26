@@ -103,10 +103,7 @@
           :component component
           :summary "Service selector matches no pods"
           :hint (format "selector %s - compare it with the pod labels of the workload it should reach"
-                        ;; label keys are parsed into keywords, and a prefixed
-                        ;; key such as app.kubernetes.io/name keeps its prefix
-                        ;; only in the keyword's full text
-                        (str/join "," (for [[k v] selector] (str (subs (str k) 1) "=" v))))}])
+                        (kubectl/label-selector selector))}])
 
       (empty? live)
       [{:severity :warning

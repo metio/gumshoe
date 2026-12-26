@@ -11,7 +11,8 @@
    the live fetching and the interactive loop; everything in here is pure over
    an already-fetched object, so the graph logic is fully testable."
   (:require [clojure.string :as str]
-            [gumshoe.conditions :as conditions]))
+            [gumshoe.conditions :as conditions]
+            [gumshoe.kubectl :as kubectl]))
 
 (defn subject
   "An investigation subject: a Kubernetes object by kind, namespace (nil for a
@@ -174,13 +175,6 @@
       ["available" (:numberAvailable status)]
       ["unavailable" (:numberUnavailable status)]])))
 
-(defn- key-name
-  "A map key as written in the object. kubectl output is read with keyword
-   keys, so a prefixed key such as app.kubernetes.io/name is a namespaced
-   keyword whose `name` alone drops the prefix."
-  [k]
-  (if (keyword? k) (subs (str k) 1) (str k)))
-
 (defn- service-facts
   [service]
   (let [spec (:spec service)]
@@ -188,7 +182,7 @@
      [["type" (:type spec)]
       ["clusterIP" (:clusterIP spec)]
       ["ports" (some->> spec :ports (map #(str (:port %) "/" (:protocol %))) (str/join ", "))]
-      ["selector" (some->> spec :selector (map (fn [[k v]] (str (key-name k) "=" v))) (str/join ","))]])))
+      ["selector" (some-> spec :selector kubectl/label-selector)]])))
 
 (defn- pv-facts
   [pv]
@@ -206,7 +200,7 @@
       ;; the CSI volume's backing attributes (a ceph-csi pool/image, a Longhorn
       ;; handle, ...), so the operator can look the volume up on the storage side -
       ;; the storage root cause often lives there, not in Kubernetes.
-      (for [[k v] attributes] [(str "csi " (key-name k)) v])))))
+      (for [[k v] attributes] [(str "csi " (kubectl/label-key k)) v])))))
 
 (defn- ingress-facts
   [ingress]

@@ -330,17 +330,12 @@
   [pods]
   (sort-by #(if (= :ok (subject/situation "Pod" %)) 1 0) pods))
 
-(defn- label-selector
-  "labels written as a kubectl label selector, k=v pairs joined by commas."
-  [labels]
-  (str/join "," (map (fn [[k v]] (str (name k) "=" v)) labels)))
-
 (defn- selected-pods
   "The pods of namespace whose labels match, read in that namespace only: a
    workload's and a Service's selector never reach another namespace."
   [context namespace labels]
   (when (seq labels)
-    (->> (kubectl/items-of (kubectl/get-namespaced-selected context namespace "pods" (label-selector labels)))
+    (->> (kubectl/items-of (kubectl/get-namespaced-selected context namespace "pods" (kubectl/label-selector labels)))
          (filter #(= namespace (kubectl/namespace-of %)))
          (unhealthy-first))))
 

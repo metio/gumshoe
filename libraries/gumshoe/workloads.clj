@@ -219,7 +219,7 @@
   (let [labels (-> workload :spec :selector :matchLabels)]
     (apply kubectl/get-namespaced-result context (kubectl/namespace-of workload) "pods"
            (when (seq labels)
-             [(str "--selector=" (str/join "," (map (fn [[k v]] (str (name k) "=" v)) labels)))]))))
+             [(str "--selector=" (kubectl/label-selector labels))]))))
 
 (defn scale-args
   "kubectl's arguments to scale the workload ref names to replicas, naming

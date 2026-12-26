@@ -2,7 +2,8 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.kubectl-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [gumshoe.shell :as shell]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.select :as select]
@@ -341,3 +342,16 @@
   (testing "no current context, or an unreadable config, is no cluster"
     (is (nil? (kubectl/cluster-of nil)))
     (is (nil? (kubectl/cluster-of {:current-context "gone" :contexts [{:name "ops" :context {:cluster "c"}}]})))))
+
+(deftest label-keys-keep-their-prefix
+  (is (= "app" (kubectl/label-key :app)))
+  (is (= "app.kubernetes.io/name" (kubectl/label-key :app.kubernetes.io/name)))
+  (is (= "app" (kubectl/label-key "app")) "a string key is whole already"))
+
+(deftest label-selectors-keep-key-prefixes
+  (is (= #{"app.kubernetes.io/name=web" "app.kubernetes.io/instance=shop"}
+         (set (str/split (kubectl/label-selector
+                          (kubectl/parse-json "{\"app.kubernetes.io/name\":\"web\",\"app.kubernetes.io/instance\":\"shop\"}"))
+                         #","))))
+  (is (= "app=web" (kubectl/label-selector (kubectl/parse-json "{\"app\":\"web\"}"))))
+  (is (= "" (kubectl/label-selector {}))))
