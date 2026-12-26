@@ -18,6 +18,7 @@
             [gumshoe.dsl :as dsl]
             [gumshoe.dsl.registry :as registry]
             [gumshoe.json :as gumshoe-json]
+            [gumshoe.mutation :as mutation]
             [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]
@@ -249,6 +250,41 @@
                         (not-any? (fn [arg] (str/starts-with? arg "--namespace=")) %))
                   @commands)
             "a read without a namespace reads a cluster-scoped object")))))
+
+(def ^:private missing-namespaces
+  "[the flags a run was given, how the namespace read from :ns prints]."
+  [[{} "nil"] [{:ns ""} "\"\""] [{:ns "  "} "\"  \""]])
+
+(deftest a-read-whose-declared-namespace-evaluates-to-nothing-is-unread
+  (doseq [[what read] [[":list" [:list "pods" {:namespace [:opt :ns]}]]
+                       [":get" [:get "configmaps" "x" {:namespace [:opt :ns]}]]]
+          [opts printed] missing-namespaces]
+    (testing (str what " in " printed)
+      (let [commands (atom [])
+            c (dsl/compile (assoc base :options {:ns {:desc "where to read"}} :reads {:found read}))
+            thrown (shell/with-runner (commands/answering (fn [& argv]
+                                                            (swap! commands conj (vec argv))
+                                                            {:exit 0 :err "" :out (json/write-string {:items []})}))
+                     (try ((get-in c [:reads :found]) (assoc ctx :opts opts)) nil
+                          (catch Exception e e)))]
+        (is (result/unread-exception? thrown))
+        (is (= (format "its namespace evaluated to %s, so it was not read" printed) (some-> thrown ex-message)))
+        (is (= [] @commands) "no kubectl call"))))
+  (testing "a change stops on it as on a read that did not answer"
+    (let [c (dsl/compile (assoc base :options {:ns {:desc "where to read"}}
+                                :reads {:found [:list "pods" {:namespace [:opt :ns]}]}))]
+      (is (= {:unread "its namespace evaluated to nil, so it was not read"}
+             (shell/with-runner (commands/answering (fn [& _] {:exit 0 :err "" :out "{\"items\":[]}"}))
+               (mutation/derived (get-in c [:reads :found]) ctx))))))
+  (testing "control: options that name no namespace read a cluster-scoped object"
+    (let [commands (atom [])
+          c (dsl/compile (assoc base :reads {:found [:get "nodes" "n1" {}]}))]
+      (shell/with-runner (commands/answering (fn [& argv]
+                                               (swap! commands conj (vec argv))
+                                               {:exit 0 :err "" :out (json/write-string cronjob)}))
+        (is (= cronjob ((get-in c [:reads :found]) ctx))))
+      (is (= 1 (count @commands)))
+      (is (not-any? #(str/starts-with? % "--namespace") (first @commands))))))
 
 
 (deftest a-string-path-step-reads-the-keyword-key-of-a-parsed-object

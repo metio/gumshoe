@@ -21,6 +21,7 @@
             [gumshoe.mutation :as mutation]
             [gumshoe.outcome :as outcome]
             [gumshoe.reads]
+            [gumshoe.reads.result :as result]
             [gumshoe.shell :as shell]
             [gumshoe.testing.commands :as commands]
             [gumshoe.testing.plan :as plan]
@@ -331,6 +332,46 @@
         (testing (pr-str path words)
           (is (= path (:path r)) (:message r))
           (is (str/includes? (str (:message r)) words) (:message r)))))))
+
+;; --- the namespaces of a :present read ----------------------------------------------
+
+(defn- present-read
+  "What the [:present refs read-opts] of a change does with the flags opts:
+   {:found <its value> :thrown <its exception> :commands [argv ..]}."
+  [refs read-opts opts]
+  (let [commands (atom [])
+        state (atom {:objects (shop)})
+        c (dsl/compile (assoc stamp :options {:ns {:desc "where to read"}}
+                              :reads {:adoptees [:present refs read-opts]}))]
+    (shell/with-runner (commands/answering (fn [& argv]
+                                             (swap! commands conj (vec argv))
+                                             (respond! state (atom []) (vec argv))))
+      (assoc (try {:found ((get-in c [:reads :adoptees]) {:context "ctx" :cluster "cluster" :target "shop" :opts opts})}
+                  (catch Exception e {:thrown e}))
+             :commands @commands))))
+
+(deftest a-present-read-whose-declared-namespace-evaluates-to-nothing-is-unread
+  (doseq [[what refs read-opts]
+          [["the shared namespace" [{:type routes :name "moodle"}] {:namespace [:opt :ns]}]
+           ["the shared namespace, though every object names its own"
+            [{:type routes :name "moodle" :namespace "shop"}] {:namespace [:opt :ns]}]
+           ["an object's own namespace, never falling back to the shared one"
+            [{:type routes :name "moodle-redirects"} {:type routes :name "moodle" :namespace [:opt :ns]}]
+            {:namespace [:target]}]
+           ["an object's own namespace without a shared one"
+            [{:type routes :name "moodle" :namespace [:opt :ns]}] {}]]
+          [opts printed] [[{} "nil"] [{:ns ""} "\"\""] [{:ns "  "} "\"  \""]]]
+    (testing (str what " is " printed)
+      (let [{:keys [thrown commands]} (present-read refs read-opts opts)]
+        (is (result/unread-exception? thrown) (pr-str thrown))
+        (is (= (format "its namespace evaluated to %s, so it was not read" printed) (some-> thrown ex-message)))
+        (is (= [] commands) "no kubectl call"))))
+  (testing "control: an object reads its own namespace, else the shared one"
+    (let [{:keys [found]} (present-read [{:type routes :name "moodle"}
+                                         {:type routes :name "moodle-redirects" :namespace [:opt :ns]}]
+                                        {:namespace [:target]} {:ns "shop"})]
+      (is (= [["shop" "moodle"] ["shop" "moodle-redirects"]]
+             (mapv (comp (juxt :namespace :name) :ref) found))))))
 
 ;; --- a stamp, end to end -------------------------------------------------------------
 
