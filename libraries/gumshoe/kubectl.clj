@@ -851,6 +851,21 @@
         {:unread (ex-message e)}
         (throw e)))))
 
+(defn label-key
+  "A label or annotation key as written in the object. kubectl output is read
+   with keyword keys, and a prefixed key such as app.kubernetes.io/name is a
+   namespaced keyword whose `name` alone drops the prefix, so a keyword's full
+   text is used; a string key is kept as it is."
+  [k]
+  (if (keyword? k) (subs (str k) 1) (str k)))
+
+(defn label-selector
+  "labels, a matchLabels map or a Service's spec.selector, as a kubectl
+   equality selector: key=value pairs joined by commas, each key with its
+   prefix. Label syntax admits no character that needs escaping here."
+  [labels]
+  (str/join "," (for [[k v] labels] (str (label-key k) "=" v))))
+
 (defn label-selector-matches?
   "Whether a metav1.LabelSelector selects labels. An empty selector selects
    everything and a nil one nothing, as the API defines them."

@@ -2,7 +2,11 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.workloads-ops-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [briko.json :as json]
+            [clojure.test :refer [deftest is testing]]
+            [gumshoe.kubectl :as kubectl]
+            [gumshoe.shell :as shell]
+            [gumshoe.testing.commands :as commands]
             [gumshoe.workloads :as workloads]))
 
 (defn- deployment
@@ -424,3 +428,38 @@
                (str (workloads/scale-refusal-given "Deployment" (deployment) {:ok? false :items []} 5))))
   (is (nil? (workloads/scale-refusal-given "Deployment" (deployment) {:ok? true :items []} 5))
       "an answered read without autoscalers lets the scale through"))
+
+(def ^:private prefixed-workload
+  (kubectl/parse-json
+   (json/write-string
+    {"kind" "Deployment"
+     "metadata" {"namespace" "shop" "name" "web" "generation" 2}
+     "spec" {"replicas" 0 "selector" {"matchLabels" {"app.kubernetes.io/name" "web"}}}
+     "status" {"observedGeneration" 2}})))
+
+(defn- label-selecting-cluster
+  "kubectl holding one terminating pod labelled app.kubernetes.io/name=web: a
+   read answers with it only under that selector. Records every argv."
+  [commands]
+  (fn [& argv]
+    (swap! commands conj (vec argv))
+    {:exit 0 :err ""
+     :out (json/write-string
+           {"items" (if (some #{"--selector=app.kubernetes.io/name=web"} argv)
+                      [{"metadata" {"namespace" "shop" "name" "web-1"
+                                    "deletionTimestamp" "2026-01-01T00:00:00Z"
+                                    "labels" {"app.kubernetes.io/name" "web"}}}]
+                      [])})}))
+
+(deftest a-workloads-pods-are-read-by-its-whole-label-keys
+  (let [commands (atom [])]
+    (shell/with-runner (commands/answering (label-selecting-cluster commands))
+      (workloads/workload-pods "ctx" prefixed-workload))
+    (is (= 1 (count @commands)))
+    (is (some #{"--namespace=shop"} (first @commands)))
+    (is (some #{"--selector=app.kubernetes.io/name=web"} (first @commands)))))
+
+(deftest scaled-to-zero-waits-for-terminating-pods-under-a-prefixed-selector
+  (shell/with-runner (commands/answering (label-selecting-cluster (atom [])))
+    (is (workloads/scaled? prefixed-workload 0) "the status alone already reads as scaled")
+    (is (not (workloads/scaled? prefixed-workload 0 (workloads/workload-pods "ctx" prefixed-workload))))))

@@ -32,6 +32,7 @@
    report names each one and never calls the namespace clean."
   (:require [clojure.string :as str]
             [gumshoe.helm-ownership :as helm-ownership]
+            [gumshoe.kubectl :as kubectl]
             [gumshoe.subject :as subject]))
 
 (def inventory-key
@@ -40,13 +41,6 @@
 
 ;; ---------------------------------------------------------------------------
 ;; object accessors
-
-(defn key-name
-  "The string form of a label or annotation key. JSON keys arrive as
-   keywords, and a key with a slash is a namespaced keyword whose `name`
-   drops the prefix, so the printed form is used."
-  [k]
-  (if (keyword? k) (subs (str k) 1) (str k)))
 
 (defn- label [object k] (get-in object [:metadata :labels (keyword k)]))
 (defn- annotation [object k] (get-in object [:metadata :annotations (keyword k)]))
@@ -230,7 +224,7 @@
    ResourceSet with resourceset.fluxcd.controlplane.io/name and /namespace.
    Any key under either prefix, as label or annotation, counts."
   [object _facts]
-  (let [keys-of (fn [m] (map key-name (keys m)))
+  (let [keys-of (fn [m] (map kubectl/label-key (keys m)))
         all-keys (concat (keys-of (get-in object [:metadata :labels]))
                          (keys-of (get-in object [:metadata :annotations])))]
     (some (fn [[prefix what]]

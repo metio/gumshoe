@@ -286,6 +286,38 @@
       (is (= ["the HTTPRoutes that expose this Service"] (mapv :what (:unread result)))
           "HTTPRoutes may reach across namespaces, so they are still read everywhere"))))
 
+(defn- selector-reads
+  "Each pods read's --selector= value that the drill-down of subject issues,
+   as the set of its key=value parts, with what stayed unread. The object is
+   parsed from JSON, so its label keys are what kubectl output yields."
+  [subject object]
+  (let [commands (atom [])
+        result (shell/with-runner (commands/answering (namespace-scoped-cluster commands))
+                 (investigation/fetched-edges "ctx" subject (kubectl/parse-json (json/write-string object))))]
+    {:selectors (for [argv @commands
+                      :when (= "pods" (get-type argv))
+                      arg argv
+                      :when (str/starts-with? arg "--selector=")]
+                  (set (str/split (subs arg (count "--selector=")) #",")))
+     :unread (:unread result)}))
+
+(deftest a-workloads-prefixed-label-keys-reach-the-selector-whole
+  (is (= {:selectors [#{"app.kubernetes.io/name=web" "app.kubernetes.io/instance=shop"}] :unread []}
+         (selector-reads (subject/subject "StatefulSet" "shop" "web")
+                         {"metadata" {"namespace" "shop" "name" "web"}
+                          "spec" {"selector" {"matchLabels" {"app.kubernetes.io/name" "web"
+                                                             "app.kubernetes.io/instance" "shop"}}}})))
+  (is (= {:selectors [#{"batch.kubernetes.io/controller-uid=0b9e4c1a"}] :unread []}
+         (selector-reads (subject/subject "Job" "shop" "backup")
+                         {"metadata" {"namespace" "shop" "name" "backup"}
+                          "spec" {"selector" {"matchLabels" {"batch.kubernetes.io/controller-uid" "0b9e4c1a"}}}}))))
+
+(deftest a-services-prefixed-label-keys-reach-the-selector-whole
+  (is (= [#{"app.kubernetes.io/name=web"}]
+         (:selectors (selector-reads (subject/subject "Service" "shop" "web")
+                                     {"metadata" {"namespace" "shop" "name" "web"}
+                                      "spec" {"selector" {"app.kubernetes.io/name" "web"}}})))))
+
 (deftest a-refused-ingress-list-keeps-the-route-edges
   (let [route {:metadata {:namespace "edge" :name "web"}
                :spec {:rules [{:backendRefs [{:name "web" :namespace "shop"}]}]}}]
