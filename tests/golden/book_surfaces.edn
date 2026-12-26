@@ -4597,9 +4597,9 @@
     :alias :k,
     :coerce :string},
    :repository
-   {:desc "A restic repository to check, repeatable",
+   {:desc
+    "A restic repository to check, repeatable - overrides env.edn",
     :alias :r,
-    :require true,
     :coerce [:string]},
    :warn-days
    {:desc "Warn when the newest backup is older than this many days",
@@ -4612,7 +4612,8 @@
    "  bb <runbook> [options]"
    ""
    "Options:"
-   "  -r, --repository       A restic repository to check, repeatable (required)"
+   "  -r, --repository       A restic repository to check, repeatable - overrides"
+   "                         env.edn"
    "  -k, --password-secret  gopass path to the repository password -"
    "                         RESTIC_PASSWORD env when omitted"
    "      --warn-days        Warn when the newest backup is older than this many"

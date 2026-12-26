@@ -1802,6 +1802,12 @@
    :stderr
    "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ no repository password: pass --password-secret or set RESTIC_PASSWORD\n",
    :calls [[:password "restic/pw"]]},
+  "no repository"
+  {:result false,
+   :stdout "",
+   :stderr
+   "── 🔎 When this helps ──────────────────────────────────────────────────────────\n  Reach for this when you need to trust the backups - that each restic repository is readable, actually populated, and has a recent enough snapshot.\n❌ no restic repository - pass --repository or set [:restic :repository] in env.edn\n",
+   :calls []},
   "warn not below critical"
   {:result false,
    :stdout "",

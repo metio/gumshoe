@@ -4,18 +4,20 @@
 (ns runbooks.detectives.restic
   "Investigates restic backups: every repository must be readable, hold
    snapshots, and have a recent backup for each of its targets. The
-   repository password comes from gopass or the RESTIC_PASSWORD environment."
-  (:require [gumshoe.detective :as detective]
+   repositories come from --repository, then env.edn [:restic :repository];
+   the password comes from gopass or the RESTIC_PASSWORD environment."
+  (:require [clojure.string :as str]
+            [gumshoe.detective :as detective]
             [gumshoe.detectives.restic :as restic-detectives]
+            [gumshoe.inputs :as inputs]
             [gumshoe.secrets :as secrets]
             [gumshoe.restic :as restic]
             [gumshoe.shell :as shell]
             [gumshoe.stdout :as stdout]))
 
 (def options
-  (merge {:repository {:desc "A restic repository to check, repeatable"
+  (merge {:repository {:desc "A restic repository to check, repeatable - overrides env.edn"
                        :alias :r
-                       :require true
                        :coerce [:string]}
           :password-secret {:desc "gopass path to the repository password - RESTIC_PASSWORD env when omitted"
                             :alias :k
@@ -37,20 +39,36 @@
     (secrets/password secret)
     (System/getenv "RESTIC_PASSWORD")))
 
-(defn- collect
-  "Every repository's evidence, or nil when the thresholds or the password
-   rule the read out."
+(defn- repositories
+  "The non-blank repositories to check, or nil when none is configured.
+   env.edn may hold one repository, as the setup wizard writes it, or a list."
   [opts]
-  (let [password (resolve-password (:password-secret opts))]
+  (let [configured (inputs/value :restic-repository opts)]
+    (->> (if (sequential? configured) configured [configured])
+         (map str)
+         (remove str/blank?)
+         (vec)
+         (not-empty))))
+
+(defn- collect
+  "Every repository's evidence, or nil when the thresholds, the repositories or
+   the password rule the read out."
+  [opts]
+  (let [checked (repositories opts)
+        ;; Without a repository there is nothing to unlock, so gopass is not asked.
+        password (when checked (resolve-password (:password-secret opts)))]
     (cond
       (>= (:warn-days opts) (:critical-days opts))
       (do (stdout/error "--warn-days must be smaller than --critical-days") nil)
+
+      (nil? checked)
+      (do (stdout/error "no restic repository - pass --repository or set [:restic :repository] in env.edn") nil)
 
       (empty? password)
       (do (stdout/error "no repository password: pass --password-secret or set RESTIC_PASSWORD") nil)
 
       :else
-      (restic/collect-evidence! {:repositories (:repository opts)
+      (restic/collect-evidence! {:repositories checked
                                  :password password
                                  :warn-days (:warn-days opts)
                                  :critical-days (:critical-days opts)}))))
