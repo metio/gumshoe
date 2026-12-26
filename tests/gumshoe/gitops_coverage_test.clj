@@ -101,6 +101,11 @@
     (is (= {:severity :warning :component "data/by-hand" :summary "StatefulSet is managed by no GitOps controller"}
            (select-keys by-hand [:severity :component :summary])))))
 
+(deftest every-unanswered-workload-read-is-quiet
+  (is (= [] (gitops/detect-unmanaged-workloads
+             {"deployments" nil "statefulsets" nil "daemonsets" nil "cronjobs" nil}))
+      "the check is unread, which the scan reports"))
+
 (deftest joins-the-posture-scope-only
   (testing "posture findings are opt-in"
     (is (some #(= "gitops-coverage" (:name %)) (registry/for-scope :posture)))

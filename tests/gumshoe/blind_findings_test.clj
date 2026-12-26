@@ -27,6 +27,7 @@
             [gumshoe.detective-joins-unjudged-test]
             [gumshoe.detectives.autoscaler :as autoscaler]
             [gumshoe.detectives.registry :as registry]
+            [gumshoe.detectives.snapshots :as snapshots]
             [gumshoe.joins-support :refer [items meta-of]]
             [gumshoe.unanswered-reads-test]))
 
@@ -148,6 +149,12 @@ Cluster-wide:
 
    "thanos-stores" {"stores" [] "url" "http://thanos.example.org"}
    "thanos-rules" {"rules" [] "url" "http://thanos.example.org"}
+
+   "volume-snapshots"
+   {snapshots/snapshot-type
+    (items {:metadata (assoc (meta-of "db" "nightly") :creationTimestamp "2026-11-20T11:00:00Z")
+            :spec {:source {:persistentVolumeClaimName "data-0"} :volumeSnapshotClassName "csi"}})
+    snapshots/class-type (items {:metadata (meta-of "csi")})}
 
    "webhook-backends"
    {"validatingwebhookconfigurations"

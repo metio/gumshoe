@@ -62,7 +62,9 @@
 
 (defn- webhook-facts
   "What the cluster says about the named webhook: its configuration, failure
-   policy, timeout and how many ready pods back its Service."
+   policy, timeout and how many ready pods back its Service. A Services or
+   pods read that did not answer is named as such rather than read as no
+   Service or no ready pods."
   [evidence name]
   (first
    (for [[kind key] [["ValidatingWebhookConfiguration" "validatingwebhookconfigurations"]
@@ -85,7 +87,11 @@
                     (or (:failurePolicy webhook) "Fail") (or (:timeoutSeconds webhook) 10))
             (cond
               (nil? service-name) (str ", URL " (-> webhook :clientConfig :url))
+              (evidence/missing? (get evidence "services"))
+              (format ", the Services read did not answer, so whether its Service %s/%s exists is unknown" service-namespace service-name)
               (nil? service) (format ", its Service %s/%s does not exist" service-namespace service-name)
+              (evidence/missing? (get evidence "pods"))
+              (format ", its Service %s/%s exists, and the pods read did not answer, so how many ready pods back it is unknown" service-namespace service-name)
               :else (format ", its Service %s/%s has %d ready pods" service-namespace service-name ready)))))))
 
 (def ^:private recent-window (java.time.Duration/ofHours 1))
