@@ -7,7 +7,8 @@
    pod IP) cannot be created, a volume cannot be attached or mounted. A pod with
    no such event that is still creating its containers long after it was bound
    is reported too, because the cause then sits in the node's kubelet or
-   runtime."
+   runtime. An event counts for a pod only when it is about that pod and not
+   about an earlier pod of the same name."
   (:require [clojure.string :as str]
             [gumshoe.conditions :as conditions]
             [gumshoe.detectives.pods :as pods]
@@ -18,6 +19,7 @@
 (def ^:private recent-window (java.time.Duration/ofHours 1))
 (def ^:private stall-minutes 10)
 (def ^:private critical-minutes 30)
+(def ^:private clock-slack (java.time.Duration/ofMinutes 1))
 
 (defn- instant [s] (some-> s java.time.Instant/parse))
 
@@ -126,6 +128,22 @@
          (sort-by #(or (:lastTimestamp %) (:eventTime %)))
          (group-by (juxt (comp :namespace :involvedObject) (comp :name :involvedObject))))))
 
+(defn- event-of?
+  "Whether event was reported about pod rather than about an earlier pod of
+   the same name. Their uids decide when both carry one. Otherwise an event
+   from before the pod was created belongs to a predecessor; the minute of
+   slack absorbs second-precision timestamps and skew between the clocks of
+   the node and the API server."
+  [pod event]
+  (let [uid (-> pod :metadata :uid)
+        event-uid (-> event :involvedObject :uid)]
+    (if (and uid event-uid)
+      (= uid event-uid)
+      (let [created (instant (-> pod :metadata :creationTimestamp))
+            at (instant (or (:lastTimestamp event) (:eventTime event)))]
+        (or (nil? created) (nil? at)
+            (not (.isBefore ^java.time.Instant at (.minus ^java.time.Instant created clock-slack))))))))
+
 (def stalled-startup-joins
   "The pods and their events: an event names why a pod does not start, and
    a pod without one is blamed on its node, which an unanswered event read
@@ -143,6 +161,7 @@
           :when (startup-pod? pod)
           :let [component (kubectl/namespace-name-of pod)
                 causes (->> (get events [(kubectl/namespace-of pod) (kubectl/name-of pod)])
+                            (filter #(event-of? pod %))
                             (keep (fn [event] (when-let [cause (classify event)] [cause event])))
                             ;; the newest event of each cause carries its current message
                             (reduce (fn [acc [cause event]] (assoc acc (first cause) [cause event])) {})
