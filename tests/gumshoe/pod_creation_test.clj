@@ -5,6 +5,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.pod-creation :as pod-creation]
+            [gumshoe.reads.result :as result]
             [gumshoe.subject :as subject]))
 
 (def ^:private now (java.time.Instant/parse "2026-11-18T12:00:00Z"))
@@ -56,6 +57,38 @@
     (is (str/starts-with? (:hint finding)
                           "webhook v.kyverno.svc of ValidatingWebhookConfiguration kyverno-resource, failurePolicy Fail, timeout 10s, its Service kyverno/kyverno-svc has 0 ready pods"))
     (is (= (subject/subject "ReplicaSet" "shop" "web-7d9") (:subject finding)))))
+
+(defn- down-webhook-hint
+  "The hint of a refusal by a webhook whose Service has no ready pod, with
+   overrides replacing reads."
+  [overrides]
+  (-> (merge {:now now
+              "events" {:items [(event "ReplicaSet" "web-7d9" "Error creating: failed calling webhook \"v.kyverno.svc\": connect: connection refused")]}
+              "replicasets" {:items []}
+              "validatingwebhookconfigurations"
+              {:items [{:metadata {:name "kyverno-resource"}
+                        :webhooks [{:name "v.kyverno.svc" :failurePolicy "Fail" :timeoutSeconds 10
+                                    :clientConfig {:service {:namespace "kyverno" :name "kyverno-svc"}}}]}]}
+              "mutatingwebhookconfigurations" {:items []}
+              "services" {:items [{:metadata {:namespace "kyverno" :name "kyverno-svc"}
+                                   :spec {:selector {:app "kyverno"}}}]}
+              "pods" {:items []}}
+             overrides)
+      pod-creation/detect-pod-creation-failures
+      first
+      :hint))
+
+(deftest an-unanswered-services-read-is-not-a-missing-service
+  (doseq [unanswered [nil (result/unread "services" "forbidden")]
+          :let [hint (down-webhook-hint {"services" unanswered})]]
+    (is (str/starts-with? hint "webhook v.kyverno.svc of ValidatingWebhookConfiguration kyverno-resource, failurePolicy Fail, timeout 10s, the Services read did not answer, so whether its Service kyverno/kyverno-svc exists is unknown"))
+    (is (not (str/includes? hint "does not exist")))))
+
+(deftest an-unanswered-pods-read-is-not-zero-ready-pods
+  (doseq [unanswered [nil (result/unread "pods" "forbidden")]
+          :let [hint (down-webhook-hint {"pods" unanswered})]]
+    (is (str/starts-with? hint "webhook v.kyverno.svc of ValidatingWebhookConfiguration kyverno-resource, failurePolicy Fail, timeout 10s, its Service kyverno/kyverno-svc exists, and the pods read did not answer"))
+    (is (not (str/includes? hint "0 ready pods")))))
 
 (deftest a-webhook-whose-service-is-gone-says-so
   (let [[finding] (run :events [(event "StatefulSet" "db" "Error creating: failed calling webhook \"m.example\": no endpoints available")]

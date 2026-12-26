@@ -3,8 +3,10 @@
 
 (ns gumshoe.volume-snapshots-test
   (:require [clojure.test :refer [deftest is testing]]
+            [gumshoe.detective :as detective]
             [gumshoe.detectives.registry :as registry]
-            [gumshoe.detectives.snapshots :as snapshots]))
+            [gumshoe.detectives.snapshots :as snapshots]
+            [gumshoe.reads.result :as result]))
 
 (def ^:private now (java.time.Instant/parse "2026-11-20T12:00:00Z"))
 
@@ -65,6 +67,13 @@
   (is (re-find #"has not picked it up"
                (:hint (first (snapshots/detect-snapshot-problems
                               {snapshots/snapshot-type {:items [(snapshot "o" :bound nil :class "gone")]} :now now}))))))
+
+(deftest an-unanswered-snapshot-read-leaves-the-check-unread
+  (let [[check] snapshots/detectives
+        unread? #(detective/unread? check {snapshots/snapshot-type %1 snapshots/class-type %2 :now now})]
+    (is (true? (unread? nil {:items []})))
+    (is (true? (unread? (result/unread snapshots/snapshot-type "forbidden") {:items []})))
+    (is (false? (unread? {:items []} nil)) "the classes only sharpen a hint")))
 
 (deftest joins-the-workloads-scope
   (is (some #(= "volume-snapshots" (:name %)) (registry/for-scope :workloads))))
