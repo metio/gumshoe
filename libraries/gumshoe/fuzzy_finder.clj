@@ -86,6 +86,29 @@
                 nil))
         (throw e)))))
 
+(defn backend-options
+  "Pure: the options map a UI backend declaring :select-options? receives
+   from gumshoe's options: :auto-select? a boolean, true unless set false,
+   and a blank :query or :preview read as nil."
+  [{:keys [query auto-select? preview] :or {auto-select? true}}]
+  {:query (some-> query str not-empty)
+   :auto-select? (boolean auto-select?)
+   :preview (some-> preview str not-empty)})
+
+(defn select-route
+  "Pure: who answers a single pick. :built-in when no backend overrides
+   :select-one; :backend-options when the backend declares :select-options?
+   and so takes the options map; :backend-query when it does not and the pick
+   may auto-select, so it keeps its (prompt values query) call; :built-in
+   again when it does not declare and the pick must not auto-select, since
+   such a backend may return a lone value nobody chose."
+  [{:keys [backend? select-options? auto-select?]}]
+  (cond
+    (not backend?) :built-in
+    (true? select-options?) :backend-options
+    (not (false? auto-select?)) :backend-query
+    :else :built-in))
+
 (defn select-single
   "Picks one value. The third argument may be a query string (prefills the
    filter) or an options map for more control:
@@ -94,17 +117,26 @@
                     false when a mistyped name must never resolve silently
       :preview      an fzf preview command ({} = the highlighted candidate),
                     e.g. \"kubectl describe node {}\" - a side-pane glance}
-   The UI backend, when one is active, drives its own selection and ignores the
-   finder-only knobs (auto-select?/preview). Returns nil when nothing was
-   picked."
+   A UI backend declaring :select-options? receives the options map (see
+   backend-options); one that does not receives only the query, and is
+   bypassed for the built-in finder, with a warning, when :auto-select? is
+   false. Returns nil when nothing was picked."
   ([prompt values] (select-single prompt values {}))
   ([prompt values query-or-opts]
    (let [{:keys [query] :as opts} (if (map? query-or-opts)
                                     query-or-opts
-                                    {:query query-or-opts})]
-     (if-let [pick (ui/backend :select-one)]
-       (pick prompt values query)
-       (pick-with finder/pick-one (finder-for opts false) prompt values (pick-options prompt opts)))))
+                                    {:query query-or-opts})
+         pick (ui/backend :select-one)
+         built-in #(pick-with finder/pick-one (finder-for opts false) prompt values (pick-options prompt opts))]
+     (case (select-route {:backend? (some? pick)
+                          :select-options? (ui/backend :select-options?)
+                          :auto-select? (:auto-select? opts true)})
+       :backend-options (pick prompt values (backend-options opts))
+       :backend-query (pick prompt values query)
+       :built-in (do (when pick
+                       (stdout/warn (format "the UI backend does not declare :select-options?, so the built-in picker asks for %s" prompt)))
+                     (built-in)))))
+
   ([prompt values query auto-select?]
    (select-single prompt values {:query query :auto-select? auto-select?})))
 

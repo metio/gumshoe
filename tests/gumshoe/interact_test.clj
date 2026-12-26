@@ -529,3 +529,34 @@
 (deftest a-non-destructive-change-never-prints-a-fallback-line
   (let [{:keys [err]} (ask-with {:request (dissoc fdb-delete :destructive?) :setting :picker :gum? false :typed "yes\n"})]
     (is (empty? (fallback-lines err)) err)))
+
+(defn- with-select-backend
+  "Calls f with the active UI backend's :select-one answering through
+   `select-one` (a legacy charm-like one returns a lone value whatever the
+   query), :select-options? set to `options?`, and nobody at the terminal.
+   Returns [result stderr]."
+  [select-one options? f]
+  (let [err (java.io.StringWriter.)
+        result (binding [*err* err]
+                 (with-redefs [ui/backend (fn [op] (case op :select-one select-one :select-options? options? nil))]
+                   (stdout/with-terminal (fake/terminal {:tty {:stdin false :stderr false}}) (f))))]
+    [result (str err)]))
+
+(deftest a-mistyped-target-is-never-auto-accepted-by-a-legacy-backend
+  (let [calls (atom 0)
+        legacy (fn [_ values _] (swap! calls inc) (when (= 1 (count values)) (first values)))]
+    (let [[result err] (with-select-backend legacy nil #(interact/choose-one "Node" ["worker-1"] "worker-9"))]
+      (is (nil? result))
+      (is (zero? @calls) "the undeclared backend is never asked")
+      (is (str/includes? err "does not declare :select-options?")))
+    (is (nil? (first (with-select-backend legacy nil
+                       #(interact/choose-namespaced "Prometheus" ["monitoring/k8s"] "monitoring" "typo")))))
+    (testing "a pick that may auto-select still reaches the legacy backend with the query"
+      (is (= "worker-1" (first (with-select-backend legacy nil #(fuzzy/select-single "Node" ["worker-1"] "w")))))
+      (is (pos? @calls)))))
+
+(deftest a-declaring-backend-receives-the-options-map
+  (let [seen (atom nil)
+        declaring (fn [_ _ opts] (reset! seen opts) nil)]
+    (with-select-backend declaring true #(interact/choose-one "Node" ["worker-1"] "worker-9"))
+    (is (= {:query "worker-9" :auto-select? false :preview nil} @seen))))

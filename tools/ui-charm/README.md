@@ -34,5 +34,8 @@ declines, as the built-in `gum confirm --default=false` does. The backend
 declares `:confirm-options?`, so with `:confirmations {:destructive :picker}`
 in `env.edn` it also asks for destructive actions, offering the negative label
 first and the consequence gumshoe names as the affirmative one. Space marks
-values in a multi-select. Fuzzy-filtering (fzf's incremental match) is a
+values in a multi-select. The backend declares `:select-options?`: it
+returns a lone candidate without asking only when the pick may auto-select
+and nothing was typed, shows it for confirmation when a typed name did not
+match, and chooses nothing away from a terminal. Fuzzy-filtering (fzf's incremental match) is a
 follow-up; the first cut is a scrollable select.
