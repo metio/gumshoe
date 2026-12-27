@@ -152,3 +152,11 @@
     (is (= [["could not read the federation destinations (the answer has no destinations list)" :warning true]]
            (map (juxt :summary :severity :reports-unread) (destinations-findings response)))
         label)))
+
+(deftest a-partial-read-names-its-reason-test
+  (is (= ["1 destinations read (stopped after 50 pages) - failures among the rest are not judged"]
+         (map :hint (destinations-findings {:incomplete "stopped after 50 pages"
+                                            :json {:destinations [{:destination "good.org"}]
+                                                   :next_token "50000"}}))))
+  (is (= ["0 destinations read (Synapse reported more pages) - failures among the rest are not judged"]
+         (map :hint (destinations-findings {:json {:destinations [] :next_token "1000"}})))))
