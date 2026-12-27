@@ -393,9 +393,10 @@
   (subs err (inc (str/index-of err "\n"))))
 
 (defn- slug-free
-  "Output with the recording's timestamp blanked."
+  "Output with the recording's timestamp blanked, along with the suffix a run
+   takes when another one saved in the same second."
   [s]
-  (str/replace s #"(recordings/\S+/)\d{8}-\d{6}" "$1<stamp>"))
+  (str/replace s #"(recordings/\S+/)\d{8}-\d{6}(?:-\d+)?" "$1<stamp>"))
 
 (deftest a-fresh-bb-runs-an-edn-book-as-it-runs-its-clojure-book
   (fs/with-temp-dir [dir {}]

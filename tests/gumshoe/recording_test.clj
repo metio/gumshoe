@@ -4,9 +4,11 @@
 (ns gumshoe.recording-test
   (:require [babashka.fs :as fs]
             [briko.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.recording :as recording]
-            [gumshoe.render :as render]))
+            [gumshoe.render :as render]
+            [gumshoe.shell :as shell]))
 
 (deftest book-slug-test
   (testing "the slug is the book path without the top directory or extension"
@@ -53,3 +55,40 @@
           (is (= [0 1 2 3 4] (:list input)) "the caller's print vars do not cut the file")
           (is (vector? (read-back (str path "/selections.edn"))))))
       (finally (fs/delete-tree dir)))))
+
+(defn- save-at!
+  "Saves a run of runbooks/a/b.clj described by description, on a clock that
+   stands at stamp."
+  [stamp description]
+  (with-redefs-fn {#'recording/timestamp (constantly stamp)
+                   #'shell/recording (constantly [(str "kubectl delete pvc " description)])}
+    #(recording/save! {:book-file "runbooks/a/b.clj" :description description :outcome :ok
+                       :opts {:pvc description}})))
+
+(deftest runs-in-one-second-save-to-their-own-directories
+  (fs/with-temp-dir [dir {}]
+    (with-redefs [recording/base-directory (str dir)]
+      (let [stamp "20261223-120000"
+            runs ["data-a" "data-b" "data-c"]
+            paths (mapv #(save-at! stamp %) runs)]
+        (is (= (mapv #(str (fs/path dir "a" "b" (str stamp %))) ["" "-2" "-3"]) paths)
+            "the first run takes the stamp, each later one the next suffix")
+        (doseq [[run path] (map vector runs paths)]
+          (testing run
+            (is (= run (:description (read-back (str path "/meta.edn")))))
+            (is (= {:pvc run} (read-back (str path "/input.edn"))))
+            (is (= [(str "kubectl delete pvc " run)]
+                   (filterv #(str/starts-with? % "kubectl")
+                            (str/split-lines (slurp (str path "/commands.sh"))))))))))))
+
+(deftest a-run-that-finds-every-directory-name-taken-saves-nothing
+  (fs/with-temp-dir [dir {}]
+    (with-redefs [recording/base-directory (str dir)]
+      (let [stamp "20261223-120000"
+            parent (fs/path dir "a" "b")]
+        (doseq [n (range 1 101)]
+          (fs/create-dirs (fs/path parent (if (= 1 n) stamp (str stamp "-" n)))))
+        (is (nil? (save-at! stamp "data-a")) "the book still runs to its end")
+        (is (= 100 (count (fs/list-dir parent))) "no further name is tried")
+        (is (every? #(empty? (fs/list-dir %)) (fs/list-dir parent))
+            "no other run's directory is written to")))))

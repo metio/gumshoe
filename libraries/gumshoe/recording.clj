@@ -41,19 +41,37 @@
              {}
              opts))
 
+(def ^:private max-claims
+  "How many directory names one run tries before it gives up its recording."
+  100)
+
+(defn- claim-directory!
+  "Creates and returns the first of parent/stamp, parent/stamp-2,
+   parent/stamp-3, ... that does not exist yet. The create fails on an existing
+   directory, so runs that save within the same second never share one. Throws
+   when all max-claims names are taken."
+  [parent stamp]
+  (fs/create-dirs parent)
+  (loop [n 1]
+    (or (try
+          (fs/create-dir (fs/path parent (if (= 1 n) stamp (str stamp "-" n))))
+          (catch java.nio.file.FileAlreadyExistsException e
+            (when (>= n max-claims) (throw e))))
+        (recur (inc n)))))
+
 (defn save!
   "Writes the recording directory for one run and returns its path. Never
    throws - a failed recording must not fail the book. meta.edn names the
    changes the run skipped as already done under :skipped. Each file is
    written by briko.fs/atomic-write!, so a recording file holds a whole
-   write or none, and a second run within the same second replaces each
-   file whole. The .edn files are written by gumshoe.render/edn-pretty, so
-   they read back with gumshoe.render/edn-readers whatever the run put in
+   write or none. Each run gets its own directory: the first run in a second
+   is named by the timestamp, a later one in that second by the timestamp with
+   -2, -3 and so on. The .edn files are written by gumshoe.render/edn-pretty,
+   so they read back with gumshoe.render/edn-readers whatever the run put in
    them."
   [{:keys [book-file description opts outcome meta skipped]}]
   (try
-    (let [dir (fs/path base-directory (book-slug book-file) (timestamp))]
-      (fs/create-dirs dir)
+    (let [dir (claim-directory! (fs/path base-directory (book-slug book-file)) (timestamp))]
       (bfs/atomic-write! (str (fs/path dir "meta.edn"))
             (render/edn-pretty (merge {:book (book-slug book-file)
                                                  :description description
