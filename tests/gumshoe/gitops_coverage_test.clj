@@ -2,9 +2,11 @@
 ;; SPDX-License-Identifier: 0BSD
 
 (ns gumshoe.gitops-coverage-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [gumshoe.detectives.gitops :as gitops]
-            [gumshoe.detectives.registry :as registry]))
+            [gumshoe.detectives.registry :as registry]
+            [gumshoe.reads.result :as result]))
 
 (defn- workload [namespace name & {:keys [labels annotations owners]}]
   {:metadata (cond-> {:namespace namespace :name name :labels (or labels {}) :annotations (or annotations {})}
@@ -70,6 +72,39 @@
 (deftest nothing-to-judge-is-quiet
   (is (= [] (detect)))
   (is (= [] (detect :deployments [(workload "kube-system" "coredns")]))))
+
+(def ^:private unjudged
+  {:severity :info :component "cluster" :summary "GitOps coverage could not be judged for every workload type"})
+
+(deftest an-unanswered-workload-read-gives-no-cluster-verdict
+  (let [[finding :as findings]
+        (gitops/detect-unmanaged-workloads
+         {"deployments" nil
+          "statefulsets" {:items []}
+          "daemonsets" {:items []}
+          "cronjobs" {:items [(workload "a" "backup" :annotations {:meta.helm.sh/release-name "backup"})]}})]
+    (is (= [unjudged] (map #(select-keys % [:severity :component :summary]) findings)))
+    (is (str/starts-with? (str (:hint finding)) "the Deployments read did not answer"))
+    (is (str/includes? (str (:hint finding)) "none of the 1 workloads outside kube-system that were read"))))
+
+(deftest an-unanswered-workload-read-keeps-the-findings-of-a-gitops-cluster
+  (let [[cluster by-hand :as findings]
+        (gitops/detect-unmanaged-workloads
+         {"deployments" nil
+          "statefulsets" {:items [flux (workload "data" "by-hand")]}
+          "daemonsets" {:items []}
+          "cronjobs" (result/unread "cronjobs" "forbidden")})]
+    (is (= 2 (count findings)))
+    (is (= unjudged (select-keys cluster [:severity :component :summary])))
+    (is (str/starts-with? (str (:hint cluster)) "the Deployments and CronJobs reads did not answer"))
+    (is (not (str/includes? (str (:hint cluster)) "none of the")))
+    (is (= {:severity :warning :component "data/by-hand" :summary "StatefulSet is managed by no GitOps controller"}
+           (select-keys by-hand [:severity :component :summary])))))
+
+(deftest every-unanswered-workload-read-is-quiet
+  (is (= [] (gitops/detect-unmanaged-workloads
+             {"deployments" nil "statefulsets" nil "daemonsets" nil "cronjobs" nil}))
+      "the check is unread, which the scan reports"))
 
 (deftest joins-the-posture-scope-only
   (testing "posture findings are opt-in"

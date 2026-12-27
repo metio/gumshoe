@@ -74,4 +74,5 @@
   [{:name "volume-snapshots"
     :description "VolumeSnapshots whose snapshot fails, or that never get a VolumeSnapshotContent"
     :requires [snapshot-type class-type]
+    :joins [snapshot-type]
     :detect detect-snapshot-problems}])
