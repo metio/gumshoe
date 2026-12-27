@@ -127,3 +127,28 @@
     (let [findings (matrix/detect-signing-keys {:now now "host" "h" "server-keys" keys})]
       (is (= #{"the signing keys endpoint answered without valid_until_ts"} (summaries findings)) label)
       (is (= :critical (:severity (first findings))) label))))
+
+(defn- destinations-findings
+  [response]
+  (matrix/detect-federation-destinations
+   {"admin?" true "host" "h" "destinations" (merge {:reachable true :status 200} response)}))
+
+(deftest a-destinations-answer-with-next-token-is-a-partial-read-test
+  (let [partial-read ["read only part of the federation destinations" "h" :warning true]
+        judged (juxt :summary :component :severity :reports-unread)]
+    (is (= [partial-read]
+           (map judged (destinations-findings {:json {:destinations [] :next_token "1000"}}))))
+    (testing "the failures of the destinations that were read are reported beside it"
+      (is (= #{partial-read ["federation to this server is currently failing" "dead.org" :warning nil]}
+             (set (map judged (destinations-findings
+                               {:json {:destinations [{:destination "dead.org" :failure_ts 1720000000000
+                                                       :retry_interval 3600000}]
+                                       :next_token "1000"}}))))))))
+
+(deftest a-2xx-destinations-answer-without-a-list-is-unread-test
+  (doseq [[label response] [["html" {:body "<!doctype html>" :json nil}]
+                            ["json of another shape" {:json {:errcode "M_UNRECOGNIZED"}}]
+                            ["destinations that are no list" {:json {:destinations "x"}}]]]
+    (is (= [["could not read the federation destinations (the answer has no destinations list)" :warning true]]
+           (map (juxt :summary :severity :reports-unread) (destinations-findings response)))
+        label)))

@@ -71,6 +71,7 @@
                    [gumshoe.local-port-permission-test]
                    [gumshoe.dry-run-allow-list-test]
                    [gumshoe.mutation-named-target-test]
+                   [gumshoe.synapse-test]
                    [gumshoe.offline-test]
                    [gumshoe.plan-check-test]
                    [gumshoe.plan-check-books-test]
@@ -427,6 +428,7 @@
                                                          'gumshoe.local-port-permission-test
                                                          'gumshoe.dry-run-allow-list-test
                                                          'gumshoe.mutation-named-target-test
+                                                         'gumshoe.synapse-test
                                                          'gumshoe.offline-test
                                                          'gumshoe.plan-check-test
                                                          'gumshoe.plan-check-books-test
