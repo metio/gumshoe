@@ -48,8 +48,17 @@
       (throw (ex-info (str "Prometheus did not answer the query: " (:error parsed)) {})))
     (rightsizing/samples (:json response))))
 
-(def ^:private verdict-labels
-  {:missing (stdout/yellow "unset") :unreadable (stdout/yellow "unreadable") :under (stdout/red "under") :over (stdout/yellow "over") :fits (stdout/green "fits")})
+(defn- verdict-label
+  "The table label of a verdict, painted when the row is rendered so the run's
+   --no-color and theme apply, or \"\" for a row without one."
+  [verdict]
+  (case verdict
+    :missing (stdout/yellow "unset")
+    :unreadable (stdout/yellow "unreadable")
+    :under (stdout/red "under")
+    :over (stdout/yellow "over")
+    :fits (stdout/green "fits")
+    ""))
 
 (defn- right-size
   [{:keys [prometheus namespace window all] :as opts} _ctx]
@@ -82,11 +91,11 @@
           ["CPU REQ" #(rightsizing/format-request % :cpu)]
           ["P95" #(rightsizing/format-cpu (:cpu %))]
           ["→" #(rightsizing/format-cpu (:cpu-recommendation %))]
-          ["" #(verdict-labels (:cpu-verdict %) "")]
+          ["" #(verdict-label (:cpu-verdict %))]
           ["MEM REQ" #(rightsizing/format-request % :memory)]
           ["PEAK" #(rightsizing/format-memory (:memory %))]
           ["→ " #(rightsizing/format-memory (:memory-recommendation %))]
-          [" " #(verdict-labels (:memory-verdict %) "")]]
+          [" " #(verdict-label (:memory-verdict %))]]
          shown)
         (stdout/print-section-marker)
         (stdout/err-println (format "usage over %s: CPU at p95, memory at its peak, plus %d%% headroom" window

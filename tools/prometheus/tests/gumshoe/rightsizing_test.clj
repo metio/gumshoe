@@ -3,6 +3,7 @@
 
 (ns gumshoe.rightsizing-test
   (:require [briko.json :as json]
+            [briko.terminal.fake :as fake]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [gumshoe.http :as http]
@@ -11,7 +12,9 @@
             [gumshoe.rightsizing :as rs]
             [gumshoe.runbook :as runbook]
             [gumshoe.shell :as shell]
-            [gumshoe.testing.commands :as commands]))
+            [gumshoe.stdout :as stdout]
+            [gumshoe.testing.commands :as commands]
+            [gumshoe.theme :as theme]))
 
 (def ^:private mi 1048576.0)
 
@@ -206,3 +209,43 @@
           (is (true? result))
           (is (str/includes? out "unreadable"))
           (is (not (str/includes? out "unset"))))))))
+
+;; --- colours ---------------------------------------------------------------------
+
+(defn- printed-on-a-colour-terminal
+  "What the book prints for one over- and under-requested container on a
+   terminal with colour. The book is loaded inside that terminal, so anything
+   it paints at load is painted; setup then runs before the action does."
+  [setup]
+  (let [printed (java.io.StringWriter.)
+        answer {:status "success" :data {:resultType "vector"
+                                         :result [{:metric {:namespace "shop" :pod "web-a" :container "app"} :value [1 "0.3"]}]}}
+        pods {:items [(pod "web-a" :owner ["ReplicaSet" "web-1"] :hash "1" :containers [["app" "10m" "512Mi"]])]}]
+    (stdout/with-terminal (fake/terminal {:env {"FORCE_COLOR" "1"}})
+      (let [book (binding [runbook/*loading* true]
+                   (load-file "tools/prometheus/runbooks/right_size.clj"))]
+        (setup)
+        (shell/with-runner (commands/answering (fn [& _] {:exit 0 :out (json/write-string pods) :err ""}))
+          (with-redefs [http/fetch (fn [& _] {:reachable true :status 200 :json answer})
+                        promql/credentials (fn [& _] {})
+                        kubectl/current-context (constantly "ctx")]
+            (binding [*out* printed *err* printed]
+              ((:action book) {:prometheus "https://prometheus.example.org" :window "7d"} {}))))))
+    (str printed)))
+
+(deftest the-book-paints-its-verdicts-when-it-renders
+  (testing "with colour on, the verdicts are painted"
+    (let [out (printed-on-a-colour-terminal (constantly nil))]
+      (is (str/includes? out "\u001b[31munder"))
+      (is (str/includes? out "\u001b[33mover"))))
+  (testing "--no-color leaves them plain"
+    (let [out (printed-on-a-colour-terminal stdout/disable-colors!)]
+      (is (str/includes? out "under"))
+      (is (str/includes? out "over"))
+      (is (not (str/includes? out "\u001b[")))))
+  (testing "a theme without colour leaves them plain"
+    (let [out (try (printed-on-a-colour-terminal #(theme/select! :plain))
+                   (finally (theme/select! :default)))]
+      (is (str/includes? out "under"))
+      (is (str/includes? out "over"))
+      (is (not (str/includes? out "\u001b["))))))
