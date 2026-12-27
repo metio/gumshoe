@@ -5,7 +5,8 @@
   "Detectives for a Matrix homeserver, judging the evidence from gumshoe.synapse:
    the client and federation APIs must answer, the signing keys must not be
    expiring, .well-known delegation must be coherent, and - with an admin
-   token - federation to other servers must not be silently failing."
+   token - federation to other servers must not be silently failing. A
+   destinations read that is partial or has no list is reported unread."
   (:require [gumshoe.http :as http]))
 
 (def ^:private key-warning-days 7)
@@ -137,20 +138,49 @@
      :hint (format "Synapse is backing off (retry interval %s ms) - the remote may be down or unreachable"
                    (:retry_interval destination))}))
 
+(defn- partial-read
+  "The finding for a destinations read that stopped while Synapse had more, or
+   nil for a complete one."
+  [host response]
+  (let [{:keys [destinations next_token]} (:json response)]
+    (when (or (:incomplete response) (some? next_token))
+      {:severity :warning
+       :component host
+       :summary "read only part of the federation destinations"
+       :hint (format "%d destinations read (%s) - failures among the rest are not judged"
+                     (count destinations)
+                     (or (:incomplete response) "Synapse reported more pages"))
+       :reports-unread true})))
+
 (defn detect-federation-destinations
   [evidence]
   (when (get evidence "admin?")
-    (let [response (get evidence "destinations")]
-      (if-not (http/ok? response)
+    (let [host (get evidence "host")
+          response (get evidence "destinations")]
+      (cond
+        (not (http/ok? response))
         ;; a rejected token or an admin API the proxy does not expose gives no
         ;; destinations, which would read as federation working everywhere
         [{:severity :warning
-          :component (get evidence "host")
+          :component host
           :summary (format "could not read the federation destinations (%s)"
                            (if (:reachable response) (str "HTTP " (:status response)) "unreachable"))
           :hint "check the admin token and that /_synapse/admin is reachable through the proxy"
           :reports-unread true}]
-        (federation-failures response)))))
+
+        ;; A 2xx without a destinations list is no admin API answer: a proxy or
+        ;; the web client answering its index.html says nothing about federation.
+        (not (sequential? (-> response :json :destinations)))
+        [{:severity :warning
+          :component host
+          :summary "could not read the federation destinations (the answer has no destinations list)"
+          :hint "the answer is not Synapse's admin API - check that the reverse proxy routes /_synapse/admin to Synapse"
+          :reports-unread true}]
+
+        :else
+        (let [unread (partial-read host response)]
+          (cond->> (federation-failures response)
+            unread (cons unread)))))))
 
 (def detectives
   [{:name "matrix-client-api"
