@@ -10,16 +10,16 @@
 (def ^:private now (java.time.Instant/parse "2026-11-18T12:00:00Z"))
 
 (defn- pod
-  [name & {:keys [bound phase node] :or {bound "2026-11-18T11:55:00Z" phase "Pending" node "worker-1"}}]
-  {:metadata {:namespace "shop" :name name :creationTimestamp bound}
+  [name & {:keys [bound phase node uid] :or {bound "2026-11-18T11:55:00Z" phase "Pending" node "worker-1"}}]
+  {:metadata (cond-> {:namespace "shop" :name name :creationTimestamp bound} uid (assoc :uid uid))
    :spec (cond-> {} node (assoc :nodeName node))
    :status {:phase phase
             :conditions [{:type "PodScheduled" :status "True" :lastTransitionTime bound}]}})
 
 (defn- event
-  [pod-name reason message & {:keys [at] :or {at "2026-11-18T11:58:00Z"}}]
+  [pod-name reason message & {:keys [at uid] :or {at "2026-11-18T11:58:00Z"}}]
   {:type "Warning" :reason reason :message message :lastTimestamp at
-   :involvedObject {:kind "Pod" :namespace "shop" :name pod-name}})
+   :involvedObject (cond-> {:kind "Pod" :namespace "shop" :name pod-name} uid (assoc :uid uid))})
 
 (defn- run
   [pods events]
@@ -43,6 +43,51 @@
                                "Multi-Attach error for volume \"pvc-1\" Volume is already exclusively attached to one node and can't be attached to another")])]
     (is (= :critical (:severity finding)))
     (is (= "a volume of the pod is still attached to another node" (:summary finding)))))
+
+(def ^:private multi-attach
+  "Multi-Attach error for volume \"pvc-1\" Volume is already exclusively attached to one node and can't be attached to another")
+
+(deftest an-earlier-same-named-pods-event-is-not-blamed-on-a-new-pod
+  (is (empty? (run [(pod "db-0" :uid "new-uid" :bound "2026-11-18T11:59:00Z")]
+                   [(event "db-0" "FailedAttachVolume" multi-attach
+                           :uid "old-uid" :at "2026-11-18T11:20:00Z")]))))
+
+(deftest an-event-of-the-same-uid-is-reported-even-if-its-clock-is-early
+  (is (= [:critical]
+         (map :severity (run [(pod "db-0" :uid "u" :bound "2026-11-18T11:59:00Z")]
+                             [(event "db-0" "FailedAttachVolume" multi-attach
+                                     :uid "u" :at "2026-11-18T11:57:00Z")])))))
+
+(deftest a-new-pod-without-a-cause-of-its-own-is-reported-as-a-stall
+  (is (= ["pod is bound to node worker-1 but has not started for over 10 minutes"]
+         (map :summary (run [(pod "db-0" :uid "new-uid" :bound "2026-11-18T11:45:00Z")]
+                            [(event "db-0" "FailedAttachVolume" multi-attach
+                                    :uid "old-uid" :at "2026-11-18T11:50:00Z")])))))
+
+(deftest an-event-without-a-uid-is-matched-by-time
+  (testing "an event from before the pod existed is about an earlier pod"
+    (is (empty? (run [(pod "db-0" :bound "2026-11-18T11:59:00Z")]
+                     [(event "db-0" "FailedAttachVolume" multi-attach :at "2026-11-18T11:20:00Z")]))))
+  (testing "two minutes before the pod's creation is outside the slack"
+    (is (empty? (run [(pod "db-0" :bound "2026-11-18T11:59:00Z")]
+                     [(event "db-0" "FailedAttachVolume" multi-attach :at "2026-11-18T11:57:00Z")]))))
+  (testing "an event within a minute of the pod's creation is about the pod"
+    (is (= [:critical]
+           (map :severity (run [(pod "db-0" :uid "u" :bound "2026-11-18T11:59:00Z")]
+                               [(event "db-0" "FailedAttachVolume" multi-attach
+                                       :at "2026-11-18T11:58:30Z")]))))))
+
+(deftest a-mirror-pod-takes-the-events-of-its-static-pod
+  (let [mirror (assoc-in (pod "etcd-cp-1" :uid "api-uid")
+                         [:metadata :annotations (keyword "kubernetes.io/config.mirror")] "hash")
+        summaries (fn [uid]
+                    (map :summary (run [mirror] [(event "etcd-cp-1" "FailedMount" "secret \"etcd\" not found" :uid uid)])))]
+    (testing "the kubelet reports under the config hash"
+      (is (= ["a volume of the pod cannot be mounted"] (summaries "hash"))))
+    (testing "a component that reads the pod from the API reports under its API uid"
+      (is (= ["a volume of the pod cannot be mounted"] (summaries "api-uid"))))
+    (testing "an event of an earlier manifest is not about this pod"
+      (is (empty? (summaries "earlier-hash"))))))
 
 (deftest attach-and-mount-failures-are-warnings-that-age-into-critical
   (is (= [["a volume of the pod cannot be attached" :warning]
