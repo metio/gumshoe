@@ -130,16 +130,18 @@
 
 (defn- event-of?
   "Whether event was reported about pod rather than about an earlier pod of
-   the same name. Their uids decide when both carry one. Otherwise an event
-   from before the pod was created belongs to a predecessor; the minute of
-   slack absorbs second-precision timestamps and skew between the clocks of
-   the node and the API server."
+   the same name. The uids decide when both carry one; a mirror pod also goes
+   by its config hash, the uid under which the kubelet reports the events of
+   the static pod. Otherwise an event from before the pod was created belongs
+   to a predecessor; the minute of slack absorbs second-precision timestamps
+   and skew between the clocks of the node and the API server."
   [pod event]
-  (let [uid (-> pod :metadata :uid)
+  (let [{:keys [uid annotations creationTimestamp]} (:metadata pod)
+        uids (set (remove nil? [uid (get annotations (keyword "kubernetes.io/config.mirror"))]))
         event-uid (-> event :involvedObject :uid)]
-    (if (and uid event-uid)
-      (= uid event-uid)
-      (let [created (instant (-> pod :metadata :creationTimestamp))
+    (if (and (seq uids) event-uid)
+      (contains? uids event-uid)
+      (let [created (instant creationTimestamp)
             at (instant (or (:lastTimestamp event) (:eventTime event)))]
         (or (nil? created) (nil? at)
             (not (.isBefore ^java.time.Instant at (.minus ^java.time.Instant created clock-slack))))))))

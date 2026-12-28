@@ -68,11 +68,26 @@
   (testing "an event from before the pod existed is about an earlier pod"
     (is (empty? (run [(pod "db-0" :bound "2026-11-18T11:59:00Z")]
                      [(event "db-0" "FailedAttachVolume" multi-attach :at "2026-11-18T11:20:00Z")]))))
+  (testing "two minutes before the pod's creation is outside the slack"
+    (is (empty? (run [(pod "db-0" :bound "2026-11-18T11:59:00Z")]
+                     [(event "db-0" "FailedAttachVolume" multi-attach :at "2026-11-18T11:57:00Z")]))))
   (testing "an event within a minute of the pod's creation is about the pod"
     (is (= [:critical]
            (map :severity (run [(pod "db-0" :uid "u" :bound "2026-11-18T11:59:00Z")]
                                [(event "db-0" "FailedAttachVolume" multi-attach
                                        :at "2026-11-18T11:58:30Z")]))))))
+
+(deftest a-mirror-pod-takes-the-events-of-its-static-pod
+  (let [mirror (assoc-in (pod "etcd-cp-1" :uid "api-uid")
+                         [:metadata :annotations (keyword "kubernetes.io/config.mirror")] "hash")
+        summaries (fn [uid]
+                    (map :summary (run [mirror] [(event "etcd-cp-1" "FailedMount" "secret \"etcd\" not found" :uid uid)])))]
+    (testing "the kubelet reports under the config hash"
+      (is (= ["a volume of the pod cannot be mounted"] (summaries "hash"))))
+    (testing "a component that reads the pod from the API reports under its API uid"
+      (is (= ["a volume of the pod cannot be mounted"] (summaries "api-uid"))))
+    (testing "an event of an earlier manifest is not about this pod"
+      (is (empty? (summaries "earlier-hash"))))))
 
 (deftest attach-and-mount-failures-are-warnings-that-age-into-critical
   (is (= [["a volume of the pod cannot be attached" :warning]
