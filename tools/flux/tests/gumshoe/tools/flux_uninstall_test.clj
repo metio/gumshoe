@@ -328,13 +328,13 @@
     (is (nil? (refusal-at step (cluster-state))))))
 
 (deftest the-namespaces-judgement-is-about-a-release-that-was-read
-  (let [refusal @(resolve 'gumshoe.tools.flux-uninstall/namespaces-refusal)]
-    (is (nil? (refusal full)))
-    (is (nil? (refusal nil)))
-    (is (nil? (refusal {:unread "boom"})))
-    (names-the-limitation-and-the-path
-     (str/join "\n" (refusal {:release {:metadata {:namespace "flux-system" :name "podinfo"}}
-                               :release-namespace "apps" :storage-namespace "flux-system"})))))
+  (is (nil? (uninstall/namespaces-refusal full)))
+  (is (nil? (uninstall/namespaces-refusal nil)))
+  (is (nil? (uninstall/namespaces-refusal {:unread "boom"})))
+  (names-the-limitation-and-the-path
+   (str/join "\n" (uninstall/namespaces-refusal
+                    {:release {:metadata {:namespace "flux-system" :name "podinfo"}}
+                     :release-namespace "apps" :storage-namespace "flux-system"}))))
 
 ;; --- the uninstall ---------------------------------------------------------------------
 

@@ -546,7 +546,10 @@ step (`suspend-owner`, `suspend-release`, `delete-workloads`, `delete-volumes`,
 `tools/flux/runbooks/flux/uninstall.clj` is the terminal counterpart built from
 those parts: it suspends the owner and the HelmRelease, waits out a running Helm
 action, deletes the workloads, then the volumes, runs `helm uninstall`, drops what
-is left of the Helm storage, and resumes nothing.
+is left of the Helm storage, and resumes nothing. It refuses a release whose Helm
+storage and objects live in two namespaces, which `helm uninstall` cannot handle:
+helm-controller uninstalls that one when its HelmRelease is deleted while it is not
+suspended.
 
 `--help` of a playbook or a mutation book describes it from its spec: what it
 picks, every step in order with where the confirmation and the pauses fall,

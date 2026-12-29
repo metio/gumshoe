@@ -1457,12 +1457,25 @@ mostly data:
   its owner: both stay suspended until you remove them from their source.
   Every deleting step refuses while the owner or the HelmRelease is not
   suspended, while a Helm action is running and on any read that did not
-  answer; the report refuses two owners. `--dry-run` prints the plan in that
-  order. A casebook adds its own steps through
+  answer; the report refuses two owners. The report and every deleting step
+  also refuse a release whose Helm storage and objects live in two
+  namespaces, as with `spec.targetNamespace`, because `helm uninstall` takes
+  one namespace for both and would leave objects behind; nothing is suspended
+  by then. Let helm-controller uninstall such a release: delete the
+  HelmRelease while it is not suspended, by removing it from its source where
+  the owner prunes, or by hand once nothing renders it. Check the release
+  namespace afterwards, since helm-controller also skips the uninstall when
+  the kubeconfig Secret or the impersonated ServiceAccount is missing, and
+  delete the claims made from `volumeClaimTemplates` by hand. With no Helm
+  revision left it deletes nothing, so find and delete the objects by hand.
+  `--dry-run` prints the plan in that order. A casebook adds its own steps through
   `gumshoe.tools.flux-uninstall/playbook-with` at `:after-suspend`,
   `:after-workloads`, `:after-volumes`, `:after-uninstall` or
-  `:after-storage`, or composes `suspension-refusal`, the `uninstall`
-  fragment and the flux-storage fragments itself;
+  `:after-storage`, or composes `suspension-refusal`, `namespaces-refusal`,
+  the `uninstall` fragment and the flux-storage fragments itself. The
+  flux-storage delete fragments do not refuse a release of two namespaces, so
+  a casebook that runs them before `uninstall` composes the `one-namespace`
+  fragment into each of them;
 - `tools/flux/runbooks/flux/drift.clj --namespace <ns> --name <name>`
   compares every object of the manifest Helm stored for a HelmRelease with
   its live object over the fields the manifest sets
