@@ -288,6 +288,18 @@
                                            {:context "ctx" :target "apps/podinfo"})))))]
       (is (str/includes? out "more than one object lists the HelmRelease") out))))
 
+(deftest the-report-step-accepts-a-release-of-two-namespaces
+  (let [split (assoc (state)
+                     flux/helmrelease-type [{:metadata {:namespace "flux-system" :name "podinfo"}
+                                             :spec {:interval "10m" :timeout "3m" :suspend true :targetNamespace "apps"}}]
+                     flux/kustomization-type [(merge kustomization
+                                                     (inventory "flux-system_podinfo_helm.toolkit.fluxcd.io_HelmRelease"))])]
+    (doseq [secrets ["" (str/join "\t" ["flux-system" "apps-podinfo" "deployed" "1" "1000" "" ""])]]
+      (shell/with-runner (commands/answering (fake-cluster (atom (assoc split "secrets" secrets))))
+        (is (true? (quietly #((:check (storage/report-step (storage/observer)))
+                              {:context "ctx" :target "flux-system/podinfo"})))
+            "clearing the storage runs no helm uninstall, so the two namespaces do not matter to it")))))
+
 (deftest reinstall-guidance-is-the-default-recovery-tail
   (let [observed {:release (assoc-in release [:spec :suspend] true)}]
     (is (= (storage/recovery-text "ctx" "apps/podinfo" observed)

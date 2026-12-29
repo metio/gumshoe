@@ -17,7 +17,18 @@
    Flux installs nothing again, and removing them from their source is the
    next step. Every deleting step refuses while the owner or the
    HelmRelease is not suspended, while a Helm action is running, and on any
-   read that did not answer."
+   read that did not answer.
+
+   It refuses, before it suspends anything, a release whose Helm storage and
+   objects live in two namespaces, as a HelmRelease with a targetNamespace
+   has them: helm uninstall takes one namespace for both and would leave
+   objects behind. helm-controller uninstalls such a release when its
+   HelmRelease is deleted while it is not suspended: remove it from its
+   source where the owner prunes, or delete it once nothing renders it. Then
+   check the release namespace for objects left behind and delete the claims
+   made from volumeClaimTemplates by hand. With no Helm revision left,
+   helm-controller deletes nothing, and the objects have to be found and
+   deleted by hand."
   (:require [gumshoe.playbook :as playbook]
             [gumshoe.tools.flux-uninstall :as uninstall]))
 

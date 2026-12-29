@@ -2665,6 +2665,42 @@
     "  kubectl patch: helmreleases.helm.toolkit.fluxcd.io"
     "  kubectl delete: deployments, statefulsets, daemonsets, jobs, cronjobs, persistentvolumeclaims, secrets"
     "  cluster capabilities: flux"]},
+  :two-namespaces
+  {:result false,
+   :out
+   ["▸ HelmRelease: flux-system/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "❌ refusing: HelmRelease flux-system/podinfo keeps its Helm storage in flux-system and its objects in apps. helm uninstall takes one namespace for both, so it would look in flux-system for the objects whose manifest names no namespace and leave them behind in apps"
+    "❌ refusing: helm-controller keeps the two apart and uninstalls the release when the HelmRelease is deleted while it is not suspended. Removing it from its source deletes it only where its owner prunes; elsewhere delete it once nothing renders it. Afterwards check apps for objects left behind, and delete the claims its StatefulSets made from their volumeClaimTemplates by hand"
+    "❌ refusing: when Helm holds no revision in flux-system any more, helm-controller takes the release as uninstalled and deletes nothing, so find and delete what is left in apps by hand"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   1 revision(s) of apps-podinfo in flux-system, statuses deployed"
+    "workloads: deployments apps/podinfo"
+    "volumes:   persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
+  :two-namespaces-dry-run
+  {:result false,
+   :out
+   ["▸ HelmRelease: flux-system/podinfo"
+    "── 1/7 🔬 Read the HelmRelease, its owner and its storage ──────────────────────"
+    "❌ refusing: HelmRelease flux-system/podinfo keeps its Helm storage in flux-system and its objects in apps. helm uninstall takes one namespace for both, so it would look in flux-system for the objects whose manifest names no namespace and leave them behind in apps"
+    "❌ refusing: helm-controller keeps the two apart and uninstalls the release when the HelmRelease is deleted while it is not suspended. Removing it from its source deletes it only where its owner prunes; elsewhere delete it once nothing renders it. Afterwards check apps for objects left behind, and delete the claims its StatefulSets made from their volumeClaimTemplates by hand"
+    "❌ refusing: when Helm holds no revision in flux-system any more, helm-controller takes the release as uninstalled and deletes nothing, so find and delete what is left in apps by hand"],
+   :confirmations [],
+   :writes [],
+   :banner "FAILED - read the messages above; nothing was changed",
+   :recovery [],
+   :stdout
+   ["owner:     Kustomization flux-system/apps"
+    "storage:   1 revision(s) of apps-podinfo in flux-system, statuses deployed"
+    "workloads: deployments apps/podinfo"
+    "volumes:   persistentvolumeclaims apps/podinfo-cache"
+    "waits:     {:in-flight 300, :deletion 300, :release-ready 900, :owner-ready 900}"]},
   :two-owners
   {:result false,
    :out

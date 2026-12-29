@@ -25,18 +25,29 @@
    is running, and on an observation that did not answer, so a step never
    deletes what a controller is about to re-create or acts on a guess.
 
+   A release whose Helm storage and objects live in two namespaces, as a
+   HelmRelease with a targetNamespace has them, is refused in the opening
+   step, before anything is suspended, and by every deleting step
+   (namespaces-refusal): helm uninstall takes one namespace for both.
+   helm-controller keeps the two apart, so the refusal sends the operator to
+   deleting the HelmRelease while it is not suspended.
+
    The steps are the flux-storage fragments - owner discovery, the
    running-action judgement, the Helm-stamped workload and volume discovery
    with the claims made from volumeClaimTemplates, the suspend and delete
    builders - composed with this playbook's titles, confirmations, the
-   suspension guard and one step of its own, the uninstall. A casebook adds
-   steps at `positions` through (steps extra) or (playbook-with extra)."
+   namespace and suspension guards and one step of its own, the uninstall.
+   The flux-storage delete fragments carry neither guard, so a casebook that
+   runs them before `uninstall` composes `one-namespace` and `suspended` into
+   each. A casebook adds steps at `positions` through (steps extra) or
+   (playbook-with extra)."
   (:require [clojure.string :as str]
             [gumshoe.change :as change]
             [gumshoe.effect :as effect]
             [gumshoe.kubectl :as kubectl]
             [gumshoe.playbook :as playbook]
             [gumshoe.select :as select]
+            [gumshoe.stdout :as stdout]
             [gumshoe.tools.flux :as flux]
             [gumshoe.tools.flux-storage :as storage]))
 
@@ -75,12 +86,42 @@
    suspension-refusal over the step's observation."
   {:refusal (fn [{:keys [observed]}] (suspension-refusal observed))})
 
+;; --- the namespace guard --------------------------------------------------------------
+
+(defn namespaces-refusal
+  "Why the release of the observation `observed` (as
+   gumshoe.tools.flux-storage/observe returns it) cannot be uninstalled with
+   the Helm CLI, as messages, or nil: its storage and its objects live in two
+   namespaces. The messages name the limitation, the way through
+   helm-controller, and what that way leaves behind when the storage is
+   empty. An observation without a release is nil here; the guards on reads
+   refuse it."
+  [{:keys [release release-namespace storage-namespace]}]
+  (when (and release (not= release-namespace storage-namespace))
+    [(format (str "HelmRelease %s keeps its Helm storage in %s and its objects in %s. helm uninstall takes one namespace"
+                  " for both, so it would look in %s for the objects whose manifest names no namespace and leave them behind in %s")
+             (release-label release) storage-namespace release-namespace storage-namespace release-namespace)
+     (format (str "helm-controller keeps the two apart and uninstalls the release when the HelmRelease is deleted while it is"
+                  " not suspended. Removing it from its source deletes it only where its owner prunes; elsewhere delete it once"
+                  " nothing renders it. Afterwards check %s for objects left behind, and delete the claims its StatefulSets"
+                  " made from their volumeClaimTemplates by hand")
+             release-namespace)
+     (format (str "when Helm holds no revision in %s any more, helm-controller takes the release as uninstalled and deletes"
+                  " nothing, so find and delete what is left in %s by hand")
+             storage-namespace release-namespace)]))
+
+(def one-namespace
+  "The fragment every deleting step composes in: its refusal is
+   namespaces-refusal over the step's observation."
+  {:refusal (fn [{:keys [observed]}] (namespaces-refusal observed))})
+
 ;; --- the uninstall ------------------------------------------------------------------
 
 (defn uninstall-args
-  "The helm command that uninstalls the observed release from its storage
-   namespace, waiting up to the HelmRelease's spec.timeout for the objects
-   it deletes to go."
+  "The helm command that uninstalls the observed release, waiting up to the
+   HelmRelease's spec.timeout for the objects it deletes to go. Its one
+   namespace is the one that holds both the storage and the objects, which
+   namespaces-refusal ensures."
   [context {:keys [release release-name storage-namespace]}]
   ["helm" (str "--kube-context=" context) "uninstall" release-name
    (str "--namespace=" storage-namespace) "--wait"
@@ -103,13 +144,15 @@
    holds no revision of the release at all; a storage read that did not
    answer is never done. It refuses as the deleting flux-storage fragments
    do: on an observation that did not answer and while a Helm action is
-   running. Its effect is destructive. The storage is read in :done and the
-   post-check, never in the effect, which builds the plan the operator
-   approves from what was derived alone."
+   running, and on a release whose storage and objects live in two
+   namespaces (namespaces-refusal). Its effect is destructive. The storage
+   is read in :done and the post-check, never in the effect, which builds
+   the plan the operator approves from what was derived alone."
   ([observe!] (uninstall observe! nil))
   ([observe! opts]
    (change/compose
     (storage/observing observe! opts)
+    one-namespace
     {:prerequisites {:installed-tools ["helm"]}
      :precondition storage/deletable?
      :items (storage/unless-unread
@@ -171,6 +214,18 @@
 
 ;; --- the steps ----------------------------------------------------------------------
 
+(defn- report-step
+  "storage/report-step, which also stops the run on namespaces-refusal: the
+   first step that changes anything already suspends the owner."
+  [observe!]
+  (assoc (storage/report-step observe!)
+         :check (fn [{:keys [context target]}]
+                  (let [observed (observe! context target)]
+                    (and (storage/report! context observed)
+                         (let [why (namespaces-refusal observed)]
+                           (run! #(stdout/error (str "refusing: " %)) why)
+                           (nil? why)))))))
+
 (defn- anchored
   "The playbook's steps in the order they must run, each paired with the
    position a caller's steps take right after it, or nil where none may go."
@@ -178,7 +233,7 @@
   (let [observe! (storage/observer)
         opts {:recovery recovery}
         titled (fn [title confirm & parts] (apply change/compose {:title title :confirm confirm} parts))]
-    [[nil (storage/report-step observe!)]
+    [[nil (report-step observe!)]
 
      [nil
       (titled "⏸  Suspend the owner (Kustomization or ResourceSet) that renders the HelmRelease"
@@ -194,24 +249,28 @@
       (titled "🗑  Delete the release's workloads"
               {:action "delete the release's workloads" :destructive? true}
               (storage/delete-workloads observe! opts)
+              one-namespace
               suspended)]
 
      [:after-volumes
       (titled "🗑  Delete the release's volumes"
               {:action "delete the release's volumes - their data is lost" :destructive? true :separately? true}
               (storage/delete-volumes observe! opts)
+              one-namespace
               suspended)]
 
      [:after-uninstall
       (titled "🗑  Uninstall the Helm release"
               {:action "uninstall the Helm release" :destructive? true}
               (uninstall observe! opts)
+              one-namespace
               suspended)]
 
      [:after-storage
       (titled "🗑  Delete what is left of the Helm storage and confirm it is empty"
               {:action "delete the release's Helm storage" :destructive? true}
               (storage/delete-storage observe! (assoc opts :item #(format "delete every Helm revision Secret of %s in %s that the uninstall left" %1 %2)))
+              one-namespace
               suspended)]]))
 
 (def positions
