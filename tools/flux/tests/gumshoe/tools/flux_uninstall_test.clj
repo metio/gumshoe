@@ -193,12 +193,13 @@
   "What the refusal of `step` says against the cluster `state`, judged on the
    observation the step's own value takes: nil to run, :unmet for the generic
    refusal, or the reason."
-  [step state]
-  (shell/with-runner (commands/answering (fake-cluster (atom state)))
-    (let [c {:context "ctx" :target "apps/podinfo"}
-          observed ((:observed (change/values step)) c)
-          why (quietly #((:refusal step) (assoc c :observed observed)))]
-      (if (= change/unmet why) :unmet why))))
+  ([step state] (refusal-at step state "apps/podinfo"))
+  ([step state target]
+   (shell/with-runner (commands/answering (fake-cluster (atom state)))
+     (let [c {:context "ctx" :target target}
+           observed ((:observed (change/values step)) c)
+           why (quietly #((:refusal step) (assoc c :observed observed)))]
+       (if (= change/unmet why) :unmet why)))))
 
 (defn- deleting-steps []
   (filter change/destructive? (filter :effect (uninstall/steps))))
@@ -258,11 +259,88 @@
       (is (= ["data-db-0"] (map :name (:volumes (observe (nth steps 4)))))
           "the claim the deleted StatefulSet made from its volumeClaimTemplate is still the release's"))))
 
+;; --- a release whose storage and objects live in two namespaces ---------------------------
+
+(defn- split-state
+  "The cluster of a suspended HelmRelease flux-system/podinfo whose
+   targetNamespace is apps, so Helm keeps the revisions of apps-podinfo in
+   flux-system and its objects in apps. `secrets` is the storage listing."
+  [secrets]
+  (let [stamp {:meta.helm.sh/release-name "apps-podinfo" :meta.helm.sh/release-namespace "apps"}]
+    (-> (cluster-state)
+        (assoc helmrelease [{:metadata {:namespace "flux-system" :name "podinfo"}
+                             :spec {:timeout "3m" :interval "10m" :suspend true :targetNamespace "apps"}}]
+               "secrets" secrets)
+        (assoc-in [kustomization 0 :status :inventory :entries 0 :id]
+                  "flux-system_podinfo_helm.toolkit.fluxcd.io_HelmRelease")
+        (assoc-in ["deployments" 0 :metadata :annotations] stamp)
+        (assoc-in ["statefulsets" 0 :metadata :annotations] stamp))))
+
+(def ^:private split-storages
+  "The storage listings such a release is judged with: one deployed revision, and none."
+  {"one revision" (str/join "\t" ["flux-system" "apps-podinfo" "deployed" "1" "1000" "" ""])
+   "no revision" ""})
+
+(defn- opening
+  "What the book's opening step answers and prints against the cluster `state`."
+  [state target]
+  (shell/with-runner (commands/answering (fake-cluster (atom state)))
+    (let [passed (atom nil)
+          out (with-out-str
+                (binding [*err* *out*]
+                  (reset! passed ((:check (first (uninstall/steps))) {:context "ctx" :target target}))))]
+      {:passed @passed :out out})))
+
+(defn- names-the-limitation-and-the-path
+  [text]
+  (doseq [part ["HelmRelease flux-system/podinfo" "Helm storage in flux-system" "objects in apps"
+                "helm uninstall takes one namespace" "helm-controller" "not suspended" "prunes"
+                "volumeClaimTemplates" "holds no revision"]]
+    (is (str/includes? text part) part)))
+
+(deftest the-opening-step-refuses-a-release-of-two-namespaces
+  (doseq [[storage secrets] split-storages]
+    (testing storage
+      (let [{:keys [passed out]} (opening (split-state secrets) "flux-system/podinfo")]
+        (is (false? passed))
+        (is (str/includes? out "refusing: HelmRelease flux-system/podinfo") out)
+        (names-the-limitation-and-the-path out))))
+  (is (true? (:passed (opening (cluster-state) "apps/podinfo")))))
+
+(deftest every-deleting-step-refuses-a-release-of-two-namespaces
+  (is (= 4 (count (deleting-steps))))
+  (doseq [[storage secrets] split-storages
+          step (deleting-steps)]
+    (testing (str (:title step) " / " storage)
+      (let [why (refusal-at step (split-state secrets) "flux-system/podinfo")]
+        (is (vector? why))
+        (names-the-limitation-and-the-path (str/join "\n" (when (vector? why) why)))))))
+
+(deftest the-uninstall-fragment-refuses-a-release-of-two-namespaces-on-its-own
+  (let [step (change/normalize
+              (change/compose {:title "uninstall" :confirm {:action "uninstall" :destructive? true}}
+                              (uninstall/uninstall (storage/observer))))]
+    (doseq [[storage secrets] split-storages]
+      (testing storage
+        (names-the-limitation-and-the-path
+         (str/join "\n" (let [why (refusal-at step (split-state secrets) "flux-system/podinfo")]
+                           (when (vector? why) why))))))
+    (is (nil? (refusal-at step (cluster-state))))))
+
+(deftest the-namespaces-judgement-is-about-a-release-that-was-read
+  (let [refusal @(resolve 'gumshoe.tools.flux-uninstall/namespaces-refusal)]
+    (is (nil? (refusal full)))
+    (is (nil? (refusal nil)))
+    (is (nil? (refusal {:unread "boom"})))
+    (names-the-limitation-and-the-path
+     (str/join "\n" (refusal {:release {:metadata {:namespace "flux-system" :name "podinfo"}}
+                               :release-namespace "apps" :storage-namespace "flux-system"})))))
+
 ;; --- the uninstall ---------------------------------------------------------------------
 
-(deftest the-uninstall-runs-helm-against-the-storage-namespace
-  (is (= ["helm" "--kube-context=ctx" "uninstall" "podinfo" "--namespace=helm-storage" "--wait" "--timeout=180s"]
-         (uninstall/uninstall-args "ctx" (assoc full :storage-namespace "helm-storage"))))
+(deftest the-uninstall-runs-helm-in-the-namespace-of-the-storage-and-the-objects
+  (is (= ["helm" "--kube-context=ctx" "uninstall" "podinfo" "--namespace=apps" "--wait" "--timeout=180s"]
+         (uninstall/uninstall-args "ctx" full)))
   (is (= "--timeout=300s" (last (uninstall/uninstall-args "ctx" (assoc full :release {:spec {}}))))
       "helm-controller's default timeout"))
 

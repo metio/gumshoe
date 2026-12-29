@@ -556,6 +556,25 @@
       (update-object helmrelease-type "apps" "podinfo" #(assoc-in % [:spec :suspend] true))
       (update-object kustomization-type "flux-system" "apps" #(assoc-in % [:spec :suspend] true))))
 
+(def ^:private two-namespaces-cluster
+  "flux-system/podinfo, not suspended, installing into apps: Helm keeps the
+   revision of apps-podinfo in flux-system and its objects in apps."
+  (let [stamp {:annotations {:meta.helm.sh/release-name "apps-podinfo" :meta.helm.sh/release-namespace "apps"}}]
+    [[helmrelease-type {:metadata {:namespace "flux-system" :name "podinfo" :uid "uid-podinfo" :generation 3}
+                        :spec {:interval "10m" :timeout "5m" :targetNamespace "apps" :chart {:spec {:chart "podinfo"}}}
+                        :status (condition "True" "InstallSucceeded")}]
+     [kustomization-type (assoc-in (owner "Kustomization") [:status :inventory :entries 0 :id]
+                                   "flux-system_podinfo_helm.toolkit.fluxcd.io_HelmRelease")]
+     ["deployments" {:metadata (merge {:namespace "apps" :name "podinfo" :uid "uid-deploy-podinfo"} stamp)}]
+     ["persistentvolumeclaims" {:metadata (merge {:namespace "apps" :name "podinfo-cache" :uid "uid-pvc-cache"} stamp)}]
+     ["secrets" {:metadata {:namespace "flux-system" :name "sh.helm.release.v1.apps-podinfo.v1"
+                            :uid "uid-apps-podinfo-v1" :creationTimestamp "2026-01-01T00:00:00Z"
+                            :labels {:owner "helm" :name "apps-podinfo" :status "deployed" :version "1"
+                                     :modifiedAt (str parked-at) :createdAt (str parked-at)}}
+                 :type "helm.sh/release.v1"}]]))
+
+(def ^:private two-namespaces-argv ["--namespace" "flux-system" "--name" "podinfo"])
+
 (def ^:private uninstall-scenarios
   {:uninstalled {:objects (release-cluster) :argv uninstall-argv :react helm-uninstaller}
    :resourceset-owner {:objects (release-cluster [resourceset-type (owner "ResourceSet")])
@@ -571,6 +590,8 @@
    :dry-run {:objects (release-cluster) :argv uninstall-argv :dry-run? true}
    :dry-run-suspended {:objects suspended-cluster :argv uninstall-argv :dry-run? true}
    :already-suspended {:objects suspended-cluster :argv uninstall-argv :react helm-uninstaller}
+   :two-namespaces {:objects two-namespaces-cluster :argv two-namespaces-argv}
+   :two-namespaces-dry-run {:objects two-namespaces-cluster :argv two-namespaces-argv :dry-run? true}
    :unpicked {:objects (release-cluster) :argv ["--namespace" "apps" "--name" "nope"]}
    :empty {:objects [] :argv uninstall-argv}
    :unanswered {:objects (release-cluster) :argv uninstall-argv :answering? false}
