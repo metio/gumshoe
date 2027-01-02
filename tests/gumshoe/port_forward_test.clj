@@ -21,7 +21,8 @@
 
 (defn- fake-kubectl!
   "Writes a kubectl into dir that prints port-forward's chatter on stdout and,
-   when listen? is true, listens on the forwarded local port until killed."
+   when listen? is true, listens on the forwarded local port until killed,
+   for a minute at most."
   [dir listen?]
   (let [path (fs/path dir "kubectl")]
     (spit (str path)
@@ -30,7 +31,8 @@
                "  (println (str \"Forwarding from 127.0.0.1:\" local \" -> 80\"))\n"
                "  (flush)\n"
                (if listen?
-                 (str "  (let [s (java.net.ServerSocket. (parse-long local) 50 (java.net.InetAddress/getByName \"127.0.0.1\"))]\n"
+                 (str "  (future (Thread/sleep 60000) (System/exit 1))\n"
+                      "  (let [s (java.net.ServerSocket. (parse-long local) 50 (java.net.InetAddress/getByName \"127.0.0.1\"))]\n"
                       "    (while true (.close (.accept s)) (println \"Handling connection for\" local) (flush))))\n")
                  "  (System/exit 1))\n")))
     (fs/set-posix-file-permissions path "rwxr-xr-x")))

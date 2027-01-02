@@ -225,20 +225,25 @@
   (let [dir (str (java.nio.file.Files/createTempDirectory "gumshoe-grace" (make-array java.nio.file.attribute.FileAttribute 0)))
         ready (str dir "/ready")
         cleaned (str dir "/cleaned")
-        child (str "trap 'echo cleaned > " cleaned "; exit 0' TERM; echo ready > " ready "; while :; do sleep 0.1; done")
+        ;; The loop is counted, so the child ends by itself when nothing here
+        ;; reaches it. Only the trap writes cleaned.
+        child (str "trap 'echo cleaned > " cleaned "; exit 0' TERM; echo $$ > " ready
+                   "; i=0; while [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done")
         script (str "(require '[gumshoe.shell :as shell])"
                     "(shell/run-attributed \"sh\" \"-c\" " (pr-str child) ")")
         proc (process/process {:out :discard :err :discard :continue true}
                               "bb" "-cp" (System/getProperty "java.class.path") "-e" script)
-        deadline (+ (System/currentTimeMillis) 30000)]
+        ;; The redirect creates ready before echo writes the pid into it.
+        pid (wait-for 30000 #(when (.exists (java.io.File. ready)) (parse-long (str/trim (slurp ready)))))
+        started (when pid (.orElse (java.lang.ProcessHandle/of (long pid)) nil))]
     (try
-      (while (and (not (.exists (java.io.File. ready))) (< (System/currentTimeMillis) deadline))
-        (Thread/sleep 50))
-      (is (.exists (java.io.File. ready)) "the child started")
+      (is (some? started) "the child started")
       (.destroy ^Process (:proc proc))
       (is (.waitFor ^Process (:proc proc) 15 java.util.concurrent.TimeUnit/SECONDS) "we ended")
       (is (= "cleaned\n" (when (.exists (java.io.File. cleaned)) (slurp cleaned)))
           "the child's TERM trap ran before it was killed")
       (finally
         (process/destroy-tree proc)
+        ;; Once bb is dead the child is no longer in its tree.
+        (when started (.destroyForcibly ^java.lang.ProcessHandle started))
         (run! #(.delete ^java.io.File %) (reverse (file-seq (java.io.File. dir))))))))
