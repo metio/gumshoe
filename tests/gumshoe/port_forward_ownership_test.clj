@@ -25,13 +25,15 @@
 (defn- fake-kubectl!
   "Writes a bb kubectl into dir whose body is the given forms, with `local`
    bound to the forwarded local port (a long) and `workdir` to the directory. It
-   touches started first, so a test can tell whether it ran at all."
+   touches started first, so a test can tell whether it ran at all, and exits
+   1 after a minute if nothing ended it before."
   [dir & forms]
   (let [path (fs/path dir "kubectl")]
     (spit (str path)
           (str "#!/usr/bin/env bb\n"
                "(def workdir " (pr-str (str dir)) ")\n"
                "(spit (str workdir \"/started\") \"\")\n"
+               "(future (Thread/sleep 60000) (System/exit 1))\n"
                "(def local (parse-long (first (clojure.string/split (last *command-line-args*) #\":\"))))\n"
                "(defn squat! []\n"
                "  (babashka.process/process {:out :discard :err :discard :in :discard}\n"
@@ -75,7 +77,7 @@
      (assoc result :value (try (edn/read-string (last (str/split-lines (str/trim (:out result)))))
                                (catch Exception _ nil))))))
 
-(def ^:private listen-forever
+(def ^:private listening
   ["(def s (java.net.ServerSocket. local 50 (java.net.InetAddress/getByName \"127.0.0.1\")))"
    "(println (str \"Forwarding from 127.0.0.1:\" local \" -> 80\"))"
    "(println (str \"Forwarding from [::1]:\" local \" -> 80\"))"
@@ -87,7 +89,7 @@
 
 (deftest the-body-runs-against-our-own-bound-forward
   (fs/with-temp-dir [dir {}]
-    (apply fake-kubectl! dir listen-forever)
+    (apply fake-kubectl! dir listening)
     (let [{:keys [value out err]} (run-forward dir (kubectl/free-local-port))]
       (is (= {:result :forwarded :ran {:alive? true}} value) (str out err))
       (is (str/includes? err "Forwarding from 127.0.0.1:") err))))
@@ -121,7 +123,7 @@
 
 (deftest a-listening-port-is-refused-before-kubectl-starts
   (fs/with-temp-dir [dir {}]
-    (apply fake-kubectl! dir listen-forever)
+    (apply fake-kubectl! dir listening)
     (with-open [held (ServerSocket. 0 50 (loopback))]
       (let [{:keys [value out err]} (run-forward dir (.getLocalPort held))]
         (is (= {:result false :ran nil} value) (str out err))
@@ -130,7 +132,7 @@
 
 (deftest a-port-bound-without-listening-is-refused-before-kubectl-starts
   (fs/with-temp-dir [dir {}]
-    (apply fake-kubectl! dir listen-forever)
+    (apply fake-kubectl! dir listening)
     (let [port (kubectl/free-local-port)]
       (with-open [held (doto (Socket.) (.bind (InetSocketAddress. (loopback) (int port))))]
         (is (.isBound held))
@@ -141,7 +143,7 @@
 
 (deftest a-forward-that-dies-while-the-body-runs-fails-the-result
   (fs/with-temp-dir [dir {}]
-    (apply fake-kubectl! dir listen-forever)
+    (apply fake-kubectl! dir listening)
     (fs/create-file (fs/path dir "die-during-body"))
     (let [{:keys [value out err]} (run-forward dir (kubectl/free-local-port))]
       (is (= {:result false :ran {:alive? true}} value) (str out err))
